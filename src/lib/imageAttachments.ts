@@ -1,11 +1,12 @@
 import { type Action, SaveFormat, manipulateAsync } from "expo-image-manipulator";
-import * as ImagePicker from "expo-image-picker";
+import type * as ImagePicker from "expo-image-picker";
 
 import {
   ENTRY_PHOTO_COMPRESSION_QUALITY,
   ENTRY_PHOTO_MAX_PIXEL_LENGTH,
 } from "../constants/entryPhotos";
 import { persistEntryDraftPhoto } from "./entryComposerDraftStorage";
+import { openImageAttachmentPicker } from "./openImageAttachmentPicker";
 
 type ImageAttachment = {
   fileName: string;
@@ -22,7 +23,7 @@ const imageAttachmentMediaTypes: ImagePicker.ImagePickerOptions["mediaTypes"] = 
 export async function pickImageAttachments(
   options: PickImageAttachmentsOptions,
 ): Promise<ImageAttachment[]> {
-  const result = await ImagePicker.launchImageLibraryAsync({
+  const result = await openImageAttachmentPicker({
     allowsMultipleSelection: true,
     mediaTypes: imageAttachmentMediaTypes,
     quality: 0.8,

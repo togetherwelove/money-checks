@@ -13,7 +13,8 @@ export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {
     autoRefreshToken: Platform.OS === "web",
     persistSession: true,
-    detectSessionInUrl: false,
+    detectSessionInUrl: Platform.OS === "web",
+    flowType: Platform.OS === "web" ? "pkce" : "implicit",
     storage: authStorage,
   },
   global: {

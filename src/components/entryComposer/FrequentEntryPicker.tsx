@@ -2,7 +2,7 @@ import { createThemeValue } from "../../lib/appTheme";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { useEffect, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
-import { MenuView, type MenuAction } from "@react-native-menu/menu";
+import { MenuView, type MenuAction } from "../AppMenu";
 import { FrequentEntryCopy as Copy, FrequentEntryConfig } from "../../constants/frequentEntries";
 import { EntryComposerUi as Ui } from "../../constants/entryComposer";
 import { getAppColors } from "../../constants/colors";

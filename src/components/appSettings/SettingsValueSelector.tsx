@@ -1,7 +1,7 @@
 import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { Feather } from "../AppIcons";
-import { type MenuAction, MenuView, type NativeActionEvent } from "@react-native-menu/menu";
+import { type MenuAction, MenuView, type NativeActionEvent } from "../AppMenu";
 import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 

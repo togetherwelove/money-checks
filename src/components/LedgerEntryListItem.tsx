@@ -3,7 +3,7 @@ import { useAppTheme } from "../hooks/useAppTheme";
 import { FrequentEntryCopy, FrequentEntryConfig } from "../constants/frequentEntries";
 import { getLedgerEntryRowStyles, LedgerEntryRowUi } from "../constants/ledgerEntryRow";
 import { Feather } from "./AppIcons";
-import { type MenuAction, MenuView, type NativeActionEvent } from "@react-native-menu/menu";
+import { type MenuAction, MenuView, type NativeActionEvent } from "./AppMenu";
 import { useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 

@@ -2,7 +2,7 @@ import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { MenuView } from "@react-native-menu/menu";
+import { MenuView } from "./AppMenu";
 
 import {
   formatCalendarSummaryBalanceLabel,

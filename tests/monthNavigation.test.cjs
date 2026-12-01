@@ -142,25 +142,10 @@ test("calendar delegates to the horizontal swipe viewport", () => {
     "@react-navigation/native": { useIsFocused: () => true },
     "react-native": {
       AppState: { currentState: "active" },
-      Animated: { View: "AnimatedView" },
-      Pressable: "Pressable",
       StyleSheet: { create: (styles) => styles },
       View: "View",
     },
-    "../constants/authControls": { AuthControls: {} },
-    "../constants/colors": { getAppColors: () => ({}) },
-    "../constants/home": {
-      HomeScreenCopy: {},
-      HomeScreenUi: { calendarExpansionIconWidth: 18, calendarExpansionIconHeight: 7 },
-    },
     "../constants/uiStyles": { FullBleedHorizontalStyle: {} },
-    "../hooks/useCalendarExpansion": {
-      useCalendarExpansion: () => ({ expanded: false, progress: { interpolate: () => 40 } }),
-    },
-    "./monthCalendarPager/calendarWeekCount": {
-      buildCalendarWeekNavigation: (pages) => ({ pages, dates: [] }),
-      resolveCollapsedCalendarWeek: () => ({ height: 40 }),
-    },
     "./monthCalendarPager/CalendarSwipeViewport": { CalendarSwipeViewport: "GestureViewport" },
   });
   const panel = MonthCalendarPager({
@@ -168,7 +153,7 @@ test("calendar delegates to the horizontal swipe viewport", () => {
     previousPage: { key: "2026-09", height: 100, summary: { days: [] } },
     nextPage: { key: "2026-11", height: 100, summary: { days: [] } },
   });
-  const view = panel.props.children[0].props.children;
+  const view = panel.props.children;
   assert.equal(view.type, "GestureViewport");
   assert.equal(view.props.active, true);
   assert.equal(view.props.pages.length, 3);

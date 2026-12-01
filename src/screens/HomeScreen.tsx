@@ -10,6 +10,7 @@ import { MonthlySummary } from "../components/MonthlySummary";
 import { WeekdayHeader } from "../components/WeekdayHeader";
 import { ScreenLoadingOverlay } from "../components/ScreenLoadingOverlay";
 import { HomeAdaptiveLayout } from "../components/homeScreen/HomeAdaptiveLayout";
+import { HomeCalendarTitle } from "../components/homeScreen/HomeCalendarTitle";
 import { HomeTransactionList } from "../components/homeScreen/HomeTransactionList";
 import type { MonthOffset } from "../components/monthCalendarPager/monthCalendarPagerTypes";
 import {
@@ -101,6 +102,7 @@ export function HomeScreen({
   } = state;
 
   const displayedSummary = resolveDisplayedSummary(state, calendarSummaryMode);
+  const monthLabel = `${formatYearLabel(visibleMonth)} ${formatMonthLabel(visibleMonth)}`;
   const handleMoveMonth = useCallback(
     (monthOffset: MonthOffset) => {
       moveMonth(visibleMonth, monthOffset, state.handleSelectDate, todayIsoDate);
@@ -108,17 +110,23 @@ export function HomeScreen({
     [state.handleSelectDate, todayIsoDate, visibleMonth],
   );
 
-  const bannerAd = useMemo(() => (showsBannerAd ? <AppBannerAd /> : null), [showsBannerAd]);
+  const bannerAd = useMemo(
+    () => (showsBannerAd ? <AppBannerAd variant="embedded" /> : null),
+    [showsBannerAd],
+  );
 
   return (
     <View style={[styles.screen, styles.screenContent]}>
-      <View style={[styles.adPanel, reservesBannerAdSpace && styles.reservedAdPanel]}>
-        {bannerAd}
-      </View>
       <HomeAdaptiveLayout
         calendar={
           <View>
-            {screenTitle(`${formatYearLabel(visibleMonth)} ${formatMonthLabel(visibleMonth)}`)}
+            <HomeCalendarTitle
+              monthLabel={monthLabel}
+              onMoveMonth={handleMoveMonth}
+              onToday={() => onSelectCalendarDate(todayIsoDate)}
+            >
+              {screenTitle(monthLabel)}
+            </HomeCalendarTitle>
             {errorMessage ? (
               <Pressable
                 accessibilityRole="button"
@@ -148,7 +156,6 @@ export function HomeScreen({
                 isReadOnlyDueToPlanLimit={isReadOnlyDueToPlanLimit}
                 nextPage={state.nextMonthPage}
                 onMoveMonth={handleMoveMonth}
-                onMoveWeekDate={state.handleSelectDate}
                 onSelectDate={onSelectCalendarDate}
                 previousPage={state.previousMonthPage}
                 selectedDate={selectedDate}
@@ -158,6 +165,9 @@ export function HomeScreen({
         }
         transactionHeader={
           <View>
+            <View style={[styles.adPanel, reservesBannerAdSpace && styles.reservedAdPanel]}>
+              {bannerAd}
+            </View>
             <View style={styles.transactionSummaryPanel}>
               <MonthlySummary
                 balanceAmount={displayedSummary.balanceAmount}
@@ -237,7 +247,10 @@ const getStyles = createThemeValue(() =>
       gap: AppLayout.calendarGap,
     },
     adPanel: { flexShrink: 0 },
-    reservedAdPanel: { height: BannerAdLayout.height + StyleSheet.hairlineWidth },
+    reservedAdPanel: {
+      height: BannerAdLayout.height,
+      marginBottom: AppLayout.compactGap,
+    },
     selectedDateHeader: {
       flexDirection: "row",
       alignItems: "center",

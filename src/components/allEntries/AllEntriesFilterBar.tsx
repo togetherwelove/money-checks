@@ -29,7 +29,6 @@ type AllEntriesFilterBarProps = {
   onOpenFilter: () => void;
   onRemoveCategory: (categoryId: string) => void;
   onRemoveEntryType: () => void;
-  onReset: () => void;
   searchQuery: string;
   selectedCategoryIds: readonly string[];
 };
@@ -44,14 +43,12 @@ export function AllEntriesFilterBar({
   onOpenFilter,
   onRemoveCategory,
   onRemoveEntryType,
-  onReset,
   searchQuery,
   selectedCategoryIds,
 }: AllEntriesFilterBarProps) {
   const styles = getStyles();
   useAppTheme();
   const filterCount = countAllEntriesFilters(entryTypeFilter, selectedCategoryIds, dateRange);
-  const hasActiveFilters = searchQuery.trim().length > 0 || filterCount > 0;
   const categoryLabelById = useMemo(
     () =>
       new Map(
@@ -96,53 +93,38 @@ export function AllEntriesFilterBar({
         </Pressable>
       </View>
 
-      {hasActiveFilters ? (
+      {filterCount > 0 ? (
         <View style={styles.activeFilterRow}>
-          {filterCount > 0 ? (
-            <ScrollView
-              {...AppScrollBehavior}
-              contentContainerStyle={styles.activeFilterContent}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.activeFilterList}
-            >
-              {dateRange ? (
-                <ActiveFilterChip
-                  label={`${dateRange.startDate} ~ ${dateRange.endDate}`}
-                  onRemove={() => onRemoveDateRange?.()}
-                />
-              ) : null}
-              {entryTypeFilter !== AllEntriesEntryTypeFilters.all ? (
-                <ActiveFilterChip
-                  label={formatAllEntriesEntryTypeFilterLabel(entryTypeFilter)}
-                  onRemove={onRemoveEntryType}
-                />
-              ) : null}
-              {selectedCategoryIds.map((categoryId) => {
-                const categoryLabel = categoryLabelById.get(categoryId);
-                return categoryLabel ? (
-                  <ActiveFilterChip
-                    key={categoryId}
-                    label={categoryLabel}
-                    onRemove={() => onRemoveCategory(categoryId)}
-                  />
-                ) : null;
-              })}
-            </ScrollView>
-          ) : null}
-          <Pressable
-            accessibilityLabel={AllEntriesFilterCopy.resetAccessibilityLabel}
-            accessibilityRole="button"
-            onPress={onReset}
-            style={({ pressed }) => [styles.resetButton, pressed ? styles.pressed : null]}
+          <ScrollView
+            {...AppScrollBehavior}
+            contentContainerStyle={styles.activeFilterContent}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.activeFilterList}
           >
-            <Feather
-              color={getAppColors().primary}
-              name="rotate-ccw"
-              size={AllEntriesFilterUi.iconSize}
-            />
-            <Text style={styles.resetLabel}>{AllEntriesFilterCopy.resetLabel}</Text>
-          </Pressable>
+            {dateRange ? (
+              <ActiveFilterChip
+                label={`${dateRange.startDate} ~ ${dateRange.endDate}`}
+                onRemove={() => onRemoveDateRange?.()}
+              />
+            ) : null}
+            {entryTypeFilter !== AllEntriesEntryTypeFilters.all ? (
+              <ActiveFilterChip
+                label={formatAllEntriesEntryTypeFilterLabel(entryTypeFilter)}
+                onRemove={onRemoveEntryType}
+              />
+            ) : null}
+            {selectedCategoryIds.map((categoryId) => {
+              const categoryLabel = categoryLabelById.get(categoryId);
+              return categoryLabel ? (
+                <ActiveFilterChip
+                  key={categoryId}
+                  label={categoryLabel}
+                  onRemove={() => onRemoveCategory(categoryId)}
+                />
+              ) : null;
+            })}
+          </ScrollView>
         </View>
       ) : null}
     </View>
@@ -253,18 +235,6 @@ const getStyles = createThemeValue(() =>
       fontSize: AllEntriesFilterUi.activeFilterChipLabelFontSize,
       fontWeight: "700",
       maxWidth: "100%",
-    },
-    resetButton: {
-      alignItems: "center",
-      flexDirection: "row",
-      flexShrink: 0,
-      gap: AppLayout.compactGap,
-      minHeight: AllEntriesFilterUi.activeFilterChipHeight,
-    },
-    resetLabel: {
-      color: getAppColors().primary,
-      fontSize: AllEntriesFilterUi.resetLabelFontSize,
-      fontWeight: "700",
     },
     pressed: {
       opacity: 0.7,

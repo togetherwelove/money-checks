@@ -1,6 +1,6 @@
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
-import { type MenuAction, MenuView, type NativeActionEvent } from "@react-native-menu/menu";
+import { type MenuAction, MenuView, type NativeActionEvent } from "./AppMenu";
 import { useMemo, useState } from "react";
 import { AssetLinkConfig } from "../constants/assetLink";
 import { hasLedgerBookLoans } from "../lib/ledgerBookCategories";

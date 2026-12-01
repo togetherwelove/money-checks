@@ -4,6 +4,7 @@ export const AnnualReportCopy = {
   customRangeTitle: "기간을 선택해 주세요.",
   customRangeInvalidMessage: "시작 날짜가 종료 날짜보다 늦을 수 없습니다.",
   exportAction: "내보내기",
+  exportAdNotice: "무료 이용 중에는 엑셀 파일을 내보내기 전에 광고가 표시될 수 있어요.",
   firstToLastOption: "처음 등록일부터 마지막까지",
   headerAccessibilityLabel: "엑셀 내보내기",
   authorSummarySheetName: "구성원별 집계",

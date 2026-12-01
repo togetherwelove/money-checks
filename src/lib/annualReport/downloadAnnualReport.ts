@@ -3,9 +3,9 @@ import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 
 import { AnnualReportCopy } from "../../constants/annualReport";
-import { formatCurrency } from "../../utils/currency";
 import { showNativeToast } from "../nativeToast";
-import { buildAnnualReportData, type AnnualReportData } from "./annualReportData";
+import { buildAnnualReportData } from "./annualReportData";
+import { confirmAnnualReportDownload } from "./confirmAnnualReportDownload";
 import type { AnnualReportPeriod } from "./annualReportPeriods";
 import { buildAnnualReportFileName, writeAnnualReportWorkbook } from "./annualReportWorkbook";
 
@@ -50,36 +50,4 @@ export async function confirmAndDownloadAnnualReport(params: DownloadAnnualRepor
 
   showNativeToast(AnnualReportCopy.successMessage);
   return true;
-}
-
-async function confirmAnnualReportDownload(report: AnnualReportData) {
-  const labels = AnnualReportCopy.summaryRows;
-  const message = [
-    report.bookName,
-    report.periodLabel,
-    "",
-    `${labels.entryCount}: ${report.entries.length.toLocaleString()}건`,
-    `${labels.income}: ${formatCurrency(report.totalIncome)}`,
-    `${labels.expense}: ${formatCurrency(report.totalExpense)}`,
-    `${labels.balance}: ${formatCurrency(report.totalIncome - report.totalExpense)}`,
-  ].join("\n");
-
-  return new Promise<boolean>((resolve) => {
-    Alert.alert(
-      AnnualReportCopy.previewTitle,
-      message,
-      [
-        {
-          style: "cancel",
-          text: AnnualReportCopy.cancelAction,
-          onPress: () => resolve(false),
-        },
-        {
-          text: AnnualReportCopy.exportAction,
-          onPress: () => resolve(true),
-        },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    );
-  });
 }

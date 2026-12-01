@@ -1,6 +1,6 @@
 import { createThemeValue } from "../../lib/appTheme";
 import { useAppTheme } from "../../hooks/useAppTheme";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import DateTimePicker from "../AppDateTimePicker";
 import { useEffect, useMemo, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text } from "react-native";
 import { getAppColors } from "../../constants/colors";

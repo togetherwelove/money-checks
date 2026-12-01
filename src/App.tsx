@@ -81,6 +81,7 @@ import { type FooterTabScreen } from "./lib/footerTabs";
 import { scheduleIdleTask } from "./lib/idleScheduler";
 import { logAppError } from "./lib/logAppError";
 import { buildAllMenuSections } from "./lib/menuItems";
+import { fetchLedgerEntries } from "./lib/ledgerEntries";
 import { showNativeToast } from "./lib/nativeToast";
 import {
   resolveBadgedBookIds,
@@ -263,6 +264,7 @@ function SignedInApp({
   const isCalendarHeatmapEnabled =
     subscription.isPlusActive && calendarHeatmapSetting.isCalendarHeatmapEnabled;
   const shouldServeAdMobAds =
+    appPlatform.os !== "web" &&
     !subscription.isLoading && subscription.currentTier === SubscriptionTiers.free;
   const {
     adTrackingPermissionState,
@@ -666,8 +668,19 @@ function SignedInApp({
       return;
     }
 
-    setIsComposerVisible(true);
-    entryComposerRef.current?.editEntry(entry);
+    const bookId = ledgerState.activeBook?.id;
+    if (!bookId) return;
+
+    void trackBlockingTask(async () => {
+      const dayEntries = await fetchLedgerEntries(bookId, entry.date, entry.date);
+      const latestEntry = dayEntries.find((candidate) => candidate.id === entry.id);
+      if (!latestEntry || !entryComposerRef.current) throw new Error(EntryRegistrationCopy.editLoadError);
+      setIsComposerVisible(true);
+      entryComposerRef.current.editEntry(latestEntry);
+    }).catch((error: unknown) => {
+      logAppError("App", error, { step: "load_entry_for_edit" });
+      showNativeToast(EntryRegistrationCopy.editLoadError);
+    });
   };
 
   const handlePrepayInstallmentEntry = async (entry: LedgerEntry) => {
@@ -873,6 +886,7 @@ function SignedInApp({
                     }
                     badges={footerBadgedScreens}
                     onFooterHeightChange={setFooterHeight}
+                    isClipboardSuggestionVisible={isClipboardSuggestionVisible}
                     entryAppend={
                       <LedgerEntryAppendRow
                         selectedDate={ledgerState.selectedDate}

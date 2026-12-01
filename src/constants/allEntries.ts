@@ -14,8 +14,8 @@ export const AllEntriesEntryTypeFilterOptions: readonly {
   value: AllEntriesEntryTypeFilter;
 }[] = [
   { label: "전체", value: AllEntriesEntryTypeFilters.all },
-  { label: "지출", value: AllEntriesEntryTypeFilters.expense },
-  { label: "수입", value: AllEntriesEntryTypeFilters.income },
+  { label: "지출만", value: AllEntriesEntryTypeFilters.expense },
+  { label: "수입만", value: AllEntriesEntryTypeFilters.income },
 ];
 
 export const AllEntriesFilterCopy = {
@@ -26,6 +26,7 @@ export const AllEntriesFilterCopy = {
   closeAccessibilityLabel: "필터 닫기",
   emptyFilterHint: "필터를 변경하거나 초기화해 주세요.",
   emptyFilterTitle: "조건에 맞는 기록이 없어요.",
+  entryTypeLabel: "거래 유형",
   expenseCategorySectionLabel: "지출",
   filterAccessibilityLabel: "전체 내역 필터 열기",
   filterLabel: "필터",
@@ -34,7 +35,7 @@ export const AllEntriesFilterCopy = {
   resetAccessibilityLabel: "검색어와 전체 내역 필터 초기화",
   resetLabel: "초기화",
   resetDraftLabel: "전체 초기화",
-  resetDraftAccessibilityLabel: "기간과 분류 필터 초기화",
+  resetDraftAccessibilityLabel: "기간, 거래 유형, 분류 필터 초기화",
   searchPlaceholder: "내용과 메모 검색",
 } as const;
 
@@ -110,9 +111,9 @@ export const AllEntriesPeriodPresets = [
 export type AllEntriesPeriodPreset = (typeof AllEntriesPeriodPresets)[number]["value"];
 
 export const AllEntriesFilterDesign = {
-  categoryColumns: 3,
-  categoryTileHeight: 72,
-  categoryTilePadding: 6,
+  categoryColumns: 4,
+  categoryTileHeight: 64,
+  categoryTilePadding: 4,
   categoryTileContentGap: 4,
   tileRadius: 16,
   selectionIconSize: 12,

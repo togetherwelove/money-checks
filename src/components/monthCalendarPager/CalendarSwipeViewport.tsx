@@ -1,17 +1,12 @@
 import { useLayoutEffect, useRef } from "react";
-import { type Animated, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import PagerView from "react-native-pager-view";
 import { AppPagerScrollBehavior } from "../../constants/scroll";
-import type {
-  CalendarWeekFrame,
-  CollapsedCalendarWeek,
-  MonthCalendarPagerProps,
-} from "./monthCalendarPagerTypes";
+import type { MonthCalendarPagerProps } from "./monthCalendarPagerTypes";
 import type { MonthPage } from "./monthCalendarPagerUtils";
 import { MonthCalendarSection } from "./MonthCalendarSection";
 
 const CURRENT_PAGE_INDEX = 1;
-// Keep the native page views mounted when the same slots switch between weeks and months.
 const PAGE_SLOTS = ["previous", "current", "next"] as const;
 
 type Props = MonthCalendarPagerProps & {
@@ -20,11 +15,6 @@ type Props = MonthCalendarPagerProps & {
   resetRevision?: number;
   pages: MonthPage[];
   onHeightChange: (key: string, height: number) => void;
-  collapsedWeeks: CollapsedCalendarWeek[];
-  expanded: boolean;
-  expansionProgress: Animated.Value;
-  onWeekLayout: (key: string, index: number, frame: CalendarWeekFrame) => void;
-  weekSwipeDates: (string | undefined)[];
 };
 
 export function CalendarSwipeViewport(props: Props) {
@@ -63,18 +53,8 @@ export function CalendarSwipeViewport(props: Props) {
     userDragged.current = false;
     const offset = Math.round(pagePosition.current) - CURRENT_PAGE_INDEX;
     if (offset !== -1 && offset !== 1) return;
-    if (props.expanded) {
-      pendingSwipe.current = true;
-      props.onMoveMonth(offset);
-      return;
-    }
-    const nextDate = props.weekSwipeDates[CURRENT_PAGE_INDEX + offset];
-    if (!nextDate) {
-      pagerRef.current?.setPageWithoutAnimation(CURRENT_PAGE_INDEX);
-      return;
-    }
     pendingSwipe.current = true;
-    props.onMoveWeekDate(nextDate);
+    props.onMoveMonth(offset);
   };
 
   return (
@@ -113,17 +93,7 @@ export function CalendarSwipeViewport(props: Props) {
             isCalendarHeatmapEnabled={props.isCalendarHeatmapEnabled}
             isReadOnlyDueToPlanLimit={props.isReadOnlyDueToPlanLimit ?? false}
             onCalendarHeightChange={props.onHeightChange}
-            selectedDate={
-              props.expanded
-                ? props.selectedDate
-                : (props.weekSwipeDates[index] ?? props.selectedDate)
-            }
-            collapsedWeekIndex={props.expanded ? undefined : props.collapsedWeeks[index].index}
-            translateY={props.expansionProgress.interpolate({
-              inputRange: [0, 1],
-              outputRange: [-props.collapsedWeeks[index].top, 0],
-            })}
-            onWeekLayout={props.onWeekLayout}
+            selectedDate={props.selectedDate}
             onSelectDate={(date) => {
               if (
                 canInteract() &&
@@ -141,6 +111,6 @@ export function CalendarSwipeViewport(props: Props) {
 }
 
 const styles = StyleSheet.create({
-  // The clipped wrapper animates; the native pager keeps its full-height canvas.
+  // Keep the pager height independent of its page content measurements.
   viewport: { position: "absolute", top: 0, left: 0, right: 0 },
 });

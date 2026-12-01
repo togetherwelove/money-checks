@@ -24,7 +24,7 @@ export function MenuLegalLinks() {
           accessibilityRole="link"
           onPress={() => void openLegalLink(item.url)}
         >
-          <Text style={styles.description}>{item.label}</Text>
+          <Text style={[styles.description, styles.legalLinkLabel]}>{item.label}</Text>
         </Pressable>
       ))}
     </View>

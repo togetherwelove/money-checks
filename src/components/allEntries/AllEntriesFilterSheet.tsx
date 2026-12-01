@@ -11,19 +11,22 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import {
   type AllEntriesEntryTypeFilter,
+  AllEntriesEntryTypeFilterOptions,
   AllEntriesEntryTypeFilters,
   AllEntriesFilterCopy,
   AllEntriesFilterUi,
   formatAllEntriesApplyLabel,
 } from "../../constants/allEntries";
+import { getAllEntriesFilterStyles } from "../../constants/allEntriesFilterStyles";
 import { getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
-import { countAllEntriesFilters } from "../../lib/allEntriesFilters";
+import { countAllEntriesFilters, pruneCategoryIdsForEntryType } from "../../lib/allEntriesFilters";
 import type { CategoryDefinition } from "../../types/category";
 
 type AllEntriesFilterSheetProps = {
   dateRange?: AllEntriesDateRange | null;
   categories: readonly CategoryDefinition[];
+  entryTypeFilter: AllEntriesEntryTypeFilter;
   onApply: (
     entryTypeFilter: AllEntriesEntryTypeFilter,
     selectedCategoryIds: readonly string[],
@@ -36,12 +39,15 @@ type AllEntriesFilterSheetProps = {
 export function AllEntriesFilterSheet({
   dateRange = null,
   categories,
+  entryTypeFilter,
   onApply,
   onClose,
   selectedCategoryIds,
 }: AllEntriesFilterSheetProps) {
   const [draftDateRange, setDraftDateRange] = useState(dateRange);
+  const [draftEntryType, setDraftEntryType] = useState(entryTypeFilter);
   const styles = getStyles();
+  const filterStyles = getAllEntriesFilterStyles();
   useAppTheme();
   const [draftCategoryIds, setDraftCategoryIds] = useState<string[]>([...selectedCategoryIds]);
   const selectedCategoryIdSet = useMemo(() => new Set(draftCategoryIds), [draftCategoryIds]);
@@ -53,11 +59,12 @@ export function AllEntriesFilterSheet({
     () => categories.filter((category) => category.type === "income"),
     [categories],
   );
-  const filterCount = countAllEntriesFilters(
-    AllEntriesEntryTypeFilters.all,
-    draftCategoryIds,
-    draftDateRange,
-  );
+  // Keep report categories that are absent from the current category list when the type is unchanged.
+  const appliedCategoryIds =
+    draftEntryType === entryTypeFilter
+      ? draftCategoryIds
+      : pruneCategoryIdsForEntryType(categories, draftCategoryIds, draftEntryType);
+  const filterCount = countAllEntriesFilters(draftEntryType, appliedCategoryIds, draftDateRange);
 
   const toggleCategory = (categoryId: string) => {
     setDraftCategoryIds((currentCategoryIds) =>
@@ -70,6 +77,7 @@ export function AllEntriesFilterSheet({
   const resetDraftFilters = () => {
     setDraftCategoryIds([]);
     setDraftDateRange(null);
+    setDraftEntryType(AllEntriesEntryTypeFilters.all);
   };
 
   return (
@@ -80,7 +88,7 @@ export function AllEntriesFilterSheet({
       action={{
         label: formatAllEntriesApplyLabel(filterCount),
         onPress: () => {
-          onApply(AllEntriesEntryTypeFilters.all, draftCategoryIds, draftDateRange);
+          onApply(draftEntryType, appliedCategoryIds, draftDateRange);
           onClose();
         },
       }}
@@ -106,8 +114,35 @@ export function AllEntriesFilterSheet({
             </Pressable>
           }
         />
+        <View style={filterStyles.section}>
+          <Text accessibilityRole="header" style={filterStyles.title}>
+            {AllEntriesFilterCopy.entryTypeLabel}
+          </Text>
+          <View style={filterStyles.typeOptions}>
+            {AllEntriesEntryTypeFilterOptions.map(({ label, value }) => {
+              const selected = draftEntryType === value;
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => setDraftEntryType(value)}
+                  style={[
+                    filterStyles.option,
+                    filterStyles.typeOption,
+                    selected && filterStyles.selected,
+                  ]}
+                >
+                  <Text style={[filterStyles.optionLabel, selected && filterStyles.selectedLabel]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
         <View style={styles.section}>
-          {expenseCategories.length > 0 ? (
+          {draftEntryType !== AllEntriesEntryTypeFilters.income && expenseCategories.length > 0 ? (
             <AllEntriesCategoryGroup
               categories={expenseCategories}
               onToggle={toggleCategory}
@@ -116,7 +151,7 @@ export function AllEntriesFilterSheet({
               type="expense"
             />
           ) : null}
-          {incomeCategories.length > 0 ? (
+          {draftEntryType !== AllEntriesEntryTypeFilters.expense && incomeCategories.length > 0 ? (
             <AllEntriesCategoryGroup
               categories={incomeCategories}
               onToggle={toggleCategory}

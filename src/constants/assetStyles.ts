@@ -43,6 +43,7 @@ export const getAssetStyles = createThemeValue(() =>
     summaryCard: { padding: AppLayout.cardGap, gap: AppLayout.compactGap },
     scopeControl: {
       alignItems: "center",
+      flexDirection: "row",
       gap: AppLayout.compactGap,
       flexShrink: 1,
     },

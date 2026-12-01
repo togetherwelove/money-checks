@@ -154,6 +154,7 @@ export function AssetEditorSheet({
               setError(null);
             }}
             disabled={saving || readOnly}
+            canAdjustAmount={Boolean(asset) && !readOnly}
             expanded={expanded}
             onToggleDetails={() => setExpanded((value) => !value)}
           />

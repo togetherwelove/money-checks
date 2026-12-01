@@ -16,6 +16,8 @@ export const getAllEntriesFilterStyles = createThemeValue(() =>
     title: { ...getSettingsGroupStyles().label, fontWeight: "600" },
     count: { color: getAppColors().mutedText, fontSize: Ui.sectionLabelFontSize },
     options: { flexDirection: "row", flexWrap: "wrap", gap: Group.titleGap },
+    typeOptions: { flexDirection: "row", gap: Group.titleGap },
+    typeOption: { flexBasis: 0, minWidth: 0 },
     option: {
       flexBasis: "30%",
       flexGrow: 1,
@@ -52,9 +54,11 @@ export const getAllEntriesFilterStyles = createThemeValue(() =>
       borderRadius: Design.tileRadius,
       padding: AppLayout.compactGap,
     },
-    grid: { flexDirection: "row", flexWrap: "wrap", gap: Group.titleGap },
+    grid: { gap: Group.titleGap },
+    gridRow: { flexDirection: "row", gap: Group.titleGap },
+    gridCell: { flex: 1, minWidth: 0 },
     tile: {
-      flexBasis: "30%",
+      flexGrow: 1,
       minHeight: Design.categoryTileHeight,
       padding: Design.categoryTilePadding,
       gap: Design.categoryTileContentGap,

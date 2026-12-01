@@ -27,7 +27,16 @@ function load(file, mocks = {}, globals = {}) {
   return exports;
 }
 
-async function send(payload, { status = 200, tokenError = null, cleanupError = null } = {}) {
+async function send(
+  payload,
+  {
+    status = 200,
+    tokenError = null,
+    cleanupError = null,
+    expoTokens = ["first", "second"],
+    sendWebPush,
+  } = {},
+) {
   const deleted = [];
   let fetches = 0;
   const { handleSendPushNotificationsRequest } = load(
@@ -60,7 +69,7 @@ async function send(payload, { status = 200, tokenError = null, cleanupError = n
           resolve({
             data:
               table === "push_device_tokens"
-                ? ["first", "second"].map((id) => ({ expo_push_token: `ExpoPushToken[${id}]` }))
+                ? expoTokens.map((id) => ({ expo_push_token: `ExpoPushToken[${id}]` }))
                 : [],
             error: table === "push_device_tokens" ? tokenError : null,
           }),
@@ -80,6 +89,7 @@ async function send(payload, { status = 200, tokenError = null, cleanupError = n
     }),
     {
       createAdminClient: () => client,
+      sendWebPush,
       serviceRoleKey: "test",
       supabaseUrl: "https://test.invalid",
     },
@@ -151,4 +161,19 @@ test("upstream HTTP failure and token query failure are not successful no-ops", 
   const result = await send({}, { tokenError: new Error("query failed") });
   assert.equal(result.status, 500);
   assert.equal(result.fetches, 0);
+});
+
+test("web-only recipients receive browser push without requiring Expo device tokens", async () => {
+  const result = await send(null, {
+    expoTokens: [],
+    sendWebPush: async (_client, recipients, tag) => {
+      assert.deepEqual(Array.from(recipients), ["sender"]);
+      assert.equal(tag, "ledger-update");
+      return 1;
+    },
+  });
+  assert.equal(result.status, 200);
+  assert.equal(result.fetches, 0);
+  assert.equal(result.body.webSentCount, 1);
+  assert.equal(result.body.sentCount, 1);
 });

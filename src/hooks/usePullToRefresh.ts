@@ -2,7 +2,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logAppError } from "../lib/logAppError";
 
-/** Native refresh UI belongs only to the user's pull gesture, not background data loading. */
+/** Shows the native indicator for explicit user refresh actions. */
 export function usePullToRefresh(onRefresh: () => Promise<void>, resetKey: unknown) {
   const focused = useIsFocused();
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);

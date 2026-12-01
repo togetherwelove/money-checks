@@ -1,4 +1,4 @@
-import { MenuView } from "@react-native-menu/menu";
+import { MenuView } from "../AppMenu";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   CategoryContextMenuCopy,

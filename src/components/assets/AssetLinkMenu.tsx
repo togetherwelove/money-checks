@@ -1,5 +1,5 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { MenuView } from "@react-native-menu/menu";
+import { MenuView } from "../AppMenu";
 import { Keyboard, Pressable, Text, View } from "react-native";
 import { getAssetStyles } from "../../constants/assetStyles";
 import { AssetLinkCopy as Copy } from "../../constants/assetLink";

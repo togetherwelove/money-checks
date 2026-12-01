@@ -1,10 +1,10 @@
-import { Directory, File, Paths } from "expo-file-system";
-import { randomUUID } from "expo-crypto";
-
-import { ENTRY_DRAFT_PHOTO_DIRECTORY, ENTRY_PHOTO_LIMIT } from "../constants/entryPhotos";
+import { ENTRY_PHOTO_LIMIT } from "../constants/entryPhotos";
 import type { AppStorage } from "./appStorage.shared";
 import type { LedgerEntryDraft, LedgerEntryPhotoAttachment } from "../types/ledger";
 import { ONE_TIME_INSTALLMENT_MONTHS } from "../utils/ledgerEntries";
+import { canReadEntryDraftPhoto, removeEntryDraftPhoto } from "./entryDraftPhotoFile";
+
+export { persistEntryDraftPhoto } from "./entryDraftPhotoFile";
 
 export function readEntryComposerDraft(
   storage: AppStorage,
@@ -22,8 +22,8 @@ export function readEntryComposerDraft(
       storage.removeItem(key);
       return null;
     }
-    draft.photoAttachments = draft.photoAttachments.filter(
-      (photo) => !isEntryDraftPhoto(photo.uri) || new File(photo.uri).exists,
+    draft.photoAttachments = draft.photoAttachments.filter((photo) =>
+      canReadEntryDraftPhoto(photo.uri),
     );
     return draft;
   } catch {
@@ -51,19 +51,6 @@ export function persistEntryComposerDraft(
   removeUnusedDraftPhotos(previousPhotos, draft.photoAttachments);
 }
 
-export async function persistEntryDraftPhoto(uri: string, fileName: string): Promise<string> {
-  const directory = new Directory(Paths.document, ENTRY_DRAFT_PHOTO_DIRECTORY);
-  directory.create({ idempotent: true, intermediates: true });
-  const extension = fileName.match(/\.[a-z0-9]+$/i)?.[0] ?? ".jpg";
-  const destination = new File(directory, `${randomUUID()}${extension}`);
-  await new File(uri).copy(destination);
-  return destination.uri;
-}
-
-export function isEntryDraftPhoto(uri: string): boolean {
-  return uri.startsWith(new Directory(Paths.document, ENTRY_DRAFT_PHOTO_DIRECTORY).uri);
-}
-
 function resolveDraftKey(userId: string, bookId: string) {
   return `entry-composer-draft:${encodeURIComponent(userId)}:${encodeURIComponent(bookId)}`;
 }
@@ -85,9 +72,9 @@ function removeUnusedDraftPhotos(
 ) {
   const retainedUris = new Set(next.map((photo) => photo.uri));
   for (const photo of previous) {
-    if (!retainedUris.has(photo.uri) && isEntryDraftPhoto(photo.uri)) {
+    if (!retainedUris.has(photo.uri)) {
       try {
-        new File(photo.uri).delete();
+        removeEntryDraftPhoto(photo.uri);
       } catch {
         // Orphaned draft images can be removed the next time this draft changes.
       }

@@ -81,6 +81,7 @@ const getEntryNativeSheetOptions = createThemeValue(
 
 export type SignedInStackNavigatorProps = {
   entryAppend: ReactNode;
+  isClipboardSuggestionVisible: boolean;
   menuSections: SettingsMenuLinksProps["sections"];
   onSelectMenuItem: SettingsMenuLinksProps["onSelect"];
   renderLedgerBooks: () => ReactNode;
@@ -142,6 +143,7 @@ export type SignedInStackNavigatorProps = {
 
 export function SignedInStackNavigator({
   entryAppend,
+  isClipboardSuggestionVisible,
   menuSections,
   onSelectMenuItem,
   renderLedgerBooks,
@@ -281,7 +283,7 @@ export function SignedInStackNavigator({
             key={`${ledgerState.activeBook?.id ?? ""}:${route.params?.reportCategoryFilter.requestId ?? ""}`}
             activeBook={ledgerState.activeBook}
             reportCategoryFilter={route.params?.reportCategoryFilter}
-            entryAppend={entryAppend}
+            entryAppend={isClipboardSuggestionVisible ? entryAppend : null}
             onDeleteEntry={onDeleteSelectedEntry}
             onAddFrequentEntry={onAddFrequentEntry}
             onDuplicateEntry={onDuplicateEntry}

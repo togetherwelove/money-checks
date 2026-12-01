@@ -208,7 +208,7 @@ test("shared header preserves confirmation labels and rejects disabled or busy a
   assert.equal(closed, 0);
 });
 
-test("filter sheet has only its title, period and both category groups; category choices stay in the draft until apply", () => {
+test("filter sheet applies the selected transaction type and its categories together", () => {
   const { h, load } = setup();
   const { AllEntriesFilterSheet } = load("src/components/allEntries/AllEntriesFilterSheet.tsx");
   const { AllEntriesCategoryGroup } = load("src/components/allEntries/AllEntriesCategoryGroup.tsx");
@@ -220,6 +220,7 @@ test("filter sheet has only its title, period and both category groups; category
           { id: "food", label: "Food", type: "expense", iconName: "coffee" },
           { id: "salary", label: "Salary", type: "income", iconName: "briefcase" },
         ],
+        entryTypeFilter: "all",
         selectedCategoryIds: ["food"],
         onClose() {},
         onApply: (type, ids) => applied.push([type, [...ids]]),
@@ -232,12 +233,26 @@ test("filter sheet has only its title, period and both category groups; category
     groups.map((node) => node.props.type),
     ["expense", "income"],
   );
-  assert.equal(nodes(tree).filter((node) => node.type === "Pressable").length, 0);
   groups[1].props.onToggle("salary");
   tree = render();
+  const typeButtons = nodes(tree).filter((node) => node.type === "Pressable");
+  assert.deepEqual(
+    typeButtons.map((button) => button.props.children.props.children),
+    ["전체", "지출만", "수입만"],
+  );
+  assert.equal(typeButtons[0].props.accessibilityState.selected, true);
+  typeButtons[2].props.onPress();
+  tree = render();
+  assert.deepEqual(
+    nodes(tree)
+      .filter((node) => node.type === AllEntriesCategoryGroup)
+      .map((node) => node.props.type),
+    ["income"],
+  );
   assert.equal(applied.length, 0);
+  assert.equal(tree.props.action.label, "2개 필터 적용");
   tree.props.action.onPress();
-  assert.deepEqual(applied, [["all", ["food", "salary"]]]);
+  assert.deepEqual(applied, [["income", ["salary"]]]);
   const copy = load("src/constants/allEntries.ts").AllEntriesFilterCopy;
   const periodType = load(
     "src/components/allEntries/AllEntriesPeriodFilter.tsx",

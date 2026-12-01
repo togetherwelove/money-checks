@@ -23,13 +23,13 @@ const notify = () => {
 export function setThemeMode(next: ThemeMode) {
   appStorage.setItem(ThemeSettings.storageKey, next);
   mode = next;
-  Appearance.setColorScheme(next === "system" ? "auto" : next);
+  Appearance.setColorScheme?.(next === "system" ? "auto" : next);
   systemScheme = Appearance.getColorScheme() === "dark" ? "dark" : "light";
   notify();
 }
 
 export function observeSystemTheme() {
-  Appearance.setColorScheme(mode === "system" ? "auto" : mode);
+  Appearance.setColorScheme?.(mode === "system" ? "auto" : mode);
   systemScheme = Appearance.getColorScheme() === "dark" ? "dark" : "light";
   notify();
   const subscription = Appearance.addChangeListener(({ colorScheme }) => {

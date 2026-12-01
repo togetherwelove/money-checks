@@ -3,6 +3,7 @@ import { useAppTheme } from "../hooks/useAppTheme";
 import { MaterialCommunityIcons } from "./AppIcons";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { getAppColors } from "../constants/colors";
+import { AppLayout } from "../constants/layout";
 import { FooterTabBarUi, resolveFooterTabBarHeight } from "../constants/menu";
 import { CompactTextProps } from "../constants/textLayout";
 import type { FooterTabItem, FooterTabScreen } from "../lib/footerTabs";
@@ -11,6 +12,7 @@ type AppFooterTabBarProps = {
   activeScreen: FooterTabScreen | null;
   badgedScreens?: readonly FooterTabScreen[];
   disabled?: boolean;
+  sidebar?: boolean;
   onSelectTab: (screen: FooterTabScreen) => void;
   tabs: FooterTabItem[];
 };
@@ -19,6 +21,7 @@ export function AppFooterTabBar({
   activeScreen,
   badgedScreens = [],
   disabled = false,
+  sidebar = false,
   onSelectTab,
   tabs,
 }: AppFooterTabBarProps) {
@@ -26,7 +29,14 @@ export function AppFooterTabBar({
   useAppTheme();
   const { fontScale } = useWindowDimensions();
   return (
-    <View style={[styles.root, { minHeight: resolveFooterTabBarHeight(fontScale) }]}>
+    <View
+      accessibilityRole="tablist"
+      style={
+        sidebar
+          ? styles.sidebar
+          : [styles.root, { minHeight: resolveFooterTabBarHeight(fontScale) }]
+      }
+    >
       {tabs.map((tab) => {
         const isActive = tab.targetScreen === activeScreen;
         return (
@@ -41,6 +51,7 @@ export function AppFooterTabBar({
             }}
             style={({ pressed }) => [
               styles.tab,
+              sidebar && styles.sidebarTab,
               isActive && styles.activeTab,
               disabled && styles.disabled,
               pressed && styles.pressedTab,
@@ -103,6 +114,8 @@ const getStyles = createThemeValue(() =>
       paddingVertical: FooterTabBarUi.tabPaddingVertical,
       borderRadius: FooterTabBarUi.activeTabBorderRadius,
     },
+    sidebar: { gap: AppLayout.compactGap },
+    sidebarTab: { flex: 0, minHeight: FooterTabBarUi.barMinHeight },
     activeTab: {
       backgroundColor: getAppColors().surfaceStrong,
     },

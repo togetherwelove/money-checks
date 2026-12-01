@@ -2,17 +2,14 @@ import { AppFontSize, AppLineHeight } from "./typography";
 export const HomeScreenCopy = {
   todayAction: "오늘",
   todayAccessibilityLabel: "오늘 날짜로 이동",
-  expandCalendar: "월간 달력 펼치기",
-  collapseCalendar: "달력 접기",
+  previousMonth: "이전 달",
+  nextMonth: "다음 달",
 } as const;
 
 export const HomeScreenUi = {
   monthTitleFontSize: AppFontSize.display,
   monthTitleLineHeight: AppLineHeight.display,
   transactionMinimumHeight: 160,
-  calendarExpansionDurationMs: 260,
-  calendarExpansionIconWidth: 18,
-  calendarExpansionIconHeight: 7,
 } as const;
 
 export const MonthlySummaryUi = {

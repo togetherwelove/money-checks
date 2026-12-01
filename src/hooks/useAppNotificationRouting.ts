@@ -14,6 +14,9 @@ import type { useEntryNotificationReads } from "./useEntryNotificationReads";
 import type { useLedgerNotifications } from "./useLedgerNotifications";
 import type { useNotificationBadges } from "./useNotificationBadges";
 
+const usesNativeNotifications =
+  typeof document === "undefined" || typeof document.createElement !== "function";
+
 type Options = {
   currentScreen: LedgerAppScreen;
   isLedgerManagementOpen: boolean;
@@ -39,7 +42,7 @@ export function useAppNotificationRouting({
 }: Options) {
   const lastReadNotificationBadgeScreenKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!notificationBadges.hasResolved) {
+    if (!usesNativeNotifications || !notificationBadges.hasResolved) {
       return;
     }
 
@@ -101,6 +104,7 @@ export function useAppNotificationRouting({
   ]);
 
   useEffect(() => {
+    if (!usesNativeNotifications) return;
     void notifications.registerActionCategories().catch((error) => {
       logAppError("App", error, {
         step: "register_notification_action_categories",
@@ -109,6 +113,7 @@ export function useAppNotificationRouting({
   }, [notifications.registerActionCategories]);
 
   useEffect(() => {
+    if (!usesNativeNotifications) return;
     const clearLastNotificationResponse = () => {
       try {
         Notifications.clearLastNotificationResponse();

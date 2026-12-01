@@ -1,4 +1,4 @@
-import DateTimePicker from "@react-native-community/datetimepicker";
+import DateTimePicker from "../AppDateTimePicker";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet } from "react-native";
 import { CalendarPickerCopy } from "../../constants/modal";

@@ -45,6 +45,14 @@ function numberValue(value: string) {
   return /^\d+(\.\d+)?$/.test(value.trim()) ? Number(value) : Number.NaN;
 }
 
+export function adjustAssetAmount(amount: string, difference: string, subtract: boolean) {
+  if (!/^-?\d+(\.\d+)?$/.test(amount) || !(numberValue(difference) > 0)) return null;
+  const balance = new BalanceDecimal(amount);
+  const adjusted = subtract ? balance.minus(difference.trim()) : balance.plus(difference.trim());
+  if (adjusted.lt(0) || adjusted.gt(AssetConfig.maximumAmount)) return null;
+  return adjusted.toFixed();
+}
+
 export function assetAmount(draft: AssetDraft) {
   const amount =
     draft.kind === "stock" && !draft.amount.trim()

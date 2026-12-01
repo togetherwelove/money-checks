@@ -61,7 +61,9 @@ export function AppNativeAdCard({ slotIndex, cache }: AppNativeAdCardProps) {
               <View style={[styles.copyColumn, stacked && styles.stackedCopy]}>
                 <View style={styles.mainCopy}>
                   <View style={[styles.headlineBlock, stacked && styles.stackedHeadline]}>
-                    <Text style={styles.sponsoredLabel}>{NativeAdListConfig.sponsoredLabel}</Text>
+                    <Text style={[styles.sponsoredLabel, !stacked && styles.inlineSponsoredLabel]}>
+                      {NativeAdListConfig.sponsoredLabel}
+                    </Text>
                     <NativeAsset assetType={NativeAssetType.HEADLINE}>
                       <Text
                         {...AppTextBreakProps}
@@ -147,7 +149,7 @@ const getStyles = createThemeValue(() =>
       minWidth: 0,
     },
     headlineBlock: {
-      alignItems: "center",
+      alignItems: "flex-start",
       flexDirection: "row",
       gap: NativeAdCardUi.textBlockGap,
       minWidth: 0,
@@ -172,6 +174,9 @@ const getStyles = createThemeValue(() =>
       fontSize: NativeAdCardUi.sponsoredLabelFontSize,
       fontWeight: "700",
       textTransform: "uppercase",
+    },
+    inlineSponsoredLabel: {
+      lineHeight: NativeAdCardUi.headlineLineHeight,
     },
     headline: {
       color: getAppColors().text,

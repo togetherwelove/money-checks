@@ -164,6 +164,7 @@ export async function dismissPresentedNotificationBadges(
     scope === NotificationBadgeScopes.ledgerEntries
       ? NotificationBadgeKinds.ledgerEntry
       : NotificationBadgeKinds.joinRequest;
+  if (typeof document !== "undefined" && typeof document.createElement === "function") return;
   const presentedNotifications = await Notifications.getPresentedNotificationsAsync();
   const matchingNotificationIds = presentedNotifications
     .filter((notification) => {

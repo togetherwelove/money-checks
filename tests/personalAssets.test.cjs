@@ -25,8 +25,23 @@ test("debt choices are loan and other debt, and other debt reduces net worth", (
     -1000,
   );
 });
-const { createAssetDraft, assetAmount, assetDraftError, portfolioSummary, draftFromAsset } =
-  load("src/utils/assets.ts");
+const {
+  adjustAssetAmount,
+  createAssetDraft,
+  assetAmount,
+  assetDraftError,
+  portfolioSummary,
+  draftFromAsset,
+} = load("src/utils/assets.ts");
+
+test("asset differences add and subtract exactly within the allowed amount range", () => {
+  assert.equal(adjustAssetAmount("100000", "15000", true), "85000");
+  assert.equal(adjustAssetAmount("0.1", "0.2", false), "0.3");
+  assert.equal(adjustAssetAmount("100", "100", true), "0");
+  assert.equal(adjustAssetAmount("100", "101", true), null);
+  assert.equal(adjustAssetAmount("9999999999999", "0.01", false), null);
+  assert.equal(adjustAssetAmount("", "100", false), null);
+});
 
 test("stock quantities, property shares and zero balances are valued without creating income", () => {
   const stock = { ...createAssetDraft("stock"), name: "주식", quantity: "1.5", unitPrice: "20000" };

@@ -73,7 +73,14 @@ test("home reserves the banner height before SDK readiness without remounting it
     screenTitle: () => null,
     state: { visibleMonth: new Date(2026, 10, 1), selectedDate: "2026-11-25", selectedEntries: [] },
   };
-  const renderSlot = () => state.render(() => HomeScreen(props)).props.children[0];
+  const renderSlot = () => {
+    const [layout] = state.render(() => HomeScreen(props)).props.children;
+    const [bannerSlot, summary, dateHeader] = layout.props.transactionHeader.props.children;
+    assert.equal(summary.props.children.type, "Summary");
+    assert.equal(dateHeader.props.children[0].props.accessibilityRole, "header");
+    assert.equal(layout.props.renderTransactions().type, "Transactions");
+    return bannerSlot;
+  };
   const pending = renderSlot();
   assert.equal(pending.props.children, null);
   assert.ok(pending.props.style[1].height > 0);

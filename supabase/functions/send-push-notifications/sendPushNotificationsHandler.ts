@@ -166,13 +166,14 @@ export type SendPushNotificationsAdminClient = {
       minimum_interval: string;
       target_function_name: string;
     },
-  ) => Promise<{ data: boolean | null; error: Error | null }>;
+  ) => PromiseLike<{ data: boolean | null; error: Error | null }>;
 };
 
 type SendPushNotificationsHandlerOptions = {
   createAdminClient: () => SendPushNotificationsAdminClient;
   serviceRoleKey: string;
   supabaseUrl: string;
+  sendWebPush?: (client: SendPushNotificationsAdminClient, recipients: string[], tag: string) => Promise<number>;
 };
 
 type JoinRequestOwnerNotification = {
@@ -269,9 +270,22 @@ export async function handleSendPushNotificationsRequest(
       });
     }
 
-    const pushMessages = await buildPushMessages(adminClient, payload, senderUserId);
+    let webSentCount = 0;
+    const sendBrowserNotifications = options.sendWebPush;
+    const pushMessages = await buildPushMessages(adminClient, payload, senderUserId, async (recipients, tag) => {
+      if (!sendBrowserNotifications) return;
+      try {
+        webSentCount = await sendBrowserNotifications(adminClient, recipients, tag);
+      } catch {
+        console.error("[send-push-notifications] browser delivery failed");
+      }
+    });
     if (pushMessages.length === 0) {
-      return createJsonResponse(200, { sentCount: 0, success: true });
+      return createJsonResponse(200, {
+        sentCount: webSentCount,
+        ...(sendBrowserNotifications && { webSentCount }),
+        success: true,
+      });
     }
 
     const expoResponse = await fetch(EXPO_PUSH_API_URL, {
@@ -307,7 +321,8 @@ export async function handleSendPushNotificationsRequest(
       failedCount: result.failedCount,
       failures: result.failures,
       ...(result.failedCount > 0 ? { error: "Expo rejected push notifications." } : {}),
-      sentCount: result.acceptedCount,
+      sentCount: result.acceptedCount + webSentCount,
+      ...(sendBrowserNotifications && { webSentCount }),
       success: result.failedCount === 0,
     });
   } catch (error) {
@@ -363,6 +378,7 @@ async function buildPushMessages(
   adminClient: SendPushNotificationsAdminClient,
   payload: PushNotificationRequest,
   senderUserId: string,
+  sendBrowserNotifications: (recipients: string[], tag: string) => Promise<void>,
 ): Promise<ExpoPushMessage[]> {
   if (payload.route === "latest-join-request-owner") {
     const joinRequestNotification = await resolveLatestJoinRequestOwnerNotification(
@@ -373,6 +389,7 @@ async function buildPushMessages(
       return [];
     }
 
+    await sendBrowserNotifications(joinRequestNotification.targetUserIds, "ledger-join-request");
     return resolveExpoPushMessages(
       adminClient,
       joinRequestNotification.targetUserIds,
@@ -410,6 +427,7 @@ async function buildPushMessages(
     return [];
   }
 
+  await sendBrowserNotifications(filteredUserIds, "ledger-update");
   return resolveExpoPushMessages(adminClient, filteredUserIds, (preferences) =>
     buildExpoPushContent(notificationEvent, payload.widgetData, preferences, payload.bookId),
   );

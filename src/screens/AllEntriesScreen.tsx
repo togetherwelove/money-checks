@@ -1,3 +1,7 @@
+import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { SignedInStackParamList, SignedInTabParamList } from "../app/signedInNavigation";
 import { AppFontSize } from "../constants/typography";
 import type { AllEntriesDateRange, ReportCategoryFilter } from "../constants/allEntries";
 import { AllEntriesTotals } from "../components/allEntries/AllEntriesTotals";
@@ -5,7 +9,7 @@ import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { useNativeAdCache } from "../hooks/useNativeAdCache";
 import { NativeAdCacheConfig } from "../constants/nativeAdCache";
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -34,7 +38,7 @@ import { useAllLedgerEntries } from "../hooks/useAllLedgerEntries";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import { useLedgerCategories } from "../hooks/useLedgerCategories";
 import { useLedgerCategoryIconMap } from "../hooks/useLedgerCategoryIconMap";
-import { buildAllEntriesFeedItems } from "../lib/allEntriesFeedItems";
+import { type AllEntriesFeedItem, buildAllEntriesFeedItems } from "../lib/allEntriesFeedItems";
 import type { LedgerEntry } from "../types/ledger";
 import {
   LedgerEntryDeleteScopes,
@@ -71,6 +75,10 @@ export function AllEntriesScreen({
 }: AllEntriesScreenProps) {
   const styles = getStyles();
   useAppTheme();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<SignedInStackParamList, "all-entries">>();
+  const listRef = useRef<FlatList<AllEntriesFeedItem>>(null);
+  const isListAtTop = useRef(true);
   const nativeAdCache = useNativeAdCache(showsNativeAds);
   const activeBookId = activeBook?.id ?? null;
   const initialFilter =
@@ -125,6 +133,19 @@ export function AllEntriesScreen({
     Boolean(dateRange);
   // This callback changes with the book and query, clearing any previous pull indicator.
   const { isPullRefreshing, onPullRefresh } = usePullToRefresh(refreshEntries, refreshEntries);
+  useEffect(() => {
+    const tabs = navigation.getParent<BottomTabNavigationProp<SignedInTabParamList>>();
+    return tabs?.addListener("tabPress", (event) => {
+      // Both footers request popToTop on reselection. Scroll the list directly because it follows the filters.
+      if (!event.data?.behavior?.popToTop || !navigation.isFocused()) return;
+      if (navigation.getState().routes[0]?.name !== "all-entries") return;
+      if (!isListAtTop.current) {
+        listRef.current?.scrollToOffset({ offset: 0, animated: true });
+        return;
+      }
+      if (!isRefreshing) void onPullRefresh();
+    });
+  }, [isRefreshing, navigation, onPullRefresh]);
   const feedItems = useMemo(() => {
     if (showsNativeAds) {
       return buildAllEntriesFeedItems(entries);
@@ -158,21 +179,30 @@ export function AllEntriesScreen({
             onRemoveEntryType={() => {
               setEntryTypeFilter(AllEntriesEntryTypeFilters.all);
             }}
-            onReset={() => {
-              setDateRange(null);
-              setSearchQuery("");
-              setEntryTypeFilter(AllEntriesEntryTypeFilters.all);
-              setSelectedCategoryIds([]);
-            }}
             searchQuery={searchQuery}
             selectedCategoryIds={selectedCategoryIds}
           />
-          {hasAppliedFilters ? <AllEntriesTotals summary={summary} type={entryTypeFilter} /> : null}
+          {hasAppliedFilters || searchQuery.trim() ? (
+            <AllEntriesTotals
+              summary={summary}
+              type={entryTypeFilter}
+              onReset={() => {
+                setDateRange(null);
+                setSearchQuery("");
+                setEntryTypeFilter(AllEntriesEntryTypeFilters.all);
+                setSelectedCategoryIds([]);
+              }}
+            />
+          ) : null}
         </View>
       </View>
       <FlatList
+        ref={listRef}
         windowSize={NativeAdCacheConfig.listWindowSize}
         {...RefreshableScrollBehavior}
+        onScroll={({ nativeEvent }) => {
+          isListAtTop.current = nativeEvent.contentOffset.y <= 0;
+        }}
         refreshControl={
           <RefreshControl
             refreshing={isPullRefreshing}
@@ -281,6 +311,7 @@ export function AllEntriesScreen({
         <AllEntriesFilterSheet
           categories={categories}
           dateRange={dateRange}
+          entryTypeFilter={entryTypeFilter}
           onApply={(nextEntryTypeFilter, nextCategoryIds, nextDateRange) => {
             setDateRange(nextDateRange);
             setEntryTypeFilter(nextEntryTypeFilter);

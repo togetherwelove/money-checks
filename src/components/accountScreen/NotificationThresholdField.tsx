@@ -3,7 +3,7 @@ import { getSwitchAppearance } from "../../constants/switchAppearance";
 import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/settingsGroupStyles";
 import { createThemeValue } from "../../lib/appTheme";
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { MenuView, type MenuAction } from "@react-native-menu/menu";
+import { MenuView, type MenuAction } from "../AppMenu";
 import { useMemo } from "react";
 import { Keyboard, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { AppSettingsUi } from "../../constants/appSettings";

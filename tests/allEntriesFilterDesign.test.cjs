@@ -80,6 +80,9 @@ test("category tiles retain multi-selection, communicate checked state and reflo
   const categories = [
     { id: "food", iconName: "coffee", label: "Food" },
     { id: "home", iconName: "home", label: "Home" },
+    { id: "car", iconName: "truck", label: "Car" },
+    { id: "health", iconName: "heart", label: "Health" },
+    { id: "other", iconName: "more-horizontal", label: "Other" },
   ];
   const render = () =>
     nodes(
@@ -106,13 +109,15 @@ test("category tiles retain multi-selection, communicate checked state and reflo
   buttons()[1].props.onPress();
   tree = render();
   assert.equal(buttons().filter((n) => n.props.accessibilityState.checked).length, 2);
-  tree.find((n) => n.props.onLayout).props.onLayout({ nativeEvent: { layout: { width: 300 } } });
-  tree = render();
-  assert.ok(
-    buttons()[0].props.style.some(
-      (style) => typeof style?.flexBasis === "number" && style.flexBasis > 0,
-    ),
+  const rows = tree.filter((node) => node.props.style?.flexDirection === "row");
+  const tileRows = rows.filter((row) =>
+    row.props.children.every((cell) => cell.props.style?.flex === 1),
   );
+  assert.deepEqual(
+    Array.from(tileRows, (row) => row.props.children.length),
+    [4, 4],
+  );
+  assert.equal(buttons().length, 5);
   buttons()[0].props.onPress();
   tree = render();
   assert.equal(buttons()[0].props.accessibilityState.checked, false);

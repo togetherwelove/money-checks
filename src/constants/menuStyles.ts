@@ -62,6 +62,7 @@ export const getMenuStyles = createThemeValue(() =>
       fontSize: MenuDesign.descriptionFontSize,
       lineHeight: MenuDesign.descriptionLineHeight,
     },
+    legalLinkLabel: { textDecorationLine: "underline" },
     lastRow: { borderBottomWidth: 0 },
   }),
 );

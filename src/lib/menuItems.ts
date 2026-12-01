@@ -84,6 +84,7 @@ export function buildAllMenuSections(
       action: "annual-report-download",
       icon: AllMenuIcons.excelExport,
       label: AnnualReportCopy.headerAccessibilityLabel,
+      description: AnnualReportCopy.exportAdNotice,
     });
   }
 

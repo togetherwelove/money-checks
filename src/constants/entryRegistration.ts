@@ -1,5 +1,6 @@
 import { AppFontSize, AppLineHeight } from "./typography";
 export const EntryRegistrationCopy = {
+  editLoadError: "내역과 첨부 사진을 불러오지 못했어요. 다시 시도해 주세요.",
   amountClearAccessibilityLabel: "금액 지우기",
   amountRequiredError: "금액을 입력해 주세요.",
   categoryLabel: "분류",

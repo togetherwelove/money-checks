@@ -133,6 +133,9 @@ test("all entries suppresses its empty-list loader while the native pull indicat
     categories = [];
   const loadScreen = modules({
     react: { ...h.react, useDeferredValue: (value) => value },
+    "@react-navigation/native": {
+      useNavigation: () => ({ getParent: () => undefined }),
+    },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": {
       View: "View",
@@ -156,6 +159,7 @@ test("all entries suppresses its empty-list loader while the native pull indicat
     "src/hooks/useLedgerCategoryIconMap.ts": { useLedgerCategoryIconMap: () => new Map() },
     "../hooks/useNativeAdCache": { useNativeAdCache: () => null },
     "../components/AppNativeAdCard": { AppNativeAdCard: "Ad" },
+    "src/components/AppIcons.tsx": { Feather: "Feather" },
     "src/components/AppFooterContentInset.tsx": { AppFooterContentInset: "Inset" },
     "src/components/LedgerEntryListItem.tsx": { LedgerEntryListItem: "Item" },
     "src/components/allEntries/AllEntriesFilterBar.tsx": { AllEntriesFilterBar: "Filter" },

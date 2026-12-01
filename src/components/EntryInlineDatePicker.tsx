@@ -1,5 +1,5 @@
 import { useAppTheme } from "../hooks/useAppTheme";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import DateTimePicker from "./AppDateTimePicker";
 
 export function EntryInlineDatePicker({
   value,

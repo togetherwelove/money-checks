@@ -1,7 +1,7 @@
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { Feather } from "./AppIcons";
-import { MenuView, type MenuAction } from "@react-native-menu/menu";
+import { MenuView, type MenuAction } from "./AppMenu";
 import { useMemo } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 

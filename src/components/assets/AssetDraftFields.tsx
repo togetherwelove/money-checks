@@ -9,6 +9,7 @@ import { assetAmount, formatAssetAmount, isAssetDebt } from "../../utils/assets"
 import { Feather } from "../AppIcons";
 import { LoanSettingsFields } from "./LoanSettingsFields";
 import { formatDecimalAmountInput } from "../../utils/amount";
+import { AssetAmountAdjustment } from "./AssetAmountAdjustment";
 
 type Field = { key: keyof AssetDraft; label: string; numeric?: boolean };
 export function AssetDraftFields({
@@ -20,6 +21,7 @@ export function AssetDraftFields({
   userId,
   bookId,
   shared = false,
+  canAdjustAmount,
 }: {
   draft: AssetDraft;
   update: (key: keyof AssetDraft, value: string) => void;
@@ -29,6 +31,7 @@ export function AssetDraftFields({
   userId?: string;
   bookId?: string;
   shared?: boolean;
+  canAdjustAmount: boolean;
 }) {
   const colorScheme = useAppTheme();
   function field({ key, label, numeric = false }: Field) {
@@ -91,6 +94,13 @@ export function AssetDraftFields({
                 : Copy.amount,
         numeric: true,
       })}
+      {canAdjustAmount ? (
+        <AssetAmountAdjustment
+          amount={draft.amount}
+          disabled={disabled}
+          onApply={(value) => update("amount", value)}
+        />
+      ) : null}
       {draft.kind === "stock" ? <Text style={getAssetStyles().hint}>{Copy.stockHint}</Text> : null}
       {["property", "car", "other"].includes(draft.kind) ? (
         <Text style={getAssetStyles().hint}>{Copy.valuationHint}</Text>
