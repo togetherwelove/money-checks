@@ -9,9 +9,18 @@ export const MonthlyInsightChartCopy = {
   currentMonth: "이번달",
   previousPeriod: "이전 기간",
   currentPeriod: "이번 기간",
-  expenseComparisonPrefix: (previous: string) => `${previous}보다`,
+  expenseThroughToday: (amount: string) => `오늘까지 ${amount}\n`,
+  matchDaysLabel: (start: string, end: string) =>
+    start === end ? `${start}과 비교` : `${start}~${end}과 비교`,
+  matchDaysHint: "이전 기간도 시작일부터 오늘까지와 같은 일수만큼 비교해요.",
+  matchedMonth: "지난달 같은 기간",
+  matchedPeriod: (days: number) => (days === 1 ? "이전 기간 첫날" : `이전 기간 첫 ${days}일`),
+  expenseComparisonPrefix: (previous: string, inProgress = false) =>
+    inProgress ? `${previous} 총지출보다` : `${previous}보다`,
+  futureExpenseComparison: "선택한 기간이 시작되면 지출을 비교할 수 있어요.",
   noPreviousExpense: (previous: string) => `${previous} 지출 기록이 없어요.`,
-  sameExpense: (previous: string) => `${previous}과 같은 금액을 썼어요.`,
+  sameExpense: (previous: string, inProgress = false) =>
+    inProgress ? `${previous} 총지출과 같은 금액을 썼어요.` : `${previous}과 같은 금액을 썼어요.`,
   lowerExpense: " 덜 썼어요.",
   higherExpense: " 더 썼어요.",
   expenseShareTitle: "지출 비중",

@@ -6,6 +6,8 @@ function setup() {
   const h = hooks(),
     requests = [];
   let unsubscribed = 0;
+  let subscription;
+  const summaryRequests = [];
   const load = modules({
     react: {
       ...h.react,
@@ -17,15 +19,25 @@ function setup() {
       },
     },
     "src/lib/ledgerEntries.ts": {
+      fetchEnrichedLedgerEntryRows: async (_, query) => {
+        summaryRequests.push(query);
+        return [];
+      },
       fetchLedgerEntriesPage: (bookId, query) =>
-        new Promise((resolve) => {
-          requests.push({ bookId, query, resolve });
+        new Promise((resolve, reject) => {
+          requests.push({ bookId, query, resolve, reject });
         }),
     },
-    "src/lib/ledgerEntryRealtime.ts": { subscribeToLedgerEntryChanges: () => () => unsubscribed++ },
+    "src/lib/ledgerEntryRealtime.ts": {
+      subscribeToLedgerEntryChanges: (params) => {
+        subscription = params;
+        return () => unsubscribed++;
+      },
+    },
     "src/lib/logAppError.ts": { logAppError() {} },
   });
   const { useAllLedgerEntries } = load("src/hooks/useAllLedgerEntries.ts");
+  const { LedgerQueryConfig } = load("src/constants/ledgerQueries.ts");
   const params = {
     activeBookId: "first",
     selectedCategoryIds: [],
@@ -36,6 +48,11 @@ function setup() {
   };
   return {
     params,
+    summaryRequests,
+    resync: async () => {
+      subscription.onResync();
+      await new Promise((resolve) => setTimeout(resolve, LedgerQueryConfig.realtimeRefreshDelayMs));
+    },
     requests,
     render: () => h.render(() => useAllLedgerEntries(params)),
     unmount: h.unmount,
@@ -55,6 +72,138 @@ test("initial list loading stays local and exposes results without a global bloc
   assert.equal(state.entries[0].id, "entry");
   ui.unmount();
   assert.equal(ui.unsubscribed(), 1);
+});
+
+test("each search starts one totals query and explicit refresh still reloads totals", async () => {
+  const ui = setup();
+  ui.params.searchQuery = "점심";
+  ui.render();
+  assert.equal(ui.summaryRequests.length, 1);
+  ui.params.searchQuery = "저녁";
+  const page = ui.render();
+  assert.equal(ui.summaryRequests.length, 2);
+  assert.equal(ui.summaryRequests[0].signal.aborted, true);
+  const refresh = page.refreshEntries();
+  ui.render();
+  assert.equal(ui.summaryRequests.length, 3);
+  assert.equal(ui.summaryRequests[2].searchQuery, "저녁");
+  ui.requests.at(-1).resolve({ entries: [], hasMore: false, nextCursor: null });
+  await refresh;
+  ui.unmount();
+});
+
+test("member-only filtering paginates and changing members cancels old totals and late rows", async () => {
+  const ui = setup();
+  ui.params.memberKeys = ["id:first"];
+  ui.render();
+  assert.equal(ui.summaryRequests.length, 1);
+  assert.equal(ui.requests[0].query.memberKeys, ui.params.memberKeys);
+  const cursor = { id: "first", createdAt: "2026-12-13" };
+  ui.requests[0].resolve({ entries: [{ id: "first" }], hasMore: true, nextCursor: cursor });
+  await new Promise(setImmediate);
+  const pending = ui.render().loadMoreEntries();
+  assert.equal(ui.requests[1].query.memberKeys, ui.params.memberKeys);
+  ui.params.memberKeys = ["id:second"];
+  assert.equal(ui.render().entries.length, 0);
+  assert.equal(ui.summaryRequests.length, 2);
+  assert.equal(ui.summaryRequests[0].signal.aborted, true);
+  assert.equal(ui.requests[2].query.memberKeys, ui.params.memberKeys);
+  ui.requests[2].resolve({ entries: [{ id: "second" }], hasMore: false, nextCursor: null });
+  ui.requests[1].resolve({ entries: [{ id: "late" }], hasMore: false, nextCursor: null });
+  await pending;
+  assert.deepEqual(
+    Array.from(ui.render().entries, (entry) => entry.id),
+    ["second"],
+  );
+  ui.unmount();
+});
+
+test("repeated end-of-list events cannot append the same page twice", async () => {
+  const ui = setup();
+  ui.render();
+  const cursor = { id: "first", createdAt: "2026-12-13" };
+  ui.requests[0].resolve({ entries: [{ id: "first" }], hasMore: true, nextCursor: cursor });
+  await new Promise(setImmediate);
+  const page = ui.render();
+  const pending = page.loadMoreEntries();
+  void page.loadMoreEntries();
+  assert.equal(ui.requests.length, 2);
+  assert.equal(ui.requests[1].query.cursor, cursor);
+  ui.requests[1].resolve({ entries: [{ id: "second" }], hasMore: false, nextCursor: null });
+  await pending;
+  assert.deepEqual(
+    Array.from(ui.render().entries, (entry) => entry.id),
+    ["first", "second"],
+  );
+  ui.unmount();
+});
+
+test("a failed next page retries its cursor once and keeps already loaded rows", async () => {
+  const ui = setup();
+  ui.render();
+  const cursor = { id: "first", createdAt: "2026-12-13" };
+  ui.requests[0].resolve({ entries: [{ id: "first" }], hasMore: true, nextCursor: cursor });
+  await new Promise(setImmediate);
+  const pending = ui.render().loadMoreEntries();
+  ui.requests[1].reject(new Error("offline"));
+  await pending;
+  const failed = ui.render();
+  assert.equal(failed.isLoadMoreError, true);
+  assert.ok(failed.errorMessage);
+  assert.equal(failed.entries[0].id, "first");
+  const retry = failed.loadMoreEntries();
+  void failed.loadMoreEntries();
+  assert.equal(ui.requests.length, 3);
+  assert.equal(ui.requests[2].query.cursor, cursor);
+  assert.equal(ui.render().errorMessage, null);
+  ui.requests[2].resolve({ entries: [{ id: "second" }], hasMore: false, nextCursor: null });
+  await retry;
+  const loaded = ui.render();
+  assert.equal(loaded.isLoadMoreError, false);
+  assert.deepEqual(
+    Array.from(loaded.entries, (entry) => entry.id),
+    ["first", "second"],
+  );
+  ui.unmount();
+});
+
+test("resync refreshes the loaded range and paginates from the fresh cursor until filters change", async () => {
+  const ui = setup();
+  ui.render();
+  const size = ui.requests[0].query.limit;
+  const rows = Array.from({ length: size * 2 }, (_, id) => ({ id: String(id) }));
+  ui.requests[0].resolve({
+    entries: rows.slice(0, size),
+    hasMore: true,
+    nextCursor: { id: rows[size - 1].id },
+  });
+  await new Promise(setImmediate);
+  const more = ui.render().loadMoreEntries();
+  ui.requests[1].resolve({ entries: rows.slice(size), hasMore: true, nextCursor: { id: "old" } });
+  await more;
+  ui.render();
+  await ui.resync();
+  const request = ui.requests[2];
+  assert.equal(request.query.limit, rows.length);
+  assert.equal(ui.render().entries.length, rows.length);
+  const fresh = [{ id: "new" }, ...rows.slice(1)];
+  const nextCursor = { id: fresh.at(-1).id };
+  request.resolve({ entries: fresh, hasMore: true, nextCursor });
+  await new Promise(setImmediate);
+  const refreshed = ui.render();
+  assert.equal(refreshed.entries[0].id, "new");
+  assert.equal(refreshed.entries.at(-1), rows.at(-1));
+  const next = refreshed.loadMoreEntries();
+  assert.equal(ui.requests[3].query.cursor, nextCursor);
+  assert.equal(ui.requests[3].query.limit, size);
+  ui.params.searchQuery = "점심";
+  assert.equal(ui.render().entries.length, 0);
+  assert.equal(ui.requests[4].query.limit, size);
+  assert.equal(ui.requests[3].query.signal.aborted, true);
+  ui.requests[3].resolve({ entries: rows, hasMore: false, nextCursor: null });
+  await next;
+  assert.equal(ui.render().entries.length, 0);
+  ui.unmount();
 });
 
 test("changing books drops visible stale data and ignores older pending responses", async () => {

@@ -158,6 +158,7 @@ test("reload and edit preserve linkage; duplication deliberately starts without 
 test("loan selection fills calculated amounts and the configured account while keeping multiple accounts selectable", () => {
   const state = hooks();
   const jsx = (type, props) => ({ type, props });
+  let loading = true;
   const options = {
     assets: [
       { id: "cash1", current_balance: 10000, name: "급여 통장", kind: "cash" },
@@ -198,7 +199,7 @@ test("loan selection fills calculated amounts and the configured account while k
     "react-native": { Pressable: "Button", Text: "Text", TextInput: "Input", View: "View" },
     "src/constants/assetStyles.ts": { getAssetStyles: () => ({}) },
     "src/hooks/useAssetLinkOptions.ts": {
-      useAssetLinkOptions: () => ({ portfolio: options, error: false, retry() {} }),
+      useAssetLinkOptions: () => ({ portfolio: options, loading, error: false, retry() {} }),
     },
     "src/lib/currencyPreference.ts": { resolveDisplayCurrency: () => "KRW" },
     "src/components/assets/AssetLinkMenu.tsx": { AssetLinkMenu: "Menu" },
@@ -219,6 +220,9 @@ test("loan selection fills calculated amounts and the configured account while k
         ? [node, ...nodes(node.props.children)]
         : [];
   let tree = state.render(() => component({ composer, visible: true, bookId: "book" }));
+  assert.equal(tree.props.children, load("src/constants/assets.ts").AssetCopy.loading);
+  loading = false;
+  tree = state.render(() => component({ composer, visible: true, bookId: "book" }));
   const loanMenu = nodes(tree).find(
     (node) => node.type === "Menu" && node.props.options[0]?.id === "loan1",
   );
@@ -231,6 +235,8 @@ test("loan selection fills calculated amounts and the configured account while k
   const cashMenu = nodes(tree).find(
     (node) => node.type === "Menu" && node.props.options[0]?.id === "cash1",
   );
+  assert.equal(cashMenu.props.inline, true);
+  assert.equal(loanMenu.props.inline, true);
   cashMenu.props.onChange("cash1");
   assert.equal(composer.draft.assetLink.loanAssetId, "loan2");
   assert.equal(composer.draft.assetLink.cashAssetId, "cash1");
@@ -261,8 +267,17 @@ test("loan selection fills calculated amounts and the configured account while k
     ...composer.draft,
     assetLink: { ...composer.draft.assetLink, loanAssetId: null },
   };
+  assert.equal(
+    state.render(() => component({ composer, visible: false, bookId: "book" })),
+    null,
+  );
   state.render(() => component({ composer, visible: true, bookId: "book" }));
   assert.equal(composer.draft.assetLink.loanAssetId, null);
+  options.assets = [];
+  composer.members = [composer.members[0]];
+  composer.update("assetLink", undefined);
+  const empty = state.render(() => component({ composer, visible: true, bookId: "book" }));
+  assert.equal(empty.props.children, load("src/constants/assetLink.ts").AssetLinkCopy.loanRequired);
   state.unmount();
 });
 

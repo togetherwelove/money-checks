@@ -7,17 +7,13 @@ import { ResponsiveLayout } from "../../constants/responsiveLayout";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { createThemeValue } from "../../lib/appTheme";
 
-export type HomeAdaptiveLayoutProps = {
+type Props = {
   calendar: ReactNode;
   transactionHeader: ReactNode;
   renderTransactions: () => ReactNode;
 };
 
-export function HomeAdaptiveLayout({
-  calendar,
-  transactionHeader,
-  renderTransactions,
-}: HomeAdaptiveLayoutProps) {
+export function HomeAdaptiveLayout({ calendar, transactionHeader, renderTransactions }: Props) {
   const styles = getStyles();
   useAppTheme();
   const [width, setWidth] = useState(0);

@@ -1,5 +1,7 @@
+import { AssetLinkConfig } from "../constants/assetLink";
 import { type AppCurrency, CurrencyFormatConfig } from "../constants/currency";
 import { resolveDisplayCurrency } from "../lib/currencyPreference";
+import type { LedgerEntryDraft } from "../types/ledger";
 import { formatCurrencyNumber } from "./currency";
 
 const AMOUNT_DECIMAL_SEPARATOR = ".";
@@ -11,6 +13,19 @@ export type AmountInputSelection = {
 
 export function sanitizeAmountDigits(value: string): string {
   return value.replace(/[^0-9]/g, "");
+}
+
+export function sanitizeEntryAmount(
+  value: string,
+  draft: Pick<LedgerEntryDraft, "amount" | "categoryId">,
+) {
+  // A repayment estimate may still contain fractions after a category change.
+  if (
+    draft.categoryId === AssetLinkConfig.loanCategoryId ||
+    draft.amount.includes(AMOUNT_DECIMAL_SEPARATOR)
+  )
+    return sanitizeDecimalAmountValue(value, AssetLinkConfig.moneyDecimals);
+  return sanitizeAmountValue(value);
 }
 
 export function sanitizeAmountValue(value: string, currency = resolveDisplayCurrency()): string {
@@ -101,7 +116,12 @@ function sanitizeDecimalAmountValue(value: string, maxFractionDigits: number): s
   return `${integerPart || "0"}${AMOUNT_DECIMAL_SEPARATOR}${fractionPart}`;
 }
 
-export function formatDecimalAmountInput(value: string, currency: AppCurrency): string {
+export function formatDecimalAmountInput(
+  value: string,
+  currency = resolveDisplayCurrency(),
+): string {
+  // Keep incomplete or invalid input visible so it can be corrected without losing digits.
+  if (!value || !/^(?:-?\d+(?:\.\d*)?|\.\d*)$/.test(value)) return value;
   const [integerPart = "0", fractionPart] = value.split(AMOUNT_DECIMAL_SEPARATOR);
   const formattedInteger = formatAmountNumber(Number(integerPart || "0"), currency);
   if (fractionPart === undefined) {

@@ -74,11 +74,18 @@ export function validAssetDate(value: string) {
 }
 
 export function assetDraftError(draft: AssetDraft): string | null {
-  const amount = assetAmount(draft);
+  if (draft.kind === "property") {
+    const share = numberValue(draft.share);
+    if (!(share > 0 && share <= AssetConfig.percentBase)) return AssetCopy.invalidShare;
+  }
   if (
     !AssetKinds.some((kind) => kind.id === draft.kind) ||
     !draft.name.trim() ||
-    draft.name.length > AssetConfig.nameMaxLength ||
+    draft.name.length > AssetConfig.nameMaxLength
+  )
+    return AssetCopy.invalid;
+  const amount = assetAmount(draft);
+  if (
     !Number.isFinite(amount) ||
     amount < 0 ||
     amount > AssetConfig.maximumAmount ||
@@ -86,12 +93,9 @@ export function assetDraftError(draft: AssetDraft): string | null {
       !draft.amount.trim() &&
       (numberValue(draft.quantity) > AssetConfig.maximumQuantity ||
         numberValue(draft.unitPrice) > AssetConfig.maximumAmount)) ||
-    (draft.kind === "property" &&
-      (!(numberValue(draft.share) > 0) ||
-        numberValue(draft.share) > AssetConfig.percentBase ||
-        numberValue(draft.amount) > AssetConfig.maximumAmount))
+    (draft.kind === "property" && numberValue(draft.amount) > AssetConfig.maximumAmount)
   )
-    return AssetCopy.invalid;
+    return draft.amount.trim() ? AssetCopy.invalidAmount : AssetCopy.invalid;
   if (
     draft.note.length > AssetConfig.noteMaxLength ||
     [draft.purchasePrice, draft.averagePrice].some(

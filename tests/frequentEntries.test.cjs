@@ -69,6 +69,7 @@ test("picker loads a favorite without saving and removes it without selecting it
   const state = hooks();
   const jsx = (type, props) => ({ type, props });
   const selected = [];
+  const withDraftAmount = [];
   const load = modules({
     react: state.react,
     "react/jsx-runtime": { jsx, jsxs: jsx },
@@ -91,7 +92,8 @@ test("picker loads a favorite without saving and removes it without selecting it
     bookId: "book",
     visible: true,
     disabled: false,
-    onSelect: (item) => selected.push(item),
+    hasDraftAmount: false,
+    onSelect: (item, keepDraftAmount) => (keepDraftAmount ? withDraftAmount : selected).push(item),
   };
   const render = () => state.render(() => FrequentEntryPicker(props));
   const menu = () => render().props.children;
@@ -103,9 +105,18 @@ test("picker loads a favorite without saving and removes it without selecting it
   const otherMealMenu = actions.find((action) => action.id === "entry:other-meal");
   assert.equal(actions.length, 2);
   assert.notEqual(mealMenu.title, otherMealMenu.title);
-  const [useMeal, removeMeal] = mealMenu.subactions;
-  const [useOtherMeal, removeOtherMeal] = otherMealMenu.subactions;
+  const [useMeal, enterAmount, removeMeal] = mealMenu.subactions;
+  const [useOtherMeal, keepAmount, removeOtherMeal] = otherMealMenu.subactions;
   assert.equal(useMeal.title, "불러오기");
+  assert.equal(enterAmount.title, "금액 새로 입력");
+  select(enterAmount.id);
+  props.hasDraftAmount = true;
+  assert.equal(menu().props.actions[1].subactions[1].title, "입력한 금액으로 불러오기");
+  select(keepAmount.id);
+  assert.deepEqual(
+    withDraftAmount.map((x) => x.id),
+    ["meal", "other-meal"],
+  );
   assert.equal(removeMeal.title, "목록에서 제거");
   assert.equal(removeMeal.attributes.destructive, true);
   select(useMeal.id);
@@ -114,6 +125,8 @@ test("picker loads a favorite without saving and removes it without selecting it
   assert.equal(api.readFrequentEntries(api.storage, "user", "book").length, 2);
   props.disabled = true;
   select(useMeal.id);
+  select(keepAmount.id);
+  assert.equal(withDraftAmount.length, 2);
   select(removeMeal.id);
   assert.equal(selected.length, 1);
   assert.equal(api.readFrequentEntries(api.storage, "user", "book").length, 2);

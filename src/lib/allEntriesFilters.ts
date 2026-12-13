@@ -9,9 +9,11 @@ export function countAllEntriesFilters(
   entryTypeFilter: AllEntriesEntryTypeFilter,
   selectedCategoryIds: readonly string[],
   dateRange?: AllEntriesDateRange | null,
+  memberKeys?: readonly string[],
 ): number {
   return (
     selectedCategoryIds.length +
+    (memberKeys?.length ?? 0) +
     (entryTypeFilter === AllEntriesEntryTypeFilters.all ? 0 : 1) +
     (dateRange ? 1 : 0)
   );

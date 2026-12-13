@@ -2,6 +2,8 @@ import { SettingsGroupDesign } from "../../constants/settingsGroupStyles";
 import { AllEntriesCategoryGroup } from "./AllEntriesCategoryGroup";
 import { AllEntriesPeriodFilter } from "./AllEntriesPeriodFilter";
 import type { AllEntriesDateRange } from "../../constants/allEntries";
+import { AllEntriesMemberFilter } from "./AllEntriesMemberFilter";
+import type { useAllEntriesMembers } from "../../hooks/useAllEntriesMembers";
 import { createThemeValue } from "../../lib/appTheme";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { NativeSelectionSheet } from "../NativeSelectionSheet";
@@ -25,12 +27,15 @@ import type { CategoryDefinition } from "../../types/category";
 
 type AllEntriesFilterSheetProps = {
   dateRange?: AllEntriesDateRange | null;
+  memberOptions: ReturnType<typeof useAllEntriesMembers>;
+  memberKeys: readonly string[];
   categories: readonly CategoryDefinition[];
   entryTypeFilter: AllEntriesEntryTypeFilter;
   onApply: (
     entryTypeFilter: AllEntriesEntryTypeFilter,
     selectedCategoryIds: readonly string[],
     dateRange: AllEntriesDateRange | null,
+    memberKeys: readonly string[],
   ) => void;
   onClose: () => void;
   selectedCategoryIds: readonly string[];
@@ -38,6 +43,8 @@ type AllEntriesFilterSheetProps = {
 
 export function AllEntriesFilterSheet({
   dateRange = null,
+  memberOptions,
+  memberKeys,
   categories,
   entryTypeFilter,
   onApply,
@@ -46,6 +53,7 @@ export function AllEntriesFilterSheet({
 }: AllEntriesFilterSheetProps) {
   const [draftDateRange, setDraftDateRange] = useState(dateRange);
   const [draftEntryType, setDraftEntryType] = useState(entryTypeFilter);
+  const [draftMemberKeys, setDraftMemberKeys] = useState(memberKeys);
   const styles = getStyles();
   const filterStyles = getAllEntriesFilterStyles();
   useAppTheme();
@@ -64,7 +72,12 @@ export function AllEntriesFilterSheet({
     draftEntryType === entryTypeFilter
       ? draftCategoryIds
       : pruneCategoryIdsForEntryType(categories, draftCategoryIds, draftEntryType);
-  const filterCount = countAllEntriesFilters(draftEntryType, appliedCategoryIds, draftDateRange);
+  const filterCount = countAllEntriesFilters(
+    draftEntryType,
+    appliedCategoryIds,
+    draftDateRange,
+    draftMemberKeys,
+  );
 
   const toggleCategory = (categoryId: string) => {
     setDraftCategoryIds((currentCategoryIds) =>
@@ -75,6 +88,7 @@ export function AllEntriesFilterSheet({
   };
 
   const resetDraftFilters = () => {
+    setDraftMemberKeys([]);
     setDraftCategoryIds([]);
     setDraftDateRange(null);
     setDraftEntryType(AllEntriesEntryTypeFilters.all);
@@ -88,7 +102,7 @@ export function AllEntriesFilterSheet({
       action={{
         label: formatAllEntriesApplyLabel(filterCount),
         onPress: () => {
-          onApply(draftEntryType, appliedCategoryIds, draftDateRange);
+          onApply(draftEntryType, appliedCategoryIds, draftDateRange, draftMemberKeys);
           onClose();
         },
       }}
@@ -141,6 +155,15 @@ export function AllEntriesFilterSheet({
             })}
           </View>
         </View>
+        <AllEntriesMemberFilter
+          options={memberOptions}
+          selectedKeys={draftMemberKeys}
+          onToggle={(key) =>
+            setDraftMemberKeys((keys) =>
+              keys.includes(key) ? keys.filter((value) => value !== key) : [...keys, key],
+            )
+          }
+        />
         <View style={styles.section}>
           {draftEntryType !== AllEntriesEntryTypeFilters.income && expenseCategories.length > 0 ? (
             <AllEntriesCategoryGroup

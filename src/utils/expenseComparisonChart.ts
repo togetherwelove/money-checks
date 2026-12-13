@@ -3,13 +3,29 @@ import type { CumulativeExpenseDay, DailyExpenseComparison } from "../types/expe
 
 type ChartPoint = { x: number; y: number };
 
-export function getExpenseComparisonThroughDate(comparison: DailyExpenseComparison, today: string) {
+export function getExpenseComparisonThroughDate(
+  comparison: DailyExpenseComparison,
+  today: string,
+  matchElapsedDays = false,
+) {
   const current = comparison.current.filter((day) => day.date <= today);
+  const canMatchDays =
+    current.length > 0 &&
+    current.length < comparison.current.length &&
+    current.length < comparison.previous.length &&
+    (comparison.previous.at(-1)?.amount ?? 0) > 0;
+  const matchedDays = matchElapsedDays && canMatchDays;
+  const series = matchedDays
+    ? { current, previous: comparison.previous.slice(0, current.length) }
+    : comparison;
   const currentAmount = current.at(-1)?.amount ?? 0;
-  const previousAmount = comparison.previous.at(-1)?.amount ?? 0;
+  const previousAmount = series.previous.at(-1)?.amount ?? 0;
   const difference = currentAmount - previousAmount;
   return {
     current,
+    series,
+    canMatchDays,
+    matchedDays,
     currentAmount,
     previousAmount,
     deltaAmount: Math.abs(difference),
@@ -49,7 +65,7 @@ export function buildExpenseComparisonChart(comparison: DailyExpenseComparison, 
   alignCompletedEndpoint(previousPoints);
 
   return {
-    animationKey: `${current[0]?.date}:${today}:${maximum}:${current.map((day) => day.amount).join(",")}`,
+    animationKey: `${current[0]?.date}:${today}:${dayCount}:${maximum}:${current.map((day) => day.amount).join(",")}`,
     current: buildArea(currentPoints, baseline),
     previous: buildArea(previousPoints, baseline),
     endpoint: currentPoints.at(-1),

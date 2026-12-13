@@ -40,6 +40,11 @@ export function ChartMonthPageContent({
             ((categories, entryType) =>
               onOpenReportCategoryEntries(categories, entryType, month.dateRange))
           }
+          onOpenMembers={
+            onOpenReportCategoryEntries &&
+            ((members, entryType) =>
+              onOpenReportCategoryEntries([], entryType, month.dateRange, members))
+          }
         />
         <AppFooterContentInset />
       </ScrollView>

@@ -73,6 +73,8 @@ type NotificationEvent = {
   content?: string;
   date?: string;
   entryId?: string;
+  mcpEntryCount?: number;
+  mcpIncomeCount?: number;
   entryType?: LedgerEntryType;
   note?: string;
   period?: NotificationThresholdPeriod;
@@ -173,7 +175,6 @@ type SendPushNotificationsHandlerOptions = {
   createAdminClient: () => SendPushNotificationsAdminClient;
   serviceRoleKey: string;
   supabaseUrl: string;
-  sendWebPush?: (client: SendPushNotificationsAdminClient, recipients: string[], tag: string) => Promise<number>;
 };
 
 type JoinRequestOwnerNotification = {
@@ -270,61 +271,7 @@ export async function handleSendPushNotificationsRequest(
       });
     }
 
-    let webSentCount = 0;
-    const sendBrowserNotifications = options.sendWebPush;
-    const pushMessages = await buildPushMessages(adminClient, payload, senderUserId, async (recipients, tag) => {
-      if (!sendBrowserNotifications) return;
-      try {
-        webSentCount = await sendBrowserNotifications(adminClient, recipients, tag);
-      } catch {
-        console.error("[send-push-notifications] browser delivery failed");
-      }
-    });
-    if (pushMessages.length === 0) {
-      return createJsonResponse(200, {
-        sentCount: webSentCount,
-        ...(sendBrowserNotifications && { webSentCount }),
-        success: true,
-      });
-    }
-
-    const expoResponse = await fetch(EXPO_PUSH_API_URL, {
-      body: JSON.stringify(pushMessages),
-      headers: {
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-    });
-
-    if (!expoResponse.ok) {
-      return createJsonResponse(502, {
-        error: await expoResponse.text(),
-      });
-    }
-
-    const result = summarizeExpoPushTickets(
-      await expoResponse.json(),
-      pushMessages.map((message) => message.to),
-    );
-    if (result.invalidTokens.length > 0) {
-      const tokensQuery = adminClient.from("push_device_tokens") as {
-        delete: () => { in: (column: string, values: string[]) => Promise<{ error: Error | null }> };
-      };
-      const { error } = await tokensQuery.delete().in("expo_push_token", result.invalidTokens);
-      if (error) console.error("[send-push-notifications] invalid token cleanup failed", error);
-    }
-    if (result.failedCount > 0) {
-      console.error("[send-push-notifications] Expo rejected notifications", result.failures);
-    }
-    return createJsonResponse(result.failedCount > 0 ? 502 : 200, {
-      acceptedCount: result.acceptedCount,
-      failedCount: result.failedCount,
-      failures: result.failures,
-      ...(result.failedCount > 0 ? { error: "Expo rejected push notifications." } : {}),
-      sentCount: result.acceptedCount + webSentCount,
-      ...(sendBrowserNotifications && { webSentCount }),
-      success: result.failedCount === 0,
-    });
+    return await deliverPush(adminClient, payload, senderUserId);
   } catch (error) {
     console.error("[send-push-notifications] unexpected error", error);
     return createJsonResponse(500, { error: "Failed to send push notifications." });
@@ -378,7 +325,6 @@ async function buildPushMessages(
   adminClient: SendPushNotificationsAdminClient,
   payload: PushNotificationRequest,
   senderUserId: string,
-  sendBrowserNotifications: (recipients: string[], tag: string) => Promise<void>,
 ): Promise<ExpoPushMessage[]> {
   if (payload.route === "latest-join-request-owner") {
     const joinRequestNotification = await resolveLatestJoinRequestOwnerNotification(
@@ -389,7 +335,6 @@ async function buildPushMessages(
       return [];
     }
 
-    await sendBrowserNotifications(joinRequestNotification.targetUserIds, "ledger-join-request");
     return resolveExpoPushMessages(
       adminClient,
       joinRequestNotification.targetUserIds,
@@ -427,7 +372,6 @@ async function buildPushMessages(
     return [];
   }
 
-  await sendBrowserNotifications(filteredUserIds, "ledger-update");
   return resolveExpoPushMessages(adminClient, filteredUserIds, (preferences) =>
     buildExpoPushContent(notificationEvent, payload.widgetData, preferences, payload.bookId),
   );
@@ -437,7 +381,8 @@ async function resolveNotificationEvent(
   adminClient: SendPushNotificationsAdminClient,
   payload: Exclude<PushNotificationRequest, LatestJoinRequestOwnerPushRequest>,
 ): Promise<NotificationEvent> {
-  if (payload.event.type !== "other_member_created_entry" || !payload.event.entryId) {
+  if (payload.event.type !== "other_member_created_entry" || !payload.event.entryId ||
+    payload.event.mcpEntryCount !== undefined) {
     return payload.event;
   }
 
@@ -671,6 +616,7 @@ async function filterRecipientsByPreference(
     .in("user_id", targetUserIds);
 
   if (error || !Array.isArray(data)) {
+    if (eventType === "other_member_created_entry") throw new Error("Cannot verify entry notification preferences.");
     return targetUserIds;
   }
 
@@ -772,10 +718,32 @@ function resolvePushCategoryLabel(event: NotificationEvent, locale?: string | nu
   return translatedCategory === categoryKey ? rawCategory : translatedCategory;
 }
 
+function buildMcpNotificationContent(event: NotificationEvent) {
+  if (event.mcpEntryCount === undefined) return undefined;
+
+  const bookName = readText(event.bookName, translate(null, "push.fallbacks.sharedLedger"));
+  const count = event.mcpEntryCount;
+  const incomes = event.mcpIncomeCount;
+  let body: string;
+  if (incomes === undefined) {
+    body = translate(null, "push.mcpEntriesCreated.unknown", { count });
+  } else if (incomes === 0) {
+    body = translate(null, "push.mcpEntriesCreated.expense", { count });
+  } else if (incomes === count) {
+    body = translate(null, "push.mcpEntriesCreated.income", { count });
+  } else {
+    body = translate(null, "push.mcpEntriesCreated.mixed", { incomes, expenses: count - incomes });
+  }
+  return { body, title: translate(null, "push.mcpEntriesCreated.title", { bookName }) };
+}
+
 function buildNotificationContent(
   event: NotificationEvent,
   preferences: ProfilePushPreferences,
 ): { body: string; title: string } {
+  const mcpContent = buildMcpNotificationContent(event);
+  if (mcpContent) return mcpContent;
+
   const locale = null;
   const actorName = readText(event.actorName, translate(locale, "push.fallbacks.member"));
   const bookName = readText(event.bookName, translate(locale, "push.fallbacks.sharedLedger"));
@@ -978,7 +946,11 @@ function isNotificationEvent(value: unknown): value is NotificationEvent {
   }
 
   const candidate = value as Partial<NotificationEvent>;
-  return typeof candidate.type === "string" && NOTIFICATION_EVENT_TYPES.has(candidate.type);
+  // Batch counts come only from the MCP function's claimed database ticket.
+  return candidate.mcpEntryCount === undefined &&
+    candidate.mcpIncomeCount === undefined &&
+    typeof candidate.type === "string" &&
+    NOTIFICATION_EVENT_TYPES.has(candidate.type);
 }
 
 function extractBearerToken(authHeader: string | null): string | null {
@@ -1008,5 +980,55 @@ function createJsonResponse(status: number, body: Record<string, unknown>): Resp
       "Cache-Control": "no-store",
       "Content-Type": "application/json",
     },
+  });
+}
+
+export async function deliverPush(
+  adminClient: SendPushNotificationsAdminClient,
+  payload: PushNotificationRequest,
+  senderUserId: string,
+  onDispatch?: () => void,
+): Promise<Response> {
+  const pushMessages = await buildPushMessages(adminClient, payload, senderUserId);
+  if (pushMessages.length === 0) {
+    return createJsonResponse(200, { sentCount: 0, success: true });
+  }
+
+  onDispatch?.();
+  const expoResponse = await fetch(EXPO_PUSH_API_URL, {
+    body: JSON.stringify(pushMessages),
+    headers: {
+      "Content-Type": "application/json",
+    },
+    method: "POST",
+  });
+
+  if (!expoResponse.ok) {
+    return createJsonResponse(502, {
+      error: await expoResponse.text(),
+    });
+  }
+
+  const result = summarizeExpoPushTickets(
+    await expoResponse.json(),
+    pushMessages.map((message) => message.to),
+  );
+  if (result.invalidTokens.length > 0) {
+    const tokensQuery = adminClient.from("push_device_tokens") as {
+      delete: () => { in: (column: string, values: string[]) => Promise<{ error: Error | null }> };
+    };
+    const { error } = await tokensQuery.delete().in("expo_push_token", result.invalidTokens);
+    if (error) console.error("[send-push-notifications] invalid token cleanup failed", error);
+  }
+  if (result.failedCount > 0) {
+    console.error("[send-push-notifications] Expo rejected notifications", result.failures);
+  }
+  return createJsonResponse(result.failedCount > 0 ? 502 : 200, {
+    acceptedCount: result.acceptedCount,
+    failedCount: result.failedCount,
+    failures: result.failures,
+    ...(result.failedCount > 0 ? { error: "Expo rejected push notifications." } : {}),
+    sentCount: result.acceptedCount,
+    success: result.failedCount === 0,
   });
 }

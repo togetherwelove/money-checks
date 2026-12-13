@@ -17,10 +17,7 @@ Notifications.setNotificationHandler({
 });
 
 export function isPushNotificationSupported(): boolean {
-  return (
-    (typeof document === "undefined" || typeof document.createElement !== "function") &&
-    Device.isDevice
-  );
+  return Device.isDevice;
 }
 
 export async function readPushNotificationPermission(): Promise<NotificationPermissionState> {

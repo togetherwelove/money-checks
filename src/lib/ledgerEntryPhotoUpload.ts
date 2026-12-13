@@ -1,4 +1,3 @@
-import { Platform } from "react-native";
 import {
   ENTRY_PHOTO_BUCKET,
   ENTRY_PHOTO_RANDOM_MAX,
@@ -38,16 +37,12 @@ export async function uploadReceiptFiles(
     fileCount: attachments.length,
     step: "upload_receipt_files",
   });
-  const fileSystem =
-    Platform.OS === "web"
-      ? undefined
-      : ((await import("expo-file-system")) as unknown as FileSystemModule);
+  const fileSystem = (await import("expo-file-system")) as unknown as FileSystemModule;
   const uploadResults = await Promise.allSettled(
     attachments.map(async (attachment): Promise<UploadedStorageFile> => {
       const storagePath = buildStoragePath(userId, attachment.fileName);
-      const arrayBuffer = fileSystem
-        ? await new fileSystem.File(attachment.uri).arrayBuffer()
-        : await readWebAttachment(attachment.uri);
+      const attachmentFile = new fileSystem.File(attachment.uri);
+      const arrayBuffer = await attachmentFile.arrayBuffer();
       const contentType = attachment.mimeType ?? DEFAULT_ATTACHMENT_CONTENT_TYPE;
 
       const { error: uploadError } = await supabase.storage
@@ -146,10 +141,4 @@ function buildStoragePath(userId: string, fileName: string) {
 function sanitizeFileName(fileName: string) {
   const sanitizedFileName = fileName.replace(FILE_NAME_REPLACEMENT_PATTERN, "-");
   return sanitizedFileName || FILE_NAME_FALLBACK;
-}
-
-async function readWebAttachment(uri: string): Promise<ArrayBuffer> {
-  const response = await fetch(uri);
-  if (!response.ok) throw new Error("첨부 사진을 읽지 못했어요.");
-  return response.arrayBuffer();
 }

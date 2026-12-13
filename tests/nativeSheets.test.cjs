@@ -266,6 +266,105 @@ test("filter sheet applies the selected transaction type and its categories toge
   h.unmount();
 });
 
+test("member filter chips and the draft let users remove one member or reset all", () => {
+  const { h, load } = setup();
+  const { AllEntriesFilterSheet } = load("src/components/allEntries/AllEntriesFilterSheet.tsx");
+  const { AllEntriesFilterBar } = load("src/components/allEntries/AllEntriesFilterBar.tsx");
+  const { AllEntriesMemberFilter } = load("src/components/allEntries/AllEntriesMemberFilter.tsx");
+  const applied = [],
+    removed = [];
+  const props = {
+    categories: [],
+    selectedCategoryIds: [],
+    entryTypeFilter: "all",
+    members: [
+      { key: "id:a", label: "가족" },
+      { key: "id:b", label: "친구" },
+    ],
+    memberKeys: ["id:a", "id:b"],
+  };
+  const bar = h.render(() =>
+    AllEntriesFilterBar({ ...props, onRemoveMember: (key) => removed.push(key) }),
+  );
+  const chip = nodes(bar).find((node) => node.props.label === "구성원 · 가족");
+  chip.props.onRemove();
+  assert.deepEqual(removed, ["id:a"]);
+  h.unmount();
+  const render = () =>
+    h.render(() =>
+      AllEntriesFilterSheet({
+        ...props,
+        memberOptions: { members: props.members, status: "ready" },
+        onClose() {},
+        onApply: (...args) => applied.push([...args[3]]),
+      }),
+    );
+  let tree = render();
+  assert.equal(tree.props.action.label, "2개 필터 적용");
+  const memberChoices = (tree) =>
+    nodes(
+      AllEntriesMemberFilter(
+        nodes(tree).find((node) => node.type === AllEntriesMemberFilter).props,
+      ),
+    ).filter((node) => node.type === "Pressable");
+  const member = memberChoices(tree).find((n) => n.props.accessibilityLabel === "가족");
+  assert.equal(member.props.accessibilityState.selected, true);
+  member.props.onPress();
+  tree = render();
+  assert.equal(applied.length, 0);
+  assert.equal(tree.props.action.label, "1개 필터 적용");
+  assert.equal(memberChoices(tree)[0].props.accessibilityState.selected, false);
+  tree.props.action.onPress();
+  nodes(tree)
+    .find((node) => node.props.headingAction)
+    .props.headingAction.props.onPress();
+  render().props.action.onPress();
+  assert.deepEqual(applied, [["id:b"], []]);
+  h.unmount();
+});
+
+test("members can be selected together from an ordinary search and a failed lookup has a local retry", () => {
+  const { h, load } = setup();
+  const { AllEntriesFilterSheet } = load("src/components/allEntries/AllEntriesFilterSheet.tsx");
+  const { AllEntriesMemberFilter } = load("src/components/allEntries/AllEntriesMemberFilter.tsx");
+  let retried = 0;
+  const applied = [];
+  const memberOptions = { status: "failed", retry: () => retried++ };
+  const render = () =>
+    h.render(() =>
+      AllEntriesFilterSheet({
+        categories: [],
+        entryTypeFilter: "expense",
+        selectedCategoryIds: ["food"],
+        memberKeys: [],
+        memberOptions,
+        onClose() {},
+        onApply: (type, categories, _, members) => applied.push([type, ...categories, ...members]),
+      }),
+    );
+  const buttons = () =>
+    nodes(
+      AllEntriesMemberFilter(
+        nodes(render()).find((node) => node.type === AllEntriesMemberFilter).props,
+      ),
+    ).filter((node) => node.type === "Pressable");
+  buttons()[0].props.onPress();
+  assert.equal(retried, 1);
+  render().props.action.onPress();
+  assert.deepEqual(applied, [["expense", "food"]]);
+  memberOptions.status = "ready";
+  memberOptions.members = [
+    { key: "id:one", label: "가족 (본인)" },
+    { key: "id:two", label: "가족" },
+  ];
+  buttons()[0].props.onPress();
+  buttons()[1].props.onPress();
+  assert.equal(render().props.action.label, "4개 필터 적용");
+  render().props.action.onPress();
+  assert.deepEqual(applied[1], ["expense", "food", "id:one", "id:two"]);
+  h.unmount();
+});
+
 test("period edits stay in the filter draft until apply and reset clears the period", () => {
   const { h, load } = setup();
   const { AllEntriesFilterSheet } = load("src/components/allEntries/AllEntriesFilterSheet.tsx");

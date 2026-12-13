@@ -1,4 +1,4 @@
-import type { AllEntriesDateRange, ReportCategory } from "../../constants/allEntries";
+import type { AllEntriesDateRange, ReportCategory, ReportMember } from "../../constants/allEntries";
 import { createThemeValue } from "../../lib/appTheme";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { AppScrollBehavior } from "../../constants/scroll";
@@ -24,6 +24,9 @@ type AllEntriesFilterBarProps = {
   onRemoveDateRange?: () => void;
   categories: readonly CategoryDefinition[];
   reportCategories?: ReportCategory[];
+  members?: readonly ReportMember[];
+  memberKeys: readonly string[];
+  onRemoveMember: (key: string) => void;
   entryTypeFilter: AllEntriesEntryTypeFilter;
   onChangeSearchQuery: (searchQuery: string) => void;
   onOpenFilter: () => void;
@@ -38,6 +41,9 @@ export function AllEntriesFilterBar({
   onRemoveDateRange,
   categories,
   reportCategories,
+  members,
+  memberKeys,
+  onRemoveMember,
   entryTypeFilter,
   onChangeSearchQuery,
   onOpenFilter,
@@ -48,7 +54,12 @@ export function AllEntriesFilterBar({
 }: AllEntriesFilterBarProps) {
   const styles = getStyles();
   useAppTheme();
-  const filterCount = countAllEntriesFilters(entryTypeFilter, selectedCategoryIds, dateRange);
+  const filterCount = countAllEntriesFilters(
+    entryTypeFilter,
+    selectedCategoryIds,
+    dateRange,
+    memberKeys,
+  );
   const categoryLabelById = useMemo(
     () =>
       new Map(
@@ -102,6 +113,15 @@ export function AllEntriesFilterBar({
             showsHorizontalScrollIndicator={false}
             style={styles.activeFilterList}
           >
+            {members?.map(({ key, label }) =>
+              memberKeys.includes(key) ? (
+                <ActiveFilterChip
+                  key={key}
+                  label={`${AllEntriesFilterCopy.memberLabel} · ${label}`}
+                  onRemove={() => onRemoveMember(key)}
+                />
+              ) : null,
+            )}
             {dateRange ? (
               <ActiveFilterChip
                 label={`${dateRange.startDate} ~ ${dateRange.endDate}`}

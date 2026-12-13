@@ -14,6 +14,7 @@ import type {
   MonthlyTrendPoint,
 } from "../types/ledger";
 import { addMonths } from "./calendar";
+import { ledgerMemberKey } from "../lib/ledgerMemberFilter";
 import type { AllEntriesDateRange } from "../constants/allEntries";
 import { buildCumulativeExpenses, buildMonthlyExpenseComparison } from "./cumulativeExpenses";
 
@@ -210,7 +211,7 @@ function buildMemberBreakdown(
     const memberId = entry.targetMemberId || entry.authorId;
     const memberName =
       entry.targetMemberName?.trim() || entry.authorName?.trim() || DEFAULT_MEMBER_DISPLAY_NAME;
-    const key = memberId ? `id:${memberId}` : `name:${memberName}`;
+    const key = ledgerMemberKey(memberId, memberName);
     const current = amountByMember.get(key);
     amountByMember.set(key, { amount: (current?.amount ?? 0) + entry.amount, memberName });
   }

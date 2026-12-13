@@ -4,8 +4,6 @@ import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getAppColors } from "../constants/colors";
 import { FooterTabBarUi } from "../constants/menu";
-import { AppLayout } from "../constants/layout";
-import { ResponsiveLayout } from "../constants/responsiveLayout";
 import { buildFooterTabs } from "../lib/footerTabs";
 import type { AppBottomNavigationProps } from "./AppBottomNavigation.types";
 import { AppFooterTabBar } from "./AppFooterTabBar";
@@ -16,7 +14,6 @@ export function AppBottomNavigation({
   activeScreen,
   badges,
   disabled,
-  sidebar,
   onSelect,
   onLayout,
 }: AppBottomNavigationProps) {
@@ -25,17 +22,13 @@ export function AppBottomNavigation({
   const insets = useSafeAreaInsets();
   const selected = tabs.find((tab) => tab.targetScreen === activeScreen)?.targetScreen ?? null;
   return (
-    <View
-      onLayout={onLayout}
-      style={[styles.root, { paddingBottom: insets.bottom }, sidebar && styles.sidebar]}
-    >
+    <View onLayout={onLayout} style={[styles.root, { paddingBottom: insets.bottom }]}>
       <View style={styles.tabs}>
         <AppFooterTabBar
           activeScreen={selected}
           badgedScreens={badges}
           tabs={tabs}
           disabled={disabled}
-          sidebar={sidebar}
           onSelectTab={(screen) => {
             if (!disabled) onSelect(screen);
           }}
@@ -54,13 +47,5 @@ const getStyles = createThemeValue(() =>
       paddingHorizontal: FooterTabBarUi.barHorizontalInset,
     },
     tabs: { flex: 1 },
-    sidebar: {
-      width: ResponsiveLayout.webSidebarWidth,
-      alignItems: "stretch",
-      backgroundColor: getAppColors().surfaceMuted,
-      borderEndWidth: AppLayout.dividerWidth,
-      borderColor: getAppColors().border,
-      padding: AppLayout.screenPadding,
-    },
   }),
 );

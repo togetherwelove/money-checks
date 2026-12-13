@@ -10,7 +10,7 @@ import type { AssetPortfolio } from "../types/asset";
 const emptyPortfolio: AssetPortfolio = { assets: [], valuations: [] };
 const emptyMembers: LedgerBookMember[] = [];
 
-export function usePersonalAssets(bookId: string) {
+export function usePersonalAssets(bookId: string | null) {
   const focused = useIsFocused();
   const [snapshot, setSnapshot] = useState({
     bookId,
@@ -21,6 +21,7 @@ export function usePersonalAssets(bookId: string) {
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
   const refresh = useCallback(async () => {
+    if (!bookId) return;
     const request = ++generation.current;
     setLoading(true);
     setError(null);
@@ -37,7 +38,7 @@ export function usePersonalAssets(bookId: string) {
     }
   }, [bookId]);
   useEffect(() => {
-    if (!focused) return;
+    if (!focused || !bookId) return;
     void refresh();
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") void refresh();
@@ -46,12 +47,12 @@ export function usePersonalAssets(bookId: string) {
       generation.current++;
       subscription.remove();
     };
-  }, [focused, refresh]);
+  }, [focused, bookId, refresh]);
   return {
     portfolio: snapshot.bookId === bookId ? snapshot.portfolio : emptyPortfolio,
     members: snapshot.bookId === bookId ? snapshot.members : emptyMembers,
-    loading,
-    error,
+    loading: Boolean(bookId) && loading,
+    error: bookId ? error : null,
     refresh,
   };
 }

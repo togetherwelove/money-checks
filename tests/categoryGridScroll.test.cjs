@@ -1,7 +1,26 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules } = require("./annualReportHelpers.cjs");
-const { resolveCategoryGridScrollY } = modules()("src/lib/categoryGrid.ts");
+const load = modules();
+const { resolveCategoryGridScrollY, resolveCategoryGridMetrics } = load("src/lib/categoryGrid.ts");
+const { CATEGORY_PICKER_MIN_CELL_SIZE, CATEGORY_GRID_GAP } = load(
+  "src/constants/categorySelector.ts",
+);
+
+test("entry categories fit narrow sheets without crowding adjacent labels", () => {
+  for (const [width, expectedColumns] of [
+    [288, 5],
+    [343, 6],
+    [358, 6],
+    [704, 11],
+  ]) {
+    const { columns, cellSize } = resolveCategoryGridMetrics(width, CATEGORY_PICKER_MIN_CELL_SIZE);
+    assert.equal(columns, expectedColumns);
+    assert.ok(cellSize >= CATEGORY_PICKER_MIN_CELL_SIZE);
+    assert.equal(cellSize * columns + (columns - 1) * CATEGORY_GRID_GAP, width);
+  }
+  assert.equal(resolveCategoryGridMetrics(288).columns, 6);
+});
 
 test("moving a tile that remains visible preserves the user's scroll position", () => {
   assert.equal(resolveCategoryGridScrollY(6, 60, 4, 10, 200), 10);

@@ -25,7 +25,7 @@ export function AssetsScreen({
   setHeaderOptions: (options: NativeStackNavigationOptions) => void;
 }) {
   useAppTheme();
-  const { portfolio, members, loading, error, refresh } = usePersonalAssets(bookId ?? "");
+  const { portfolio, members, loading, error, refresh } = usePersonalAssets(bookId);
   const [editing, setEditing] = useState<{ asset: PersonalAsset | null } | null>(null);
   const [showMine, setShowMine] = useState(false);
   const addDisabled = loading || Boolean(error) || !bookId;
@@ -59,15 +59,13 @@ export function AssetsScreen({
     : portfolio;
   const summary = portfolioSummary(visiblePortfolio);
   const hasAssets = visiblePortfolio.assets.some((asset) => !asset.deleted_on);
+  const showPortfolio = bookId && !error && (!loading || hasAssets);
   return (
     <>
       <KeyboardAwareScrollView
         style={getAssetStyles().screen}
         contentContainerStyle={getAssetStyles().content}
       >
-        {loading ? (
-          <ActivityIndicator accessibilityLabel={Copy.loading} color={getAppColors().primary} />
-        ) : null}
         {error ? (
           <View style={getAssetStyles().section}>
             <Text accessibilityRole="alert" style={getAssetStyles().error}>
@@ -84,7 +82,8 @@ export function AssetsScreen({
             </Pressable>
           </View>
         ) : null}
-        {!loading && !error ? (
+        {!bookId ? <Text style={getAssetStyles().hint}>{Copy.selectBook}</Text> : null}
+        {showPortfolio ? (
           <>
             <View style={[getAssetStyles().card, getAssetStyles().summaryCard]}>
               <View style={[getAssetStyles().row, getAssetStyles().assetHeadingRow]}>
@@ -122,17 +121,20 @@ export function AssetsScreen({
                 portfolio={visiblePortfolio}
                 members={members}
                 userId={userId}
-                onSelect={(asset) => setEditing({ asset })}
+                onSelect={loading ? undefined : (asset) => setEditing({ asset })}
               />
             ) : null}
           </>
         ) : null}
+        {loading ? (
+          <ActivityIndicator accessibilityLabel={Copy.loading} color={getAppColors().primary} />
+        ) : null}
         <AppFooterContentInset />
       </KeyboardAwareScrollView>
-      {editing ? (
+      {editing && bookId ? (
         <AssetEditorSheet
           userId={userId}
-          bookId={bookId ?? ""}
+          bookId={bookId}
           currentAmount={editing.asset ? assetBalance(portfolio, editing.asset.id) : undefined}
           asset={editing.asset}
           history={portfolio.valuations

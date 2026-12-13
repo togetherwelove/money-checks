@@ -86,7 +86,6 @@ for (const [folder, handler] of [
         },
         "../_shared/supabaseAdminKey.ts": keyModule,
         "./appleTokenRevocation.ts": { revokeAppleAuthorization: async () => {} },
-        "./sendWebPush.ts": { createWebPushSender: () => undefined },
         [handlerImport]: {
           [handler]: async (_, options) => {
             handlerKey = options.serviceRoleKey;

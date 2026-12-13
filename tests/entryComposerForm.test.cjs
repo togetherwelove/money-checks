@@ -8,6 +8,7 @@ const load = modules({
   "@expo/vector-icons": { Feather: "Icon" },
   "react/jsx-runtime": { jsx, jsxs: jsx },
   "react-native": {
+    Keyboard: { dismiss() {} },
     Pressable: "Pressable",
     View: "View",
     Text: "Text",
@@ -17,6 +18,7 @@ const load = modules({
   "src/components/CategorySelector.tsx": { CategorySelector: "Categories" },
   "src/components/EntryDateSelector.tsx": { EntryDateSelector: "DateSelector" },
   "src/components/EntryTypeToggleButton.tsx": { EntryTypeToggleButton: "TypeSelector" },
+  "src/components/entryComposer/EntryAssetLinkFields.tsx": { EntryAssetLinkFields: "Assets" },
   "src/components/entryComposer/EntryComposerDetails.tsx": { EntryComposerDetails: "Details" },
 });
 
@@ -27,11 +29,19 @@ const nodes = (node) =>
     : node?.props
       ? [node, ...nodes(node.props.children)]
       : [];
+const detailToggle = (tree) => tree.find((node) => node.props.accessibilityLabel === "추가 정보");
+const clearButtons = (tree) =>
+  tree.filter(
+    (node) => node.type === "Pressable" && node.props.accessibilityState?.expanded === undefined,
+  );
 
 test("each populated input has an X that only clears its own value and respects the input lock", () => {
   const changes = [];
   let edited = 0;
+  const focused = [];
   const props = {
+    detailsExpanded: true,
+    inputRef: { current: null },
     composer: {
       draft: { type: "expense", amount: "8500", content: "Lunch", note: "Memo" },
       update: (...args) => changes.push(args),
@@ -39,7 +49,13 @@ test("each populated input has an X that only clears its own value and respects 
     disabled: false,
     onChangeText: () => edited++,
   };
-  const buttons = nodes(EntryComposerForm(props)).filter((node) => node.type === "Pressable");
+  const form = nodes(EntryComposerForm(props));
+  const buttons = clearButtons(form);
+  form
+    .filter((node) => node.type === "TextInput")
+    .forEach(({ props }, index) => {
+      props.ref.current = { focus: () => focused.push(index) };
+    });
   assert.deepEqual(
     buttons.map((node) => node.props.accessibilityLabel),
     ["금액 지우기", "내용 지우기", "메모 비우기"],
@@ -51,24 +67,132 @@ test("each populated input has an X that only clears its own value and respects 
     ["note", ""],
   ]);
   assert.equal(edited, 3);
-  nodes(EntryComposerForm({ ...props, disabled: true }))
-    .filter((node) => node.type === "Pressable")
-    .forEach((button) => {
-      assert.equal(button.props.disabled, true);
-      button.props.onPress();
-    });
+  clearButtons(nodes(EntryComposerForm({ ...props, disabled: true }))).forEach((button) => {
+    assert.equal(button.props.disabled, true);
+    button.props.onPress();
+  });
   assert.equal(changes.length, 3);
+  assert.deepEqual(focused, [0, 1, 2]);
   assert.equal(
+    clearButtons(
+      nodes(
+        EntryComposerForm({
+          detailsExpanded: true,
+          composer: { draft: { amount: "", content: "", note: "", type: "expense" } },
+        }),
+      ),
+    ).length,
+    0,
+  );
+});
+
+test("quick entry keeps amount, content, category and continuous save visible while folding optional fields", () => {
+  const draft = { type: "expense", amount: "", content: "", categoryId: "", note: "" };
+  const composer = {
+    draft,
+    update(key, value) {
+      draft[key] = value;
+    },
+  };
+  let expanded = false;
+  const save = async () => {};
+  const render = (overrides = {}) =>
     nodes(
       EntryComposerForm({
-        composer: { draft: { amount: "", content: "", note: "", type: "expense" } },
+        composer,
+        disabled: false,
+        visible: true,
+        detailsExpanded: expanded,
+        onChangeDetailsExpanded: (value) => {
+          expanded = value;
+        },
+        onSaveAndContinue: save,
+        ...overrides,
       }),
-    ).some((node) => node.type === "Pressable"),
+    );
+  const fields = (tree) => tree.filter((node) => node.type === "TextInput");
+  const compact = render();
+  assert.deepEqual(
+    fields(compact).map((node) => node.props.accessibilityLabel),
+    ["금액", "내용"],
+  );
+  assert.equal(fields(compact)[0].props.style.minHeight, fields(compact)[1].props.style.minHeight);
+  assert.ok(compact.some((node) => node.props.children === "원"));
+  assert.ok(compact.some((node) => node.type === "Categories"));
+  assert.equal(
+    compact.some((node) => node.type === "Details" || node.type === "Assets"),
+    false,
+  );
+  assert.ok(
+    compact.find((node) => node.props.label === "등록 후 계속 입력").props.onPress === save,
+  );
+  assert.equal(detailToggle(compact).props.accessibilityState.expanded, false);
+  detailToggle(render({ disabled: true })).props.onPress();
+  assert.equal(expanded, false);
+  detailToggle(compact).props.onPress();
+  const open = render();
+  assert.equal(detailToggle(open).props.accessibilityState.expanded, true);
+  assert.equal(open.find((node) => node.type === "Assets").props.visible, true);
+  assert.equal(open.find((node) => node.type === "Details").props.composer, composer);
+  const note = fields(open)[2];
+  assert.ok(open.indexOf(note) > open.findIndex((n) => n.type === "Categories"));
+  note.props.onChangeText("카드 영수증");
+  detailToggle(open).props.onPress();
+  assert.equal(fields(render()).length, 2);
+  detailToggle(render()).props.onPress();
+  assert.equal(fields(render())[2].props.value, "카드 영수증");
+});
+
+test("repayment selection opens optional inputs and a blocking asset issue stays visible", () => {
+  const { AssetLinkConfig } = load("src/constants/assetLink.ts");
+  const draft = {
+    type: "expense",
+    amount: "100",
+    content: "대출",
+    categoryId: "",
+    note: "",
+    installmentMonths: 3,
+  };
+  let expanded = false;
+  const render = (extra = {}) =>
+    nodes(
+      EntryComposerForm({
+        composer: {
+          draft,
+          update(key, value) {
+            draft[key] = value;
+          },
+        },
+        visible: true,
+        disabled: false,
+        detailsExpanded: expanded,
+        onChangeDetailsExpanded: (value) => {
+          expanded = value;
+        },
+        ...extra,
+      }),
+    );
+  const select = (tree) =>
+    tree
+      .find((node) => node.type === "Categories")
+      .props.onSelectCategory({ id: AssetLinkConfig.loanCategoryId, label: "대출 상환" });
+  select(render({ disabled: true }));
+  assert.equal(expanded, false);
+  assert.equal(draft.installmentMonths, 3);
+  select(render());
+  assert.equal(expanded, true);
+  assert.equal(draft.installmentMonths, 1);
+  assert.equal(draft.categoryId, AssetLinkConfig.loanCategoryId);
+  const lockedOpen = render({ detailsExpanded: false, detailsRequired: true });
+  assert.equal(detailToggle(lockedOpen), undefined);
+  assert.equal(lockedOpen.find((n) => n.type === "Assets").props.visible, true);
+  assert.equal(
+    render({ detailsExpanded: false }).find((n) => n.type === "Assets").props.visible,
     false,
   );
 });
 
-test("all fields and expanded details are available immediately and update the same draft", () => {
+test("all fields and expanded details update the same draft", () => {
   const changes = [];
   let dismissed = 0;
   const composer = {
@@ -78,6 +202,7 @@ test("all fields and expanded details are available immediately and update the s
   const props = {
     composer,
     bookId: "book",
+    detailsExpanded: true,
     disabled: false,
     editing: false,
     inputRef: { current: null },
@@ -133,11 +258,45 @@ test("all fields and expanded details are available immediately and update the s
   assert.equal(changes.length, 5);
 });
 
+test("the composer preserves fractional repayment estimates through display and editing", () => {
+  const { AssetLinkConfig } = load("src/constants/assetLink.ts");
+  const { estimateLoanPayment } = load("src/utils/loanRepayment.ts");
+  const estimate = estimateLoanPayment(100000000, "5", 360, "annuity");
+  const draft = {
+    type: "expense",
+    amount: estimate.total,
+    categoryId: AssetLinkConfig.loanCategoryId,
+  };
+  const composer = {
+    draft,
+    update: (key, value) => {
+      draft[key] = value;
+    },
+  };
+  const amount = () =>
+    nodes(EntryComposerForm({ composer })).find((node) => node.type === "TextInput").props;
+  assert.equal(amount().value, "536,821.62");
+  amount().onChangeText("536,821.");
+  assert.equal(draft.amount, "536821.");
+  assert.equal(amount().value, "536,821.");
+  amount().onChangeText("536,821.50");
+  assert.equal(draft.amount, "536821.50");
+  draft.categoryId = "other";
+  assert.equal(amount().value, "536,821.50");
+  amount().onChangeText("536,821.5");
+  assert.equal(draft.amount, "536821.5");
+  amount().onChangeText("");
+  assert.equal(amount().value, "");
+  amount().onChangeText("8,500원");
+  assert.equal(draft.amount, "8500");
+});
+
 test("native input flow ends at content and leaves optional memo outside the focus sequence", () => {
   const changes = [],
     focused = [];
   const amountRef = { current: null };
   const props = {
+    detailsExpanded: true,
     composer: {
       draft: { type: "expense", amount: "8500", content: "Lunch", note: "" },
       update: (...args) => changes.push(args),
@@ -155,7 +314,7 @@ test("native input flow ends at content and leaves optional memo outside the foc
   assert.equal(content.props.returnKeyType, "done");
   assert.equal(content.props.submitBehavior, "blurAndSubmit");
   content.props.ref.current = { focus: () => focused.push("content") };
-  assert.equal(note.props.ref, undefined);
+  note.props.ref.current = { focus: () => focused.push("note") };
   amount.props.onSubmitEditing();
   content.props.onSubmitEditing();
   assert.deepEqual(focused, ["content"]);

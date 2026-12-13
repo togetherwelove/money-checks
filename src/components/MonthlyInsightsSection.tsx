@@ -3,7 +3,7 @@ import { useAppTheme } from "../hooks/useAppTheme";
 import { StyleSheet, View } from "react-native";
 
 import { AppLayout } from "../constants/layout";
-import type { OpenReportCategoryEntries } from "../constants/allEntries";
+import type { OpenReportCategoryEntries, OpenReportMemberEntries } from "../constants/allEntries";
 import { getAppColors } from "../constants/colors";
 import { MonthlyInsightChartCopy } from "../constants/monthlyInsightCharts";
 import type { MonthlyInsights } from "../types/ledger";
@@ -18,6 +18,7 @@ type MonthlyInsightsSectionProps = {
   insights: MonthlyInsights;
   scope?: "all" | "periodic";
   onOpenCategories?: OpenReportCategoryEntries;
+  onOpenMembers?: OpenReportMemberEntries;
   isActive?: boolean;
 };
 
@@ -25,6 +26,7 @@ export function MonthlyInsightsSection({
   insights,
   scope = "periodic",
   onOpenCategories,
+  onOpenMembers,
   isActive = true,
 }: MonthlyInsightsSectionProps) {
   const styles = getStyles();
@@ -71,6 +73,7 @@ export function MonthlyInsightsSection({
           members={insights.memberExpenses}
           entryType="expense"
           onOpenCategories={onOpenCategories}
+          onOpenMembers={onOpenMembers}
         />
         <View style={styles.divider} />
         <MonthlyShareBreakdown
@@ -78,6 +81,7 @@ export function MonthlyInsightsSection({
           members={insights.memberIncomes}
           entryType="income"
           onOpenCategories={onOpenCategories}
+          onOpenMembers={onOpenMembers}
         />
       </View>
     </View>

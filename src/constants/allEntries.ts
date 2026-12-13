@@ -20,6 +20,8 @@ export const AllEntriesEntryTypeFilterOptions: readonly {
 
 export const AllEntriesFilterCopy = {
   loadingLabel: "내역을 불러오는 중이에요.",
+  loadMoreError: "다음 내역을 불러오지 못했어요.",
+  retryLabel: "재시도",
   sheetTitle: "내역 필터",
   applyLabel: "필터 적용",
   cancelLabel: "취소",
@@ -31,11 +33,14 @@ export const AllEntriesFilterCopy = {
   filterAccessibilityLabel: "전체 내역 필터 열기",
   filterLabel: "필터",
   incomeCategorySectionLabel: "수입",
+  memberLabel: "구성원",
+  membersLoading: "구성원을 불러오는 중이에요.",
+  membersError: "구성원을 불러오지 못했어요.",
   removeFilterAccessibilitySuffix: "필터 해제",
   resetAccessibilityLabel: "검색어와 전체 내역 필터 초기화",
   resetLabel: "초기화",
   resetDraftLabel: "전체 초기화",
-  resetDraftAccessibilityLabel: "기간, 거래 유형, 분류 필터 초기화",
+  resetDraftAccessibilityLabel: "기간, 거래 유형, 구성원, 분류 필터 초기화",
   searchPlaceholder: "내용과 메모 검색",
 } as const;
 
@@ -79,15 +84,19 @@ export function formatAllEntriesEntryTypeFilterLabel(
 
 export type AllEntriesDateRange = { startDate: string; endDate: string };
 export type ReportCategory = { id: string; label: string };
+export type ReportMember = { key: string; label: string };
+export type OpenReportMemberEntries = (members: ReportMember[], entryType: LedgerEntryType) => void;
 export type OpenReportCategoryEntries = (
   categories: ReportCategory[],
   entryType: LedgerEntryType,
   dateRange?: AllEntriesDateRange,
+  members?: ReportMember[],
 ) => void;
 export type ReportCategoryFilter = {
   bookId: string;
   requestId: number;
   categories: ReportCategory[];
+  members?: ReportMember[];
   entryType: LedgerEntryType;
   dateRange?: AllEntriesDateRange;
 };

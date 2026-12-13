@@ -33,7 +33,7 @@ export function EntryAssetLinkFields({
   useAppTheme();
   const { draft, userId, members, update } = composer;
   const canLinkAssets = members.some((member) => member.userId === userId);
-  const { portfolio, error, retry } = useAssetLinkOptions(
+  const { portfolio, loading, error, retry } = useAssetLinkOptions(
     bookId ?? undefined,
     canLinkAssets && visible,
   );
@@ -124,6 +124,8 @@ export function EntryAssetLinkFields({
     portfolio,
     selectLoan,
   ]);
+  // Preserve the auto-selection guard if the user folds and reopens a repayment.
+  if (!visible) return null;
   if (resolveDisplayCurrency() !== AssetConfig.currency)
     return repayment || link ? <Text style={getAssetStyles().hint}>{Copy.currency}</Text> : null;
   if (!canLinkAssets)
@@ -141,6 +143,10 @@ export function EntryAssetLinkFields({
         </Pressable>
       </View>
     ) : null;
+  if (loading)
+    return repayment || link ? (
+      <Text style={getAssetStyles().hint}>{AssetCopy.loading}</Text>
+    ) : null;
   if (
     link &&
     [link.cashAssetId, link.loanAssetId].some(
@@ -149,7 +155,10 @@ export function EntryAssetLinkFields({
     !error
   )
     return <Text style={getAssetStyles().hint}>{AssetCopy.privateLink}</Text>;
-  if (!cash.length && !loans.length && !error && !link) return null;
+  if (!cash.length && !loans.length && !error && !link)
+    return repayment && members.length <= 1 ? (
+      <Text style={getAssetStyles().error}>{Copy.loanRequired}</Text>
+    ) : null;
   const valuation = link?.loanAssetId
     ? latestValuation(portfolio.valuations, link.loanAssetId)
     : undefined;
@@ -172,6 +181,7 @@ export function EntryAssetLinkFields({
         <>
           {cash.length || link?.cashAssetId ? (
             <AssetLinkMenu
+              inline
               label={draft.type === "income" ? Copy.deposit : Copy.withdrawal}
               value={link?.cashAssetId}
               options={cash}
@@ -182,6 +192,7 @@ export function EntryAssetLinkFields({
           {repayment ? (
             <>
               <AssetLinkMenu
+                inline
                 label={Copy.loan}
                 value={link?.loanAssetId}
                 options={loans}

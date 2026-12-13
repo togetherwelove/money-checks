@@ -125,14 +125,30 @@ test("home refresh does not insert a loading spacer into empty or populated list
   }
 });
 
-test("all entries suppresses its empty-list loader while the native pull indicator is active", () => {
+test("all entries shows empty copy only after a successful refresh", async () => {
   const h = hooks();
   let pulling = false;
+  let isRefreshing = true;
+  let errorMessage = null;
+  let retries = 0;
+  let isLoadMoreError = false;
+  let nextPageRequests = 0;
   const queries = [];
+  const memberRequests = [];
   const entries = [],
     categories = [];
   const loadScreen = modules({
     react: { ...h.react, useDeferredValue: (value) => value },
+    "src/lib/ledgerBooks.ts": {
+      fetchLedgerBookMembers: async (bookId, signal) => {
+        memberRequests.push({ bookId, signal });
+        return [
+          { userId: "self", displayName: "가족" },
+          { userId: "friend", displayName: "친구" },
+        ];
+      },
+    },
+    "src/lib/logAppError.ts": { logAppError: () => assert.fail("Unexpected members error") },
     "@react-navigation/native": {
       useNavigation: () => ({ getParent: () => undefined }),
     },
@@ -152,7 +168,15 @@ test("all entries suppresses its empty-list loader while the native pull indicat
     "src/hooks/useAllLedgerEntries.ts": {
       useAllLedgerEntries: (query) => {
         queries.push(query);
-        return { entries, isRefreshing: true, refreshEntries: async () => {} };
+        return {
+          entries,
+          isRefreshing,
+          errorMessage,
+          isLoadMoreError,
+          hasMore: true,
+          refreshEntries: () => retries++,
+          loadMoreEntries: () => nextPageRequests++,
+        };
       },
     },
     "src/hooks/useLedgerCategories.ts": { useLedgerCategories: () => categories },
@@ -186,6 +210,37 @@ test("all entries suppresses its empty-list loader while the native pull indicat
   );
   assert.equal(list.props.ListEmptyComponent.type, initialEmpty.type);
   assert.strictEqual(list.props.ListEmptyComponent.props.style, initialEmpty.props.style);
+  const emptyText = (list) =>
+    nodes(list.props.ListEmptyComponent).filter((node) => node.type === "Text");
+  assert.equal(emptyText(list).length, 0);
+  pulling = false;
+  isRefreshing = false;
+  errorMessage = "조회 실패";
+  const failed = renderList();
+  assert.equal(emptyText(failed).length, 0);
+  const retry = nodes(failed.props.ListHeaderComponent).find(
+    (node) => node.type === "Pressable" && nodes(node).some((n) => n.props.children === "재시도"),
+  );
+  retry.props.onPress();
+  assert.equal(retries, 1);
+  errorMessage = null;
+  assert.equal(emptyText(renderList())[0].props.children, "표시할 기록이 없어요.");
+  entries.push({ id: "first" });
+  isLoadMoreError = true;
+  errorMessage = "추가 조회 실패";
+  const partial = renderList().props;
+  const findRetry = (tree) => nodes(tree).find((node) => node.type === "Pressable");
+  assert.equal(findRetry(partial.ListHeaderComponent), undefined);
+  partial.onEndReached();
+  assert.equal(nextPageRequests, 0);
+  findRetry(partial.ListFooterComponent).props.onPress();
+  assert.equal(nextPageRequests, 1);
+  assert.equal(retries, 1);
+  errorMessage = null;
+  isLoadMoreError = false;
+  assert.equal(findRetry(renderList().props.ListFooterComponent), undefined);
+  renderList().props.onEndReached();
+  assert.equal(nextPageRequests, 2);
   const dateRange = { startDate: "2026-11-01", endDate: "2026-11-30" };
   const reportCategoryFilter = {
     bookId: "book",
@@ -220,6 +275,68 @@ test("all entries suppresses its empty-list loader while the native pull indicat
   assert.deepEqual(Array.from(queries.at(-1).selectedCategoryIds), ["salary"]);
   assert.equal(queries.at(-1).dateRange, dateRange);
   assert.equal(queries.at(-1).entryTypeFilter, "income");
+  const memberFilter = {
+    ...incomeFilter,
+    categories: [],
+    members: [
+      { key: "id:first", label: "가족" },
+      { key: "id:second", label: "가족" },
+    ],
+    requestId: 3,
+  };
+  const memberScreen = (bookId = "book") =>
+    nodes(
+      h.render(() =>
+        AllEntriesScreen({
+          activeBook: { id: bookId },
+          currentUserId: "self",
+          showsNativeAds: false,
+          reportCategoryFilter: memberFilter,
+        }),
+      ),
+    );
+  const bar = memberScreen().find((node) => node.type === "Filter");
+  assert.deepEqual(Array.from(queries.at(-1).memberKeys), ["id:first", "id:second"]);
+  assert.equal(queries.at(-1).selectedCategoryIds.length, 0);
+  bar.props.onRemoveMember("id:first");
+  const updated = memberScreen();
+  assert.deepEqual(Array.from(queries.at(-1).memberKeys), ["id:second"]);
+  assert.equal(queries.at(-1).dateRange, dateRange);
+  updated.find((node) => node.props.onReset).props.onReset();
+  memberScreen();
+  assert.equal(queries.at(-1).memberKeys.length, 0);
+  memberScreen("other");
+  assert.equal(queries.at(-1).memberKeys.length, 0);
+  assert.equal(queries.at(-1).dateRange, null);
+  memberScreen();
+  assert.equal(queries.at(-1).memberKeys.length, 2);
+  memberScreen("other");
+  assert.equal(queries.at(-1).memberKeys.length, 0);
+  assert.equal(memberRequests.length, 0);
+  const fromOtherBook = () => memberScreen("other");
+  fromOtherBook()
+    .find((node) => node.type === "Filter")
+    .props.onOpenFilter();
+  const sheet = () => fromOtherBook().find((node) => node.type === "FilterSheet").props;
+  assert.equal(sheet().memberOptions.status, "loading");
+  await new Promise(setImmediate);
+  assert.equal(memberRequests.length, 1);
+  assert.equal(memberRequests[0].bookId, "other");
+  const options = sheet().memberOptions;
+  assert.deepEqual(
+    Array.from(options.members, (item) => item.label),
+    ["가족 (본인)", "친구"],
+  );
+  const chosen = options.members.map((member) => member.key);
+  const filterSheet = sheet();
+  filterSheet.onApply("expense", ["food"], dateRange, chosen);
+  filterSheet.onClose();
+  const appliedBar = fromOtherBook().find((node) => node.type === "Filter").props;
+  assert.equal(memberRequests[0].signal.aborted, true);
+  assert.equal(appliedBar.members[0].label, "가족 (본인)");
+  assert.deepEqual(Array.from(queries.at(-1).memberKeys), ["id:self", "id:friend"]);
+  assert.equal(queries.at(-1).dateRange, dateRange);
+  assert.deepEqual(Array.from(queries.at(-1).selectedCategoryIds), ["food"]);
   h.unmount();
 });
 function render(extra = {}) {

@@ -14,15 +14,23 @@ export type CategoryGridMetrics = {
   columns: number;
 };
 
-export function resolveCategoryGridMetrics(width: number): CategoryGridMetrics {
+export function resolveCategoryGridMetrics(
+  width: number,
+  minimumCellSize?: number,
+): CategoryGridMetrics {
   if (width <= 0) {
     return { cellSize: CATEGORY_GRID_MIN_CELL_SIZE, columns: CATEGORY_GRID_MIN_COLUMNS };
   }
 
-  const columnCount = Math.max(
-    Math.floor((width + CATEGORY_GRID_GAP) / (CATEGORY_GRID_MIN_CELL_SIZE + CATEGORY_GRID_GAP)),
+  const columnsThatFit = (size: number) =>
+    Math.floor((width + CATEGORY_GRID_GAP) / (size + CATEGORY_GRID_GAP));
+  const preferredColumns = Math.max(
+    columnsThatFit(CATEGORY_GRID_MIN_CELL_SIZE),
     CATEGORY_GRID_MIN_COLUMNS,
   );
+  const columnCount = minimumCellSize
+    ? Math.max(1, Math.min(preferredColumns, columnsThatFit(minimumCellSize)))
+    : preferredColumns;
 
   return {
     cellSize: (width - CATEGORY_GRID_GAP * (columnCount - 1)) / columnCount,

@@ -31,15 +31,18 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
     "./EntryComposerSheet": { EntryComposerSheet: "Sheet" },
     "./EntryComposerHeader": { EntryComposerHeader: "Header" },
     "./EntryComposerPanel": { EntryComposerPanel: "Panel" },
+    "../ActionButton": { ActionButton: "ActionButton" },
     "../../hooks/useLedgerCategories": {
       useLedgerCategories: () =>
         props.categories ?? [{ id: "food", label: "Food", type: "expense" }],
     },
     "../lib/currencyPreference": { resolveDisplayCurrency: () => "KRW" },
+    "../../lib/currencyPreference": { resolveDisplayCurrency: () => "KRW" },
     react: {
       useState: (value) => {
         const index = stateIndex++;
-        if (!(index in stateValues)) stateValues[index] = value;
+        if (!(index in stateValues))
+          stateValues[index] = typeof value === "function" ? value() : value;
         return [
           stateValues[index],
           (next) => {
@@ -69,15 +72,16 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
       useEntryComposer: () => ({
         draft,
         update() {},
+        recentCashAssetId: props.recentCashAssetId,
         members: props.members ?? [{ userId: "self", displayName: "Me" }],
         setDraft: (value) => {
           draft = typeof value === "function" ? value(draft) : value;
           writes.push(draft);
         },
-        reset() {
+        reset(_rememberAsset, nextDate) {
           resets++;
           draft = load(path.join(__dirname, "../src/utils/ledgerEntries.ts")).createDraft(
-            props.selectedDate ?? "2026-10-24",
+            nextDate ?? props.selectedDate ?? "2026-10-24",
             "self",
           );
         },
@@ -309,8 +313,8 @@ test("failed duplicate save retains draft and rejects overlapping saves", async 
   assert.equal(ui.draft.amount, "8500");
 });
 
-test("disabled composer keeps the full form visible and rejects saving", async () => {
-  const ui = mountComposer({}, false, { disabled: true });
+test("disabled composer keeps populated details visible and rejects saving", async () => {
+  const ui = mountComposer({ note: "Memo" }, false, { disabled: true });
   const inputs = ui.nodes.filter((node) => node.type === "TextInput");
   assert.equal(inputs.length, 3);
   assert.equal(
@@ -569,7 +573,7 @@ test("clipboard fills pending fields and advances to category without saving", (
   assert.equal(composer.writes[0].amount, imported.amount);
   assert.equal(composer.writes[0].targetMemberId, "self");
   composer.render();
-  assert.equal(composer.nodes.filter((node) => node.type === "TextInput").length, 3);
+  assert.equal(composer.nodes.filter((node) => node.type === "TextInput").length, 2);
   assert.equal(composer.saves(), 0);
 });
 
@@ -638,6 +642,133 @@ for (const saved of [false, true])
     assert.equal(completed, saved ? 1 : 0);
     assert.equal(ui.handle.isSaving(), false);
   });
+
+const continueButton = (ui) =>
+  ui.nodes.find((node) => node.type === "ActionButton" && node.props.label === "등록 후 계속 입력");
+const detailsButton = (ui) =>
+  ui.nodes.find((node) => node.props.accessibilityLabel === "추가 정보");
+
+test("closing a blank entry restores the right disclosure state for the next open", () => {
+  const ui = mountComposer({ assetLink: { cashAssetId: "cash" } }, false, {
+    recentCashAssetId: "cash",
+  });
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, true);
+  detailsButton(ui).props.onPress();
+  ui.render();
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
+  ui.nodes[0].props.onClose();
+  ui.render();
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, true);
+  ui.draft.assetLink = undefined;
+  ui.nodes[0].props.onClose();
+  ui.render();
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
+  assert.equal(ui.alerts.length, 0);
+});
+
+test("a linked account opens details and folding them preserves both account and memo", async () => {
+  const assetLink = { cashAssetId: "cash", requestId: "test" };
+  let saved;
+  const ui = mountComposer({ ...imported, categoryId: "food", assetLink }, false, {
+    onSave: async (draft) => {
+      saved = draft;
+      return false;
+    },
+  });
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, true);
+  ui.draft.note = "가족 모임";
+  detailsButton(ui).props.onPress();
+  ui.render();
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
+  await ui.nodes[0].props.header.props.onAction();
+  ui.render();
+  assert.equal(saved.assetLink, assetLink);
+  assert.equal(saved.note, "가족 모임");
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
+  detailsButton(ui).props.onPress();
+  ui.render();
+  assert.equal(
+    ui.nodes.find((node) => node.props.accessibilityLabel === "메모").props.value,
+    saved.note,
+  );
+});
+
+test("save and continue stays on the saved date, focuses the next amount and allows normal completion", async () => {
+  const saved = [];
+  let completed = 0;
+  const ui = mountComposer({}, false, {
+    onSave: async (draft) => {
+      saved.push(draft);
+      return true;
+    },
+    onComplete: () => completed++,
+  });
+  assert.equal(continueButton(ui).props.disabled, true);
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
+  ui.handle.importDraft({ ...imported, categoryId: "food", note: "memo", type: "income" });
+  ui.render();
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, true);
+  ui.flushEffects();
+  ui.nodes[0].props.onShow();
+  const form = ui.nodes.find((node) => node.props.inputRef);
+  const focused = [];
+  form.props.inputRef.current = { focus: () => focused.push("amount") };
+  form.props.contentInputRef.current = { focus: () => focused.push("content") };
+  const scrolls = [];
+  ui.nodes[0].props.scrollRef.current = { scrollTo: ({ y }) => scrolls.push(y) };
+  assert.equal(continueButton(ui).props.disabled, false);
+  await continueButton(ui).props.onPress();
+  ui.render();
+  ui.flushEffects();
+  assert.equal(saved.length, 1);
+  assert.equal(completed, 0);
+  assert.equal(ui.draft.date, imported.date);
+  assert.equal(ui.draft.amount, "");
+  assert.equal(ui.draft.content, "");
+  assert.equal(ui.draft.categoryId, "");
+  assert.equal(ui.draft.note, "");
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
+  assert.equal(continueButton(ui).props.disabled, true);
+  assert.deepEqual(focused, ["amount"]);
+  assert.deepEqual(scrolls, [0]);
+  Object.assign(ui.draft, { amount: "1200", content: "Coffee", categoryId: "food" });
+  ui.render();
+  await ui.nodes[0].props.header.props.onAction();
+  assert.equal(saved.length, 2);
+  assert.equal(saved[1].content, "Coffee");
+  assert.equal(completed, 1);
+});
+
+test("save and continue shares the save lock, keeps failed drafts and is absent on edits", async () => {
+  let attempts = 0,
+    finish;
+  const ui = mountComposer({ ...imported, categoryId: "food" }, false, {
+    onSave: () => {
+      attempts++;
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    },
+  });
+  const next = continueButton(ui).props.onPress;
+  const pending = next();
+  await ui.nodes[0].props.header.props.onAction();
+  await next();
+  assert.equal(attempts, 1);
+  ui.render();
+  assert.equal(continueButton(ui).props.disabled, true);
+  finish(false);
+  await pending;
+  ui.render();
+  assert.equal(ui.resets(), 0);
+  assert.equal(ui.draft.content, imported.content);
+  assert.equal(continueButton(ui).props.disabled, false);
+  const edit = mountComposer();
+  edit.handle.editEntry(existing);
+  edit.render();
+  assert.equal(detailsButton(edit).props.accessibilityState.expanded, true);
+  assert.equal(continueButton(edit), undefined);
+});
 
 test("native sheet focuses the amount after presentation and respects the input lock", () => {
   for (const disabled of [false, true]) {
@@ -857,6 +988,79 @@ test("header close can discard unavailable input but cannot dismiss during save 
   discard.onPress();
   assert.equal(ui.resets(), 0);
   assert.equal(closed, 1);
+});
+
+test("a variable favorite uses the typed amount or focuses an empty amount without saving", () => {
+  const date = "2026-11-12";
+  for (const amount of ["", "17800"]) {
+    const ui = mountComposer({ date, amount }, false, { bookId: "book" });
+    const form = ui.nodes.find((node) => node.type?.name === "EntryComposerForm");
+    ui.nodes[0].props.onShow();
+    let focuses = 0;
+    form.props.inputRef.current = { focus: () => focuses++ };
+    const picker = form.props.frequentEntriesControl.props;
+    assert.equal(picker.hasDraftAmount, Boolean(amount));
+    picker.onSelect(existing, true);
+    assert.equal(ui.alerts.length, 0);
+    assert.equal(ui.draft.amount, amount);
+    assert.equal(ui.draft.date, date);
+    assert.equal(ui.draft.content, existing.content);
+    assert.equal(ui.draft.categoryId, "food");
+    assert.equal(ui.draft.installmentMonths, 1);
+    assert.equal(focuses, amount ? 0 : 1);
+    assert.equal(ui.saves(), 0);
+    ui.render();
+    assert.equal(ui.nodes[0].props.header.props.actionDisabled, !amount);
+  }
+});
+
+test("a variable favorite still protects other pending input and keeps the amount on approval", () => {
+  const ui = mountComposer({ amount: "3800", note: "Keep me" }, false, { bookId: "book" });
+  const form = ui.nodes.find((node) => node.type?.name === "EntryComposerForm");
+  form.props.frequentEntriesControl.props.onSelect(existing, true);
+  assert.equal(ui.writes.length, 0);
+  assert.equal(ui.draft.note, "Keep me");
+  ui.alerts[0][2].find((action) => action.style === "destructive").onPress();
+  assert.equal(ui.draft.amount, "3800");
+  assert.equal(ui.draft.content, existing.content);
+  assert.equal(ui.saves(), 0);
+});
+
+test("a favorite keeps a date-only selection but asks before replacing other draft choices", () => {
+  const date = "2026-11-12";
+  for (const selection of [
+    {},
+    { targetMemberId: "other" },
+    { installmentMonths: 3 },
+    { type: "income" },
+  ]) {
+    const ui = mountComposer({ date, ...selection }, false, { bookId: "book" });
+    const form = ui.nodes.find((node) => node.type?.name === "EntryComposerForm");
+    const before = ui.draft;
+    form.props.frequentEntriesControl.props.onSelect(existing);
+    if (Object.keys(selection).length) {
+      assert.equal(ui.alerts.length, 1);
+      assert.equal(ui.draft, before);
+      ui.alerts[0][2].find((action) => action.style === "destructive").onPress();
+    } else {
+      assert.equal(ui.alerts.length, 0);
+    }
+    assert.equal(ui.draft.date, date);
+    assert.equal(ui.draft.content, existing.content);
+  }
+});
+
+test("clipboard import waits before replacing a date-only draft", () => {
+  const ui = mountComposer({ date: "2026-11-12" });
+  ui.handle.importDraft(imported);
+  assert.equal(ui.alerts.length, 1);
+  assert.equal(ui.writes.length, 0);
+  for (const date of ["2026-10-24", imported.date]) {
+    const unchanged = mountComposer({ date });
+    unchanged.handle.importDraft(imported);
+    assert.equal(unchanged.alerts.length, 0);
+    assert.equal(unchanged.draft.content, imported.content);
+  }
 });
 
 test("favorite selection preserves the composer date and waits before replacing entered values", () => {

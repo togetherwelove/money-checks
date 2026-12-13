@@ -2,8 +2,6 @@ import { AppFontSize, AppLineHeight } from "./typography";
 export const HomeScreenCopy = {
   todayAction: "오늘",
   todayAccessibilityLabel: "오늘 날짜로 이동",
-  previousMonth: "이전 달",
-  nextMonth: "다음 달",
 } as const;
 
 export const HomeScreenUi = {

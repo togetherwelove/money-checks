@@ -11,7 +11,7 @@ import {
   CategoryContextMenuCopy,
   CategoryCustomizerCopy,
 } from "../constants/categoryCustomizer";
-import { CATEGORY_GRID_GAP } from "../constants/categorySelector";
+import { CATEGORY_GRID_GAP, CATEGORY_PICKER_MIN_CELL_SIZE } from "../constants/categorySelector";
 import { getAppColors } from "../constants/colors";
 import { getFormLabelTextStyle } from "../constants/uiStyles";
 import { useCustomCategories } from "../hooks/useCustomCategories";
@@ -97,7 +97,10 @@ export function CategorySelector({
       ),
     [categoryOrderIds, customCategories, visibleBaseCategories],
   );
-  const { cellSize, columns } = resolveCategoryGridMetrics(gridWidth);
+  const { cellSize, columns } = resolveCategoryGridMetrics(
+    gridWidth,
+    CATEGORY_PICKER_MIN_CELL_SIZE,
+  );
   const gridHeight = resolveCategoryGridHeight(displayedCategories.length, cellSize, columns);
   const categoryMenuActions = useMemo<MenuAction[]>(
     () => [

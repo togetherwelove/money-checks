@@ -14,14 +14,15 @@ test("asset list puts shared assets first, sorts names across kinds and opens th
   const { AssetList } = modules({
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": { Pressable: "Button", Text: "Text", View: "View" },
-    "src/components/AppIcons.tsx": { Feather: "Icon" },
+    "src/components/AppIcons.tsx": { Feather: "Icon", MaterialCommunityIcons: "AssetIcon" },
+    "src/constants/assetStyles.ts": { getAssetStyles: () => ({}) },
     "src/constants/settingsGroupStyles.ts": {
       getSettingsGroupStyles: () => ({ card: "group", divider: "divider" }),
       SettingsGroupDesign: { iconSize: 22 },
     },
   })("src/components/assets/AssetList.tsx");
   const assets = [
-    { id: "private", name: "A", kind: "cash", is_shared: false },
+    { id: "private", name: "A", kind: "cash", is_shared: false, current_balance: 12345 },
     { id: "shared-z", name: "Z", kind: "stock", is_shared: true },
     { id: "shared-b", name: "B", kind: "property", is_shared: true },
     { id: "deleted", name: "Deleted", kind: "stock", is_shared: true, deleted_on: "2026-01-01" },
@@ -41,6 +42,11 @@ test("asset list puts shared assets first, sorts names across kinds and opens th
     ["B", "Z", "A"],
   );
   assert.equal(cards.length, 3);
+  const cashTexts = nodes(cards[2]).filter((node) => node.type === "Text");
+  assert.equal(cashTexts.length, 2);
+  assert.match(cards[2].props.accessibilityValue.text, /현금·저축/);
+  assert.ok(cards[2].props.accessibilityValue.text.includes(cashTexts[0].props.children));
+  assert.match(cards[2].props.accessibilityValue.text, /12,345/);
   assert.equal(
     nodes(tree).some((node) => node.props.accessibilityRole === "header"),
     false,
@@ -116,11 +122,17 @@ test("the shared asset scope switches the total and owner list together", () => 
 
   const headerButton = () => headerOptions.unstable_headerRightItems({})[0];
   loading = true;
-  read();
+  const refreshing = read();
+  assert.deepEqual(ownedIds(refreshing), ["cash", "loan", "shared"]);
+  assert.equal(refreshing.find((node) => node.type === "MemberList").props.onSelect, undefined);
   assert.equal(headerButton().disabled, true);
   headerButton().onPress();
-  assert.equal(read().some((node) => node.type === "Editor"), false);
+  assert.equal(
+    read().some((node) => node.type === "Editor"),
+    false,
+  );
   loading = false;
+  assert.equal(typeof read().find((node) => node.type === "MemberList").props.onSelect, "function");
   assert.equal(amounts(read()).includes(AssetCopy.add), false);
   assert.equal(headerButton().label, AssetCopy.add);
   assert.equal(headerButton().disabled, false);

@@ -29,13 +29,7 @@ function load(file, mocks = {}, globals = {}) {
 
 async function send(
   payload,
-  {
-    status = 200,
-    tokenError = null,
-    cleanupError = null,
-    expoTokens = ["first", "second"],
-    sendWebPush,
-  } = {},
+  { status = 200, tokenError = null, cleanupError = null, expoTokens = ["first", "second"] } = {},
 ) {
   const deleted = [];
   let fetches = 0;
@@ -89,7 +83,6 @@ async function send(
     }),
     {
       createAdminClient: () => client,
-      sendWebPush,
       serviceRoleKey: "test",
       supabaseUrl: "https://test.invalid",
     },
@@ -163,17 +156,9 @@ test("upstream HTTP failure and token query failure are not successful no-ops", 
   assert.equal(result.fetches, 0);
 });
 
-test("web-only recipients receive browser push without requiring Expo device tokens", async () => {
-  const result = await send(null, {
-    expoTokens: [],
-    sendWebPush: async (_client, recipients, tag) => {
-      assert.deepEqual(Array.from(recipients), ["sender"]);
-      assert.equal(tag, "ledger-update");
-      return 1;
-    },
-  });
+test("no Expo device tokens skips delivery without counting a notification", async () => {
+  const result = await send(null, { expoTokens: [] });
   assert.equal(result.status, 200);
   assert.equal(result.fetches, 0);
-  assert.equal(result.body.webSentCount, 1);
-  assert.equal(result.body.sentCount, 1);
+  assert.deepEqual(result.body, { sentCount: 0, success: true });
 });

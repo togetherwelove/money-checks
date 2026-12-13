@@ -4,6 +4,7 @@ import { getAppColors } from "./colors";
 import { AppLayout } from "./layout";
 import { EntryComposerUi } from "./entryComposer";
 import { SettingsGroupDesign } from "./settingsGroupStyles";
+import { AppFontSize, AppLineHeight } from "./typography";
 import {
   getFormLabelTextStyle,
   getSupportingTextStyle,
@@ -73,6 +74,12 @@ export const getAssetStyles = createThemeValue(() =>
     },
     assetHeadingRow: { minHeight: 0, paddingVertical: 0 },
     assetCardAmount: { flexShrink: 0 },
+    listBalance: {
+      color: getAppColors().text,
+      fontSize: AppFontSize.title,
+      lineHeight: AppLineHeight.title,
+      fontWeight: "700",
+    },
     wrap: { flexDirection: "row", flexWrap: "wrap", gap: AppLayout.cardGap },
     grow: { flex: 1 },
     title: {

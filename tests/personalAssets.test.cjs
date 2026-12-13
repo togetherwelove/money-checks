@@ -2,7 +2,16 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
 const load = modules();
-const { AssetKinds } = load("src/constants/assets.ts");
+const { AssetCopy, AssetKinds } = load("src/constants/assets.ts");
+
+test("asset and loan fields distinguish empty input from zero and preserve invalid pasted text", () => {
+  const { formatDecimalAmountInput } = load("src/utils/amount.ts");
+  for (const input of ["", "0", "12.3.4", "abc"]) {
+    assert.equal(formatDecimalAmountInput(input, "KRW"), input);
+  }
+  assert.equal(formatDecimalAmountInput("1000.", "KRW"), "1,000.");
+  assert.equal(formatDecimalAmountInput("1000.50", "KRW"), "1,000.50");
+});
 
 test("debt choices are loan and other debt, and other debt reduces net worth", () => {
   assert.deepEqual(
@@ -192,6 +201,28 @@ test("asset sheet shows seven kinds with cash and savings combined", () => {
   ui.unmount();
 });
 
+test("asset sheet explains invalid amounts and property shares until corrected", () => {
+  const ui = editor(async () => {});
+  const message = () =>
+    ui
+      .render()
+      .props.children.props.children.find((node) => node?.props?.accessibilityRole === "alert")
+      ?.props.children;
+  ui.fields().update("name", "집");
+  assert.equal(message(), undefined);
+  ui.fields().update("amount", "1.2.3");
+  assert.equal(message(), AssetCopy.invalidAmount);
+  ui.fields().update("amount", "1000");
+  ui.fields().update("kind", "property");
+  ui.fields().update("share", "101");
+  assert.equal(message(), AssetCopy.invalidShare);
+  assert.equal(ui.render().props.action.disabled, true);
+  ui.fields().update("share", "50");
+  assert.equal(message(), undefined);
+  assert.equal(ui.render().props.action.disabled, false);
+  ui.unmount();
+});
+
 test("asset sheet confirms dirty dismissal, locks duplicate saves and retains input on failure", async () => {
   let rejectSave,
     calls = 0;
@@ -213,6 +244,7 @@ test("asset sheet confirms dirty dismissal, locks duplicate saves and retains in
   assert.equal(calls, 1);
   tree = ui.render();
   assert.equal(tree.props.dismissible, false);
+  assert.equal(ui.fields().onToggleDetails, undefined);
   tree.props.onClose();
   assert.equal(ui.alerts.length, 1);
   rejectSave(new Error("offline"));
@@ -304,6 +336,11 @@ test("refresh ignores an old account response and removes its foreground subscri
       fetchPersonalAssets: (user) => new Promise((resolve) => requests.push({ user, resolve })),
     },
   })("src/hooks/usePersonalAssets.ts").usePersonalAssets;
+  const withoutBook = state.render(() => usePersonalAssets(null));
+  await withoutBook.refresh();
+  assert.equal(withoutBook.loading, false);
+  assert.equal(withoutBook.error, null);
+  assert.equal(requests.length, 0);
   state.render(() => usePersonalAssets("first"));
   state.render(() => usePersonalAssets("second"));
   requests[1].resolve({ assets: [{ id: "second" }], valuations: [] });
@@ -350,6 +387,23 @@ test("asset sharing starts private, persists only on save and foreign assets are
   assert.equal(viewer.render().props.action, undefined);
   assert.equal(nodes(viewer.render()).find((node) => node.type === "Switch").props.disabled, true);
   assert.equal(viewer.fields().disabled, true);
+  const jsx = (type, props) => ({ type, props });
+  const { AssetDraftFields } = modules({
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": { Pressable: "Button", TextInput: "Input", View: "View", Text: "Text" },
+    "src/constants/assetStyles.ts": { getAssetStyles: () => ({}) },
+    "src/components/AppIcons.tsx": { Feather: "Icon" },
+    "src/components/assets/LoanSettingsFields.tsx": { LoanSettingsFields: "Loan" },
+    "src/components/assets/AssetAmountAdjustment.tsx": { AssetAmountAdjustment: "Adjustment" },
+  })("src/components/assets/AssetDraftFields.tsx");
+  const readFields = () => nodes(AssetDraftFields(viewer.fields()));
+  const details = readFields().find((node) => node.type === "Button");
+  assert.equal(details.props.disabled, false);
+  details.props.onPress();
+  assert.equal(viewer.fields().expanded, true);
+  const inputs = readFields().filter((node) => node.type === "Input");
+  assert.ok(inputs.some((node) => node.props.multiline));
+  assert.ok(inputs.every((node) => !node.props.editable));
   viewer.unmount();
 });
 

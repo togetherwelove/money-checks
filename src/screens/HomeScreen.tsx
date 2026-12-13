@@ -10,7 +10,6 @@ import { MonthlySummary } from "../components/MonthlySummary";
 import { WeekdayHeader } from "../components/WeekdayHeader";
 import { ScreenLoadingOverlay } from "../components/ScreenLoadingOverlay";
 import { HomeAdaptiveLayout } from "../components/homeScreen/HomeAdaptiveLayout";
-import { HomeCalendarTitle } from "../components/homeScreen/HomeCalendarTitle";
 import { HomeTransactionList } from "../components/homeScreen/HomeTransactionList";
 import type { MonthOffset } from "../components/monthCalendarPager/monthCalendarPagerTypes";
 import {
@@ -120,13 +119,7 @@ export function HomeScreen({
       <HomeAdaptiveLayout
         calendar={
           <View>
-            <HomeCalendarTitle
-              monthLabel={monthLabel}
-              onMoveMonth={handleMoveMonth}
-              onToday={() => onSelectCalendarDate(todayIsoDate)}
-            >
-              {screenTitle(monthLabel)}
-            </HomeCalendarTitle>
+            {screenTitle(monthLabel)}
             {errorMessage ? (
               <Pressable
                 accessibilityRole="button"

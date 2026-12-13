@@ -282,6 +282,7 @@ export function SignedInStackNavigator({
           <AllEntriesScreen
             key={`${ledgerState.activeBook?.id ?? ""}:${route.params?.reportCategoryFilter.requestId ?? ""}`}
             activeBook={ledgerState.activeBook}
+            currentUserId={userId}
             reportCategoryFilter={route.params?.reportCategoryFilter}
             entryAppend={isClipboardSuggestionVisible ? entryAppend : null}
             onDeleteEntry={onDeleteSelectedEntry}

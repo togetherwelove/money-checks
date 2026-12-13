@@ -10,6 +10,7 @@ export function useFilteredLedgerTotals(query: FilteredLedgerQuery, revision: nu
   const enabled = Boolean(
     query.activeBookId &&
       (query.dateRange ||
+        query.memberKeys?.length ||
         query.selectedCategoryIds.length ||
         query.searchQuery.trim() ||
         (query.entryTypeFilter && query.entryTypeFilter !== "all")),

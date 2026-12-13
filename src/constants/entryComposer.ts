@@ -24,6 +24,7 @@ export const EntryComposerCopy = {
   nextContent: "다음: 내용",
   confirm: "확인",
   save: "등록",
+  saveAndContinue: "등록 후 계속 입력",
   clear: "입력 취소",
   clearField: "입력값 모두 지우기",
   note: "메모 추가",
@@ -63,7 +64,9 @@ export const EntryComposerCopy = {
 } as const;
 
 const SHEET_TEXT_FIELD_LINE_HEIGHT = AppLineHeight.label;
-const SHEET_TEXT_FIELD_VERTICAL_PADDING = 6;
+const SHEET_TEXT_FIELD_HEIGHT = 44;
+const SHEET_TEXT_FIELD_VERTICAL_PADDING =
+  (SHEET_TEXT_FIELD_HEIGHT - SHEET_TEXT_FIELD_LINE_HEIGHT) / 2;
 
 export const EntryComposerUi = {
   sheetControlSize: 48,
@@ -75,7 +78,7 @@ export const EntryComposerUi = {
   sheetFieldFontSize: AppFontSize.label,
   sheetFieldLineHeight: SHEET_TEXT_FIELD_LINE_HEIGHT,
   sheetFieldVerticalPadding: 8,
-  sheetTextFieldHeight: SHEET_TEXT_FIELD_LINE_HEIGHT + SHEET_TEXT_FIELD_VERTICAL_PADDING * 2,
+  sheetTextFieldHeight: SHEET_TEXT_FIELD_HEIGHT,
   sheetTextFieldVerticalPadding: SHEET_TEXT_FIELD_VERTICAL_PADDING,
   sheetAmountFontSize: AppFontSize.display,
   sheetAmountLineHeight: AppLineHeight.display,
@@ -92,7 +95,7 @@ export const EntryComposerUi = {
   detailsRowHeight: 28,
   detailsRowVerticalPadding: 4,
   detailsFontSize: AppFontSize.caption,
-  fieldHeight: 44,
+  fieldHeight: SHEET_TEXT_FIELD_HEIGHT,
   summaryRowHeight: 36,
   summaryRowGap: 2,
   pendingHeaderHeight: 24,

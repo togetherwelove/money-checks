@@ -137,12 +137,12 @@ test("type-filtered list pages scan past opposite-type rows and preserve date bo
     ];
     const calls = [];
     const load = modules({
+      "src/constants/ledgerQueries.ts": { LedgerQueryConfig: { filteredTotalsPageSize: 2 } },
       "src/lib/currencyPreference.ts": { resolveDisplayCurrency: () => "KRW" },
       "src/lib/performanceTrace.ts": { createPerformanceTrace: () => () => {} },
       "src/utils/ledgerMapper.ts": {
         mapLedgerEntryRow: (row) => ({ id: row.id, amount: row.amount }),
       },
-      "src/lib/ledgerEntryMetadata.ts": { resolveLedgerEntryTargetMemberId: () => null },
       "src/lib/ledgerEntryPhotoAttachments.ts": {
         createLedgerEntryPhotoSignedUrlMap: async () => new Map(),
       },
@@ -155,7 +155,12 @@ test("type-filtered list pages scan past opposite-type rows and preserve date bo
               : params.page_cursor_id
                 ? Number(params.page_cursor_id) + 1
                 : 0;
-            return { returns: async () => ({ data: all.slice(start, start + 2), error: null }) };
+            return {
+              abortSignal() {
+                return this;
+              },
+              returns: async () => ({ data: all.slice(start, start + 2), error: null }),
+            };
           },
         },
       },
@@ -187,8 +192,72 @@ test("type-filtered list pages scan past opposite-type rows and preserve date bo
       ["5"],
     );
     assert.equal(third.hasMore, false);
+    const refreshed = await fetchLedgerEntriesPage("book", {
+      ...params,
+      entryType: undefined,
+      limit: 5,
+    });
+    assert.deepEqual(
+      Array.from(refreshed.entries, (x) => x.id),
+      ["0", "1", "2", "3", "4"],
+    );
+    assert.equal(refreshed.hasMore, true);
+    assert.equal(refreshed.nextCursor.id, "4");
+    for (const entry of all) {
+      entry.user_id = "author";
+      entry.target_member_display_name = "동명이인";
+    }
+    all[1].target_member_id = "target";
+    all[2].metadata = { target_member_id: "target" };
+    all[4].target_member_id = "other";
+    all[5].target_member_id = "target";
+    const memberParams = { ...params, memberKeys: ["id:target"] };
+    const memberFirst = await fetchLedgerEntriesPage("book", memberParams);
+    assert.equal(memberFirst.entries[0].id, "2");
+    assert.equal(memberFirst.hasMore, true);
+    const memberLast = await fetchLedgerEntriesPage("book", {
+      ...memberParams,
+      cursor: memberFirst.nextCursor,
+    });
+    assert.equal(memberLast.entries[0].id, "5");
+    assert.equal(memberLast.hasMore, false);
+    const members = await fetchLedgerEntriesPage("book", {
+      ...memberParams,
+      memberKeys: ["id:target", "id:other"],
+      entryType: undefined,
+      limit: 10,
+    });
+    assert.deepEqual(
+      Array.from(members.entries, (x) => x.id),
+      ["1", "2", "4", "5"],
+    );
+    const { fetchFilteredLedgerTotals } = load("src/lib/filteredLedgerTotals.ts");
+    const totals = await fetchFilteredLedgerTotals(
+      { ...query, searchQuery, entryTypeFilter: "expense", memberKeys: memberParams.memberKeys },
+      new AbortController().signal,
+    );
+    assert.equal(totals[0].expense, 40);
+    assert.equal(totals[0].income, 0);
+    if (searchQuery) {
+      assert.equal(refreshed.nextCursor.offset, 5);
+      assert.ok(calls.every((x) => x.page_cursor_id === null));
+    }
+    assert.ok(calls.every((x) => x.page_limit <= 2));
     assert.ok(calls.every((x) => x.date_from === params.dateFrom && x.date_to === params.dateTo));
   }
+});
+
+test("member filters fall back to the author or the displayed name after deletion", () => {
+  const load = modules({});
+  const { matchesLedgerMember, ledgerMemberKey } = load("src/lib/ledgerMemberFilter.ts");
+  const { DELETED_MEMBER_DISPLAY_NAME } = load("src/constants/ledgerDisplay.ts");
+  const entry = { user_id: "author", target_member_display_name: " 가족 " };
+  assert.ok(matchesLedgerMember(entry, ["id:author"]));
+  assert.ok(!matchesLedgerMember(entry, ["name:가족"]));
+  assert.ok(matchesLedgerMember({ ...entry, user_id: null }, ["name:가족"]));
+  assert.ok(
+    matchesLedgerMember({ user_id: null }, [ledgerMemberKey(null, DELETED_MEMBER_DISPLAY_NAME)]),
+  );
 });
 
 test("period presets include full local month/year boundaries across January and leap-year February", () => {

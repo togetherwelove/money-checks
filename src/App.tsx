@@ -72,7 +72,6 @@ import { useSubscriptionPlan } from "./hooks/useSubscriptionPlan";
 import { useSupabaseSession } from "./hooks/useSupabaseSession";
 import { useSupportPackages } from "./hooks/useSupportPackages";
 import { showInterstitialAd } from "./lib/ads/interstitialAd";
-import { appPlatform } from "./lib/appPlatform";
 import { getAppScreenLabel } from "./lib/appScreenLabels";
 import { installAppTextDefaults } from "./lib/appTextDefaults";
 import { signOutFromApp } from "./lib/auth/signOut";
@@ -264,7 +263,6 @@ function SignedInApp({
   const isCalendarHeatmapEnabled =
     subscription.isPlusActive && calendarHeatmapSetting.isCalendarHeatmapEnabled;
   const shouldServeAdMobAds =
-    appPlatform.os !== "web" &&
     !subscription.isLoading && subscription.currentTier === SubscriptionTiers.free;
   const {
     adTrackingPermissionState,
@@ -850,9 +848,7 @@ function SignedInApp({
 
   return (
     <ExpenseTextColorProvider>
-      <BottomContentInsetContext.Provider
-        value={FooterTabBarUi.contentBottomGap + (appPlatform.os === "web" ? 0 : footerHeight)}
-      >
+      <BottomContentInsetContext.Provider value={FooterTabBarUi.contentBottomGap + footerHeight}>
         <View onLayout={onSignedInLayout} style={styles.container}>
           <StatusBar barStyle={colorScheme === "dark" ? "light-content" : "dark-content"} />
           <SafeAreaView edges={["left", "right"]} style={styles.bodySafeArea}>
@@ -958,7 +954,7 @@ function SignedInApp({
                     onDuplicateEntry={handleDuplicateEntry}
                     onOpenAdTrackingSettings={handleOpenAdTrackingSettings}
                     onOpenSubscription={handleOpenSubscription}
-                    onOpenReportCategoryEntries={(categories, entryType, dateRange) => {
+                    onOpenReportCategoryEntries={(categories, entryType, dateRange, members) => {
                       const bookId = ledgerState.activeBook?.id;
                       if (!bookId || !navigationRef.isReady()) return;
                       navigateToSingleInstanceStackScreen(navigationRef, "all-entries", {
@@ -966,6 +962,7 @@ function SignedInApp({
                           bookId,
                           requestId: ++reportCategoryRequestId.current,
                           categories,
+                          members,
                           entryType,
                           dateRange,
                         },

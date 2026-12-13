@@ -414,10 +414,13 @@ export async function transferActiveLedgerBookOwnership(targetUserId: string): P
   }
 }
 
-export async function fetchLedgerBookMembers(bookId: string): Promise<LedgerBookMember[]> {
-  const { data, error } = await supabase
-    .rpc("get_ledger_book_members", { target_book_id: bookId })
-    .returns<LedgerBookMemberProfileRow[]>();
+export async function fetchLedgerBookMembers(
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<LedgerBookMember[]> {
+  let query = supabase.rpc("get_ledger_book_members", { target_book_id: bookId });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query.returns<LedgerBookMemberProfileRow[]>();
 
   if (error) {
     throw error;

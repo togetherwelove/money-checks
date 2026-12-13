@@ -1,5 +1,4 @@
 import { removeStoredPushDeviceToken } from "../notifications/pushDeviceTokens";
-import { unregisterWebPush } from "../notifications/unregisterWebPush";
 import { signOutSubscriptionClient } from "../subscription/subscriptionClient";
 import { supabase } from "../supabase";
 
@@ -11,7 +10,6 @@ export async function signOutFromApp(): Promise<void> {
 
     if (session?.user.id) {
       await removeStoredPushDeviceToken(session.user.id).catch(() => undefined);
-      await unregisterWebPush(session.user.id).catch(() => undefined);
     }
   }
 

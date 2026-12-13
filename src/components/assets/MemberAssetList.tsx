@@ -15,7 +15,7 @@ export function MemberAssetList({
   portfolio: AssetPortfolio;
   members: readonly LedgerBookMember[];
   userId: string;
-  onSelect: (asset: PersonalAsset) => void;
+  onSelect?: (asset: PersonalAsset) => void;
 }) {
   useAppTheme();
   const ownerIds = Array.from(

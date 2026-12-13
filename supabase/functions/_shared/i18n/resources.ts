@@ -29,6 +29,13 @@ export const functionI18nResources = {
       },
     },
     push: {
+      mcpEntriesCreated: {
+        unknown: "새 내역 {{count}}건이 등록되었어요",
+        expense: "새 지출 내역 {{count}}건이 등록되었어요",
+        income: "새 수입 내역 {{count}}건이 등록되었어요",
+        mixed: "수입 {{incomes}}건과 지출 {{expenses}}건이 등록되었어요",
+        title: "{{bookName}}",
+      },
       entryCreated: {
         body: "{{actorName}} · {{amount}} · {{content}}",
         title: "{{entryType}} · {{category}}",

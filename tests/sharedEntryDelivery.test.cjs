@@ -211,6 +211,107 @@ test("foreground retries failed token sync and rechecks changed OS permission", 
   assert.equal(instance.removed(), 1);
 });
 
+test("MCP entry push includes the actor and sends one summary to enabled recipients", async () => {
+  const targets = [];
+  const deliveries = [];
+  let dispatches = 0;
+  const i18n = "supabase/functions/_shared/i18n";
+  const translate = load(`${i18n}/translate.ts`, {
+    "./resources.ts": load(`${i18n}/resources.ts`),
+    "./types.ts": load(`${i18n}/types.ts`),
+  });
+  const { deliverPush } = load(
+    "supabase/functions/send-push-notifications/sendPushNotificationsHandler.ts",
+    {
+      "../_shared/i18n/translate.ts": translate,
+      "./expoPushTickets.ts": load("supabase/functions/send-push-notifications/expoPushTickets.ts"),
+    },
+    {
+      fetch: async (_url, { body }) => {
+        const messages = JSON.parse(body);
+        deliveries.push(messages);
+        return Response.json({
+          data: messages.map((_, index) => ({ status: "ok", id: `ticket-${index}` })),
+        });
+      },
+    },
+  );
+  const rows = {
+    ledger_book_members: ["sender", "muted", "recipient"].map((user_id) => ({
+      user_id,
+      role: "editor",
+    })),
+    notification_preferences: [
+      { user_id: "muted", enabled_by_event: { other_member_created_entry: false } },
+    ],
+    push_device_tokens: ["sender", "recipient"].map((id) => ({
+      expo_push_token: `ExpoPushToken[${id}]`,
+    })),
+  };
+  const db = {
+    from(table) {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: (_, ids) => {
+          if (table === "push_device_tokens") targets.push([...ids]);
+          return query;
+        },
+        maybeSingle: async () => ({
+          data: table === "ledger_book_members" ? { role: "editor" } : null,
+        }),
+        then: (resolve) => resolve({ data: rows[table] }),
+      };
+      return query;
+    },
+  };
+  const send = (mcpIncomeCount, mcpEntryCount = 3) =>
+    deliverPush(
+      db,
+      {
+        route: "book-members",
+        bookId: "book",
+        event: {
+          type: "other_member_created_entry",
+          entryId: "entry",
+          mcpEntryCount,
+          mcpIncomeCount,
+          bookName: "강황가계부",
+        },
+      },
+      "sender",
+      () => dispatches++,
+    );
+  const cases = [
+    [0, "새 지출 내역 1건이 등록되었어요", 1],
+    [0, "새 지출 내역 5건이 등록되었어요", 5],
+    [0, "새 지출 내역 3건이 등록되었어요"],
+    [3, "새 수입 내역 3건이 등록되었어요"],
+    [1, "수입 1건과 지출 2건이 등록되었어요"],
+    [undefined, "새 내역 3건이 등록되었어요"],
+  ];
+  for (const [incomes, body, count] of cases) {
+    const response = await send(incomes, count);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).sentCount, 2);
+    assert.deepEqual(targets.splice(0), [["sender", "recipient"]]);
+    assert.equal(deliveries.length, 1);
+    assert.deepEqual(
+      deliveries.pop().map(({ to, title, body }) => [to, title, body]),
+      ["sender", "recipient"].map((id) => [`ExpoPushToken[${id}]`, "강황가계부", body]),
+    );
+  }
+  assert.equal(dispatches, cases.length);
+  rows.push_device_tokens = [];
+  assert.equal((await (await send(0)).json()).sentCount, 0);
+  assert.equal(dispatches, cases.length);
+  assert.equal(deliveries.length, 0);
+  targets.length = 0;
+  rows.notification_preferences = null;
+  await assert.rejects(() => send(1), /preferences/);
+  assert.equal(targets.length, 0);
+});
+
 test("server allows consecutive distinct entries while limiting duplicate sends", async () => {
   const locks = new Set();
   const delivered = [];
@@ -254,12 +355,16 @@ test("server allows consecutive distinct entries while limiting duplicate sends"
       return query;
     },
   };
-  const send = (entryId, type = "other_member_created_entry") =>
+  const send = (entryId, type = "other_member_created_entry", extra = {}) =>
     handleSendPushNotificationsRequest(
       new Request("https://test.invalid", {
         method: "POST",
         headers: { Authorization: "Bearer test" },
-        body: JSON.stringify({ route: "book-members", bookId: "book", event: { type, entryId } }),
+        body: JSON.stringify({
+          route: "book-members",
+          bookId: "book",
+          event: { type, entryId, ...extra },
+        }),
       }),
       {
         createAdminClient: () => client,
@@ -267,6 +372,10 @@ test("server allows consecutive distinct entries while limiting duplicate sends"
         supabaseUrl: "https://test.invalid",
       },
     );
+  for (const counts of [{ mcpEntryCount: 5 }, { mcpIncomeCount: 2 }]) {
+    assert.equal((await send("first", "other_member_created_entry", counts)).status, 400);
+  }
+  assert.equal(delivered.length, 0);
   assert.equal((await send("first")).status, 200);
   assert.equal((await send("second")).status, 200);
   assert.equal((await send("first")).status, 429);

@@ -75,6 +75,7 @@ const config: ExpoConfig = {
   slug: "money-checks",
   scheme: appScheme,
   version: appVersion,
+  platforms: ["ios", "android"],
   icon: appIconPath,
   orientation: "default",
   userInterfaceStyle: "automatic",

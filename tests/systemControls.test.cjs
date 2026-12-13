@@ -27,8 +27,10 @@ const controls = Object.fromEntries(
   ].map((name) => [name, name]),
 );
 const chartState = hooks();
-const load = modules({
+const controlMocks = {
   react: chartState.react,
+  "src/components/AppFooterContentInset.tsx": { AppFooterContentInset: "Inset" },
+  "src/components/monthlyInsights/MonthlyTrendLineChart.tsx": { MonthlyTrendLineChart: "Trend" },
   "src/components/monthlyInsights/TrendChartTooltip.tsx": { TrendChartTooltip: "Tooltip" },
   "src/components/monthlyInsights/ExpenseComparisonGraphic.tsx": {
     ExpenseComparisonGraphic: "ExpenseGraphic",
@@ -88,7 +90,8 @@ const load = modules({
   "src/contexts/ExpenseTextColorContext.tsx": {
     useExpenseTextColor: () => ({ mode: "default", updateMode() {} }),
   },
-});
+};
+const load = modules(controlMocks);
 
 test("system symbols cover every selectable category icon without changing stored icon identifiers", () => {
   const { CATEGORY_ICON_PICKER_OPTIONS } = load("src/constants/categories.ts");
@@ -182,9 +185,12 @@ test("native notification detail preserves grouped preference actions after leav
 });
 
 test("the report shows expense and income together and compares spending with the prior period", () => {
-  const { MonthlyCashflowSummary, MonthlyCashflowTotals } = load(
+  const state = hooks();
+  const loadSummary = modules({ ...controlMocks, react: state.react });
+  const { MonthlyCashflowSummary, MonthlyCashflowTotals } = loadSummary(
     "src/components/monthlyInsights/MonthlyCashflowSummary.tsx",
   );
+  const summary = (props) => state.render(() => MonthlyCashflowSummary(props));
   const readText = (node) => {
     if (typeof node === "string") return node;
     if (Array.isArray(node)) return node.map(readText).join("");
@@ -192,7 +198,7 @@ test("the report shows expense and income together and compares spending with th
   };
   const dailyComparison = { current: [], previous: [] };
   const render = (expense, previousPeriod) =>
-    MonthlyCashflowSummary({
+    summary({
       expense,
       previousPeriod,
       dailyExpenseComparison: dailyComparison,
@@ -229,6 +235,39 @@ test("the report shows expense and income together and compares spending with th
     /지난달 지출 기록이 없어요/,
   );
   assert.equal(render(decreased).props.children, null);
+  const future = summary({
+    expense: decreased,
+    previousPeriod: "지난달",
+    dailyExpenseComparison: {
+      current: [{ date: "2099-02-01", amount: 100 }],
+      previous: [{ date: "2099-01-31", amount: 160 }],
+    },
+  });
+  assert.equal(readText(future), "선택한 기간이 시작되면 지출을 비교할 수 있어요.");
+  const { addDays, toIsoDate } = load("src/utils/calendar.ts");
+  const today = new Date();
+  const inProgress = (previousPeriod, previousAmount) =>
+    summary({
+      expense: { ...decreased, currentAmount: 500, previousAmount },
+      previousPeriod,
+      dailyExpenseComparison: {
+        current: [
+          { date: toIsoDate(today), amount: 100 },
+          { date: toIsoDate(addDays(today, 1)), amount: 500 },
+        ],
+        previous: [{ date: toIsoDate(addDays(today, -1)), amount: previousAmount }],
+      },
+    });
+  assert.equal(
+    readText(inProgress("지난달", 160)),
+    "오늘까지 100원\n지난달 총지출보다\n60원 덜 썼어요.",
+  );
+  assert.equal(
+    readText(inProgress("이전 기간", 100)),
+    "오늘까지 100원\n이전 기간 총지출과 같은 금액을 썼어요.",
+  );
+  assert.equal(readText(inProgress("지난달", 0)), "오늘까지 100원\n지난달 지출 기록이 없어요.");
+  state.unmount();
 });
 
 test("the spending legend below the comparison uses the same distinct colors as its graph", () => {
@@ -325,6 +364,68 @@ test("the share bar shows five categories and opens the exact categories for eac
   ]);
   assert.equal(bars(render(categories.slice(0, 3)))[0].props.children.length, 3);
   assert.equal(bars(render([])).length, 0);
+});
+
+test("member bars, rows and the other group open the exact month and member keys", () => {
+  const state = hooks();
+  const loadReport = modules({ ...controlMocks, react: state.react });
+  const { ChartMonthPageContent } = loadReport(
+    "src/components/chartScreen/ChartMonthPageContent.tsx",
+  );
+  const { MonthlyInsightsSection } = loadReport("src/components/MonthlyInsightsSection.tsx");
+  const { MonthlyShareBreakdown } = loadReport(
+    "src/components/monthlyInsights/MonthlyShareBreakdown.tsx",
+  );
+  const dateRange = { startDate: "2026-11-21", endDate: "2026-12-20" };
+  const members = Array.from({ length: 7 }, (_, i) => ({
+    memberKey: `id:${i}`,
+    memberName: "가족",
+    amount: 7 - i,
+  }));
+  const opened = [];
+  const page = ChartMonthPageContent({
+    month: {
+      dateRange,
+      monthlyInsights: {
+        incomeComparison: { currentAmount: 28 },
+        expenseComparison: { currentAmount: 28 },
+        memberIncomes: members,
+        memberExpenses: members,
+        categoryExpenses: [],
+        categoryIncomes: [],
+      },
+    },
+    onOpenReportCategoryEntries: (...args) => opened.push(args),
+  });
+  const section = MonthlyInsightsSection(
+    nodes(page).find((node) => node.type === MonthlyInsightsSection).props,
+  );
+  const props = nodes(section)
+    .filter((node) => node.type === MonthlyShareBreakdown)
+    .map((node) => node.props);
+  const render = () => state.render(() => props.map((item) => nodes(MonthlyShareBreakdown(item))));
+  const [expense, income] = render();
+  const rows = (tree) => tree.filter((node) => node.props.accessibilityRole === "button");
+  rows(income)[0].props.onPress();
+  rows(income).at(-1).props.onPress();
+  expense.find((node) => node.type === "RNSwitch").props.onValueChange(true);
+  render()[0]
+    .find((node) => node.props.accessibilityElementsHidden)
+    .props.children[1].props.onPress();
+  assert.deepEqual(
+    opened.map(([categories, type, range, selected]) => {
+      assert.equal(range, dateRange);
+      assert.equal(categories.length, 0);
+      assert.ok(selected.every((item) => item.label === "가족"));
+      return [type, ...selected.map((item) => item.key)];
+    }),
+    [
+      ["income", "id:0"],
+      ["income", "id:5", "id:6"],
+      ["expense", "id:1"],
+    ],
+  );
+  state.unmount();
 });
 
 test("income defaults to member breakdown and share switches remain independent", () => {

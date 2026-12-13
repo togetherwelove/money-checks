@@ -27,7 +27,7 @@ export function AssetDraftFields({
   update: (key: keyof AssetDraft, value: string) => void;
   disabled: boolean;
   expanded: boolean;
-  onToggleDetails: () => void;
+  onToggleDetails?: () => void;
   userId?: string;
   bookId?: string;
   shared?: boolean;
@@ -135,8 +135,8 @@ export function AssetDraftFields({
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        disabled={disabled}
+        accessibilityState={{ expanded, disabled: !onToggleDetails }}
+        disabled={!onToggleDetails}
         onPress={onToggleDetails}
         style={getAssetStyles().row}
       >

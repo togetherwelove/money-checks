@@ -5,7 +5,9 @@ const load = modules({ "src/lib/currencyPreference.ts": currencyMock });
 const { buildCumulativeExpenses, buildMonthlyExpenseComparison } = load(
   "src/utils/cumulativeExpenses.ts",
 );
-const { buildExpenseComparisonChart } = load("src/utils/expenseComparisonChart.ts");
+const { buildExpenseComparisonChart, getExpenseComparisonThroughDate } = load(
+  "src/utils/expenseComparisonChart.ts",
+);
 const { buildMonthlyInsightsFromMonths, buildPeriodInsights } = load(
   "src/utils/monthlyInsights.ts",
 );
@@ -73,7 +75,6 @@ test("the current curve stops at today, preserves last month's full curve and ig
     [entry("previous", { date: "2026-10-31", amount: 200 })],
   );
   const chart = buildExpenseComparisonChart(comparison, "2026-11-25");
-  const { getExpenseComparisonThroughDate } = load("src/utils/expenseComparisonChart.ts");
   const summary = getExpenseComparisonThroughDate(comparison, "2026-11-25");
   assert.equal(summary.previousAmount, 200);
   assert.equal(summary.direction, "decrease");
@@ -87,6 +88,74 @@ test("the current curve stops at today, preserves last month's full curve and ig
   assert.equal(chart.endpoint.y, chart.baseline - (Ui.height - Ui.inset * 2) / 2);
   assert.equal((chart.current.line.match(/ C /g) ?? []).length, 24);
   assert.equal((chart.previous.line.match(/ C /g) ?? []).length, 30);
+});
+
+test("equal-day comparison aligns a custom start day across a year boundary without changing report totals", () => {
+  const currentRange = { startDate: "2026-01-21", endDate: "2026-02-20" };
+  const previousRange = { startDate: "2025-12-21", endDate: "2026-01-20" };
+  const comparison = {
+    current: buildCumulativeExpenses(
+      [
+        entry("current", { date: "2026-02-01", amount: 120 }),
+        entry("future", { date: "2026-02-02", amount: 500 }),
+      ],
+      currentRange,
+    ),
+    previous: buildCumulativeExpenses(
+      [
+        entry("before", { date: "2026-01-01", amount: 70 }),
+        entry("after", { date: "2026-01-02", amount: 100 }),
+      ],
+      previousRange,
+    ),
+  };
+  const today = "2026-02-01";
+  const full = getExpenseComparisonThroughDate(comparison, today);
+  const matched = getExpenseComparisonThroughDate(comparison, today, true);
+  assert.equal(full.direction, "decrease");
+  assert.equal(full.series, comparison);
+  assert.equal(matched.direction, "increase");
+  assert.equal(matched.deltaAmount, 50);
+  assert.equal(matched.series.current.length, 12);
+  assert.equal(matched.series.previous.length, 12);
+  assert.equal(matched.series.previous.at(-1).date, "2026-01-01");
+  const chart = buildExpenseComparisonChart(matched.series, today);
+  assert.equal(chart.currentAmount, 120);
+  assert.equal(chart.previousAmount, 70);
+  assert.equal(chart.dayCount, 12);
+  assert.equal(chart.endpoint.x, Ui.width - Ui.inset);
+  assert.equal(comparison.current.at(-1).amount, 620);
+  assert.equal(comparison.previous.at(-1).amount, 170);
+});
+
+test("the same-day option is only offered while there is a shorter comparison to make", () => {
+  const leap = buildMonthlyExpenseComparison(
+    new Date(2024, 2, 1),
+    [],
+    [entry("leap", { date: "2024-02-29", amount: 20 })],
+  );
+  const first = getExpenseComparisonThroughDate(leap, "2024-03-01", true);
+  assert.equal(first.matchedDays, true);
+  assert.equal(first.previousAmount, 0);
+  assert.equal(first.series.previous.length, 1);
+  const firstChart = buildExpenseComparisonChart(first.series, "2024-03-01");
+  assert.ok(!/NaN|Infinity/.test(firstChart.previous.area + firstChart.current.area));
+  assert.equal(getExpenseComparisonThroughDate(leap, "2024-03-28", true).matchedDays, true);
+  for (const date of ["2024-02-29", "2024-03-29", "2024-03-30", "2024-03-31", "2024-04-01"]) {
+    const summary = getExpenseComparisonThroughDate(leap, date, true);
+    assert.equal(summary.canMatchDays, false);
+    assert.equal(summary.matchedDays, false);
+    assert.equal(summary.series, leap);
+  }
+  const shortMonth = buildMonthlyExpenseComparison(
+    new Date(2025, 1, 1),
+    [],
+    [entry("jan", { date: "2025-01-02" })],
+  );
+  assert.equal(getExpenseComparisonThroughDate(shortMonth, "2025-02-27", true).matchedDays, true);
+  assert.equal(getExpenseComparisonThroughDate(shortMonth, "2025-02-28", true).matchedDays, false);
+  const empty = buildMonthlyExpenseComparison(new Date(2026, 0, 1), [], []);
+  assert.equal(getExpenseComparisonThroughDate(empty, "2026-01-13", true).canMatchDays, false);
 });
 
 test("past periods finish at their last day, future periods stay empty and zero expenses stay flat", () => {

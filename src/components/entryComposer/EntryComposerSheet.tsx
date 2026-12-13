@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
+import type { ScrollViewInstance } from "react-native";
 import { EntryComposerCopy } from "../../constants/entryComposer";
 import { KeyboardAwareScrollView } from "../KeyboardAwareScrollView";
 import { NativeSelectionSheet } from "../NativeSelectionSheet";
 
 type Props = {
   children: ReactNode;
+  scrollRef?: Ref<ScrollViewInstance>;
   visible: boolean;
   saving: boolean;
   requiresCloseConfirmation?: boolean;
@@ -17,6 +19,7 @@ type Props = {
 // EntryComposer owns the draft outside the modal's mount/unmount lifecycle.
 export function EntryComposerSheet({
   children,
+  scrollRef,
   visible,
   saving,
   requiresCloseConfirmation = false,
@@ -36,7 +39,7 @@ export function EntryComposerSheet({
       title={EntryComposerCopy.sheetTitle}
       header={header}
     >
-      <KeyboardAwareScrollView>{children}</KeyboardAwareScrollView>
+      <KeyboardAwareScrollView ref={scrollRef}>{children}</KeyboardAwareScrollView>
     </NativeSelectionSheet>
   );
 }

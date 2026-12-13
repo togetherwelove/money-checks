@@ -3,6 +3,18 @@ import { ONE_TIME_INSTALLMENT_MONTHS } from "./ledgerEntries";
 import { entryAssetLinkError } from "./loanRepayment";
 import { AssetLinkConfig } from "../constants/assetLink";
 
+export function hasEntryComposerDetails(draft: LedgerEntryDraft, defaultMemberId: string) {
+  return Boolean(
+    draft.note.trim() ||
+      draft.assetLink?.cashAssetId ||
+      draft.assetLink?.loanAssetId ||
+      draft.categoryId === AssetLinkConfig.loanCategoryId ||
+      draft.installmentMonths > ONE_TIME_INSTALLMENT_MONTHS ||
+      (draft.targetMemberId && draft.targetMemberId !== defaultMemberId) ||
+      draft.photoAttachments.length,
+  );
+}
+
 export function hasEntryComposerValues(
   draft: LedgerEntryDraft,
   selectedDate: string,

@@ -138,12 +138,27 @@ test("session retry recovers and ignores stale INITIAL_SESSION events while fail
   const harness = hooks();
   const requests = [];
   let authEvent;
+  let appStateChange;
+  const refresh = [];
+  const listeners = new Set();
   const load = modules({
     react: reactFor(harness),
-    "react-native": { Platform: { OS: "web" } },
+    "react-native": {
+      AppState: {
+        currentState: "active",
+        addEventListener: (event, listener) => {
+          assert.equal(event, "change");
+          appStateChange = listener;
+          listeners.add(listener);
+          return { remove: () => listeners.delete(listener) };
+        },
+      },
+    },
     "src/lib/supabase.ts": {
       supabase: {
         auth: {
+          startAutoRefresh: () => refresh.push("start"),
+          stopAutoRefresh: () => refresh.push("stop"),
           getSession: () => {
             const request = deferred();
             requests.push(request);
@@ -160,6 +175,9 @@ test("session retry recovers and ignores stale INITIAL_SESSION events while fail
   const { useSupabaseSession } = load("src/hooks/useSupabaseSession.ts");
   const render = () => harness.render(useSupabaseSession);
   render();
+  appStateChange("background");
+  appStateChange("active");
+  assert.deepEqual(refresh, ["start", "stop", "start"]);
   await flush();
   t.mock.timers.tick(load("src/constants/startup.ts").StartupCheck.timeoutMs);
   await flush();
@@ -177,5 +195,8 @@ test("session retry recovers and ignores stale INITIAL_SESSION events while fail
   assert.equal(render().session, session);
   authEvent("SIGNED_OUT", null);
   assert.equal(render().session, null);
+  assert.equal(listeners.size, 1);
   harness.unmount();
+  assert.equal(listeners.size, 0);
+  assert.equal(refresh.at(-1), "stop");
 });

@@ -1,6 +1,5 @@
-import type { AllEntriesDateRange, AllEntriesEntryTypeFilter } from "../constants/allEntries";
 import { useFilteredLedgerTotals } from "./useFilteredLedgerTotals";
-import { filteredLedgerQueryKey } from "../lib/filteredLedgerTotals";
+import { type FilteredLedgerQuery, filteredLedgerQueryKey } from "../lib/filteredLedgerTotals";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LedgerQueryConfig, LedgerRealtimeConfig } from "../constants/ledgerQueries";
@@ -10,55 +9,37 @@ import { subscribeToLedgerEntryChanges } from "../lib/ledgerEntryRealtime";
 import { logAppError } from "../lib/logAppError";
 import type { LedgerEntry } from "../types/ledger";
 
-type UseAllLedgerEntriesParams = {
-  activeBookId: string | null;
-  selectedCategoryIds: readonly string[];
-  searchQuery: string;
-  dateRange?: AllEntriesDateRange | null;
-  entryTypeFilter?: AllEntriesEntryTypeFilter;
-};
-
 const EMPTY_ENTRIES: LedgerEntry[] = [];
 
-export function useAllLedgerEntries({
-  activeBookId,
-  selectedCategoryIds,
-  searchQuery,
-  dateRange,
-  entryTypeFilter,
-}: UseAllLedgerEntriesParams) {
-  const queryKey = filteredLedgerQueryKey({
-    activeBookId,
-    selectedCategoryIds,
-    searchQuery,
-    dateRange,
-    entryTypeFilter,
-  });
+export function useAllLedgerEntries(query: FilteredLedgerQuery) {
+  const { activeBookId, selectedCategoryIds, searchQuery, dateRange, entryTypeFilter, memberKeys } =
+    query;
+  const queryKey = filteredLedgerQueryKey(query);
   const [summaryRevision, setSummaryRevision] = useState(0);
-  const summary = useFilteredLedgerTotals(
-    { activeBookId, selectedCategoryIds, searchQuery, dateRange, entryTypeFilter },
-    summaryRevision,
-  );
+  const summary = useFilteredLedgerTotals(query, summaryRevision);
   const [entries, setEntries] = useState<LedgerEntry[]>(EMPTY_ENTRIES);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [failedPage, setFailedPage] = useState<"first" | "next" | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(Boolean(activeBookId));
   const [nextCursor, setNextCursor] = useState<LedgerEntriesPageCursor | null>(null);
   const queryRevisionRef = useRef(0);
+  const loadedCount = useRef(0);
+  const loadingMoreRef = useRef(false);
   const requestController = useRef<AbortController | null>(null);
   const entriesBookRef = useRef(queryKey);
   const realtimeRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadFirstPage = useCallback(async () => {
+    loadingMoreRef.current = false;
     requestController.current?.abort();
     const controller = new AbortController();
     requestController.current = controller;
-    setSummaryRevision((current) => current + 1);
     const queryRevision = queryRevisionRef.current + 1;
     queryRevisionRef.current = queryRevision;
     if (entriesBookRef.current !== queryKey) {
       entriesBookRef.current = queryKey;
+      loadedCount.current = 0;
       setEntries(EMPTY_ENTRIES);
       setHasMore(false);
       setNextCursor(null);
@@ -66,7 +47,7 @@ export function useAllLedgerEntries({
 
     if (!activeBookId) {
       setEntries(EMPTY_ENTRIES);
-      setErrorMessage(null);
+      setFailedPage(null);
       setHasMore(false);
       setIsLoadingMore(false);
       setIsRefreshing(false);
@@ -74,7 +55,7 @@ export function useAllLedgerEntries({
       return;
     }
 
-    setErrorMessage(null);
+    setFailedPage(null);
     setIsLoadingMore(false);
     setIsRefreshing(true);
 
@@ -86,7 +67,8 @@ export function useAllLedgerEntries({
       } = await fetchLedgerEntriesPage(activeBookId, {
         ascending: false,
         categoryIds: selectedCategoryIds,
-        limit: LedgerQueryConfig.allEntriesPageSize,
+        memberKeys,
+        limit: Math.max(LedgerQueryConfig.allEntriesPageSize, loadedCount.current),
         signal: controller.signal,
         searchQuery,
         dateFrom: dateRange?.startDate,
@@ -96,6 +78,7 @@ export function useAllLedgerEntries({
       if (queryRevisionRef.current !== queryRevision) {
         return;
       }
+      loadedCount.current = nextEntries.length;
       setEntries(nextEntries);
       setHasMore(nextHasMore);
       setNextCursor(firstPageNextCursor);
@@ -107,13 +90,27 @@ export function useAllLedgerEntries({
         activeBookId,
         step: "load_all_ledger_entries_first_page",
       });
-      setErrorMessage(AppMessages.ledgerError);
+      setFailedPage("first");
     } finally {
       if (queryRevisionRef.current === queryRevision) {
         setIsRefreshing(false);
       }
     }
-  }, [activeBookId, searchQuery, selectedCategoryIds, dateRange, entryTypeFilter, queryKey]);
+  }, [
+    activeBookId,
+    searchQuery,
+    selectedCategoryIds,
+    dateRange,
+    entryTypeFilter,
+    memberKeys,
+    queryKey,
+  ]);
+
+  // Changes to the query already refresh totals through useFilteredLedgerTotals.
+  const refreshEntries = useCallback(() => {
+    setSummaryRevision((current) => current + 1);
+    return loadFirstPage();
+  }, [loadFirstPage]);
 
   useEffect(() => {
     void loadFirstPage();
@@ -135,7 +132,7 @@ export function useAllLedgerEntries({
 
       realtimeRefreshTimeoutRef.current = setTimeout(() => {
         realtimeRefreshTimeoutRef.current = null;
-        void loadFirstPage();
+        void refreshEntries();
       }, LedgerQueryConfig.realtimeRefreshDelayMs);
     };
 
@@ -153,15 +150,16 @@ export function useAllLedgerEntries({
       }
       unsubscribe();
     };
-  }, [activeBookId, loadFirstPage]);
+  }, [activeBookId, refreshEntries]);
 
   const loadMoreEntries = useCallback(async () => {
-    if (!activeBookId || isLoadingMore || isRefreshing || !hasMore) {
+    if (!activeBookId || loadingMoreRef.current || isLoadingMore || isRefreshing || !hasMore) {
       return;
     }
 
+    loadingMoreRef.current = true;
     setIsLoadingMore(true);
-    setErrorMessage(null);
+    setFailedPage(null);
     const queryRevision = queryRevisionRef.current;
 
     try {
@@ -172,6 +170,7 @@ export function useAllLedgerEntries({
       } = await fetchLedgerEntriesPage(activeBookId, {
         ascending: false,
         categoryIds: selectedCategoryIds,
+        memberKeys,
         cursor: nextCursor,
         limit: LedgerQueryConfig.allEntriesPageSize,
         signal: requestController.current?.signal,
@@ -183,6 +182,7 @@ export function useAllLedgerEntries({
       if (queryRevisionRef.current !== queryRevision) {
         return;
       }
+      loadedCount.current += nextEntries.length;
       setEntries((currentEntries) => [...currentEntries, ...nextEntries]);
       setHasMore(nextHasMore);
       setNextCursor(loadedPageNextCursor);
@@ -195,9 +195,10 @@ export function useAllLedgerEntries({
         cursor: nextCursor,
         step: "load_all_ledger_entries_more",
       });
-      setErrorMessage(AppMessages.ledgerError);
+      setFailedPage("next");
     } finally {
       if (queryRevisionRef.current === queryRevision) {
+        loadingMoreRef.current = false;
         setIsLoadingMore(false);
       }
     }
@@ -209,19 +210,22 @@ export function useAllLedgerEntries({
     nextCursor,
     dateRange,
     entryTypeFilter,
+    memberKeys,
     searchQuery,
     selectedCategoryIds,
   ]);
 
+  const visibleFailure = entriesBookRef.current === queryKey ? failedPage : null;
   return {
     summary,
     entries: entriesBookRef.current === queryKey ? entries : EMPTY_ENTRIES,
-    errorMessage: entriesBookRef.current === queryKey ? errorMessage : null,
+    errorMessage: visibleFailure ? AppMessages.ledgerError : null,
+    isLoadMoreError: visibleFailure === "next",
     hasMore,
     isLoadingMore,
     isRefreshing: Boolean(activeBookId) && (entriesBookRef.current !== queryKey || isRefreshing),
     loadMoreEntries,
-    refreshEntries: loadFirstPage,
+    refreshEntries,
     removeEntriesFromFeed: (entryIds: readonly string[]) => {
       setSummaryRevision((current) => current + 1);
       const deletedEntryIds = new Set(entryIds);

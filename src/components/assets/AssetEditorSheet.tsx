@@ -156,7 +156,7 @@ export function AssetEditorSheet({
             disabled={saving || readOnly}
             canAdjustAmount={Boolean(asset) && !readOnly}
             expanded={expanded}
-            onToggleDetails={() => setExpanded((value) => !value)}
+            onToggleDetails={saving ? undefined : () => setExpanded((value) => !value)}
           />
           <View style={getAssetStyles().row}>
             <Text style={getAssetStyles().label}>{Copy.shareWithMembers}</Text>
@@ -174,7 +174,9 @@ export function AssetEditorSheet({
           ) : null}
         </View>
         {validation && validation !== Copy.invalid && dirty ? (
-          <Text style={getAssetStyles().error}>{validation}</Text>
+          <Text accessibilityRole="alert" style={getAssetStyles().error}>
+            {validation}
+          </Text>
         ) : null}
         {error ? (
           <Text accessibilityRole="alert" style={getAssetStyles().error}>

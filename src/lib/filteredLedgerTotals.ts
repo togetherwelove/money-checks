@@ -3,10 +3,12 @@ import type { AllEntriesDateRange, AllEntriesEntryTypeFilter } from "../constant
 import { LedgerQueryConfig } from "../constants/ledgerQueries";
 import { fetchEnrichedLedgerEntryRows, type LedgerEntriesPageCursor } from "./ledgerEntries";
 import { resolveDisplayCurrency } from "./currencyPreference";
+import { matchesLedgerMember } from "./ledgerMemberFilter";
 
 export type FilteredLedgerQuery = {
   activeBookId: string | null;
   selectedCategoryIds: readonly string[];
+  memberKeys?: readonly string[];
   searchQuery: string;
   dateRange?: AllEntriesDateRange | null;
   entryTypeFilter?: AllEntriesEntryTypeFilter;
@@ -19,6 +21,7 @@ export function filteredLedgerQueryKey(query: FilteredLedgerQuery): string {
     query.searchQuery,
     query.dateRange,
     query.entryTypeFilter,
+    query.memberKeys,
   ]);
 }
 export async function fetchFilteredLedgerTotals(
@@ -59,6 +62,7 @@ export async function fetchFilteredLedgerTotals(
         row.entry_type !== query.entryTypeFilter
       )
         continue;
+      if (!matchesLedgerMember(row, query.memberKeys)) continue;
       const currency = row.currency || resolveDisplayCurrency();
       let total = totals.get(currency);
       if (!total) {

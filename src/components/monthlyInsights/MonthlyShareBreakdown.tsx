@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
-import type { OpenReportCategoryEntries } from "../../constants/allEntries";
+import type {
+  OpenReportCategoryEntries,
+  OpenReportMemberEntries,
+} from "../../constants/allEntries";
 import { AuthControls } from "../../constants/authControls";
 import { getAppChartColors, getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
@@ -32,11 +35,13 @@ export function MonthlyShareBreakdown({
   members,
   entryType,
   onOpenCategories,
+  onOpenMembers,
 }: {
   categories: MonthlyCategoryBreakdown[];
   members: MonthlyMemberBreakdown[];
   entryType: LedgerEntryType;
   onOpenCategories?: OpenReportCategoryEntries;
+  onOpenMembers?: OpenReportMemberEntries;
 }) {
   useAppTheme();
   const styles = getStyles();
@@ -48,25 +53,25 @@ export function MonthlyShareBreakdown({
         key: `member-${item.memberKey}`,
         label: item.memberName,
         amount: item.amount,
-        categoryId: "",
+        filterId: item.memberKey,
       }))
     : categories.map((item) => ({
         key: `category-${item.categoryId || item.category}`,
         label: item.category,
         amount: item.amount,
-        categoryId: item.categoryId,
+        filterId: item.categoryId,
       }));
   const ranked = breakdown.filter((item) => item.amount > 0).sort((a, b) => b.amount - a.amount);
   const total = ranked.reduce((sum, item) => sum + item.amount, 0);
   const limit = MonthlyInsightChartLayout.shareItemLimit;
   const remaining = ranked.slice(limit);
   const otherAmount = remaining.reduce((sum, item) => sum + item.amount, 0);
-  const items = ranked.slice(0, limit).map(({ key, label, amount, categoryId }, index) => ({
+  const items = ranked.slice(0, limit).map(({ key, label, amount, filterId }, index) => ({
     key,
     label,
     amount,
     color: chartColors[index % chartColors.length],
-    categories: categoryId ? [{ id: categoryId, label }] : [],
+    filters: filterId ? [{ id: filterId, label }] : [],
   }));
   if (otherAmount > 0) {
     items.push({
@@ -74,18 +79,24 @@ export function MonthlyShareBreakdown({
       label: Copy.otherShare,
       amount: otherAmount,
       color: getAppColors().mutedStrongText,
-      categories: remaining.every((item) => item.categoryId)
-        ? remaining.map(({ categoryId, label }) => ({ id: categoryId, label }))
+      filters: remaining.every((item) => item.filterId)
+        ? remaining.map(({ filterId, label }) => ({ id: filterId, label }))
         : [],
     });
   }
-  const rows = items.map(({ categories, ...item }) => ({
-    ...item,
-    onPress:
-      onOpenCategories && categories.length
-        ? () => onOpenCategories(categories, entryType)
-        : undefined,
-  }));
+  const rows = items.map(({ filters, ...item }) => {
+    let onPress: (() => void) | undefined;
+    if (filters.length && byMember && onOpenMembers) {
+      onPress = () =>
+        onOpenMembers(
+          filters.map(({ id, label }) => ({ key: id, label })),
+          entryType,
+        );
+    } else if (filters.length && !byMember && onOpenCategories) {
+      onPress = () => onOpenCategories(filters, entryType);
+    }
+    return { ...item, onPress };
+  });
 
   return (
     <View style={styles.section}>

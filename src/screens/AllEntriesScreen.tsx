@@ -35,6 +35,7 @@ import { getAppColors } from "../constants/colors";
 import { RefreshableScrollBehavior, EntryListScrollUi } from "../constants/scroll";
 import { AppLayout } from "../constants/layout";
 import { useAllLedgerEntries } from "../hooks/useAllLedgerEntries";
+import { useAllEntriesMembers } from "../hooks/useAllEntriesMembers";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import { useLedgerCategories } from "../hooks/useLedgerCategories";
 import { useLedgerCategoryIconMap } from "../hooks/useLedgerCategoryIconMap";
@@ -50,6 +51,7 @@ import type { InstallmentPrepaymentHandler } from "../types/installmentTransacti
 
 type AllEntriesScreenProps = {
   activeBook: LedgerBook | null;
+  currentUserId: string;
   entryAppend?: ReactNode;
   onDeleteEntry: LedgerEntryDeleteHandler;
   onAddFrequentEntry?: (entry: LedgerEntry) => void;
@@ -63,6 +65,7 @@ type AllEntriesScreenProps = {
 
 export function AllEntriesScreen({
   activeBook,
+  currentUserId,
   entryAppend,
   onDeleteEntry,
   onAddFrequentEntry,
@@ -91,6 +94,16 @@ export function AllEntriesScreen({
     initialFilter?.entryType ?? AllEntriesEntryTypeFilters.all,
   );
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
+  const [memberKeys, setMemberKeys] = useState<readonly string[]>(
+    () => initialFilter?.members?.map((member) => member.key) ?? [],
+  );
+  const memberOptions = useAllEntriesMembers(
+    activeBookId,
+    currentUserId,
+    isFilterSheetOpen,
+    initialFilter?.members,
+    memberKeys,
+  );
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(
     () => initialFilter?.categories.map((category) => category.id) ?? [],
   );
@@ -107,6 +120,7 @@ export function AllEntriesScreen({
     setSearchQuery("");
     setEntryTypeFilter(initialFilter?.entryType ?? AllEntriesEntryTypeFilters.all);
     setIsFilterSheetOpen(false);
+    setMemberKeys(initialFilter?.members?.map((member) => member.key) ?? []);
     setSelectedCategoryIds(initialFilter?.categories.map((category) => category.id) ?? []);
   }, [activeBookId, initialFilter]);
   const {
@@ -114,6 +128,7 @@ export function AllEntriesScreen({
     summary,
     errorMessage,
     hasMore,
+    isLoadMoreError,
     isLoadingMore,
     isRefreshing,
     loadMoreEntries,
@@ -122,6 +137,7 @@ export function AllEntriesScreen({
   } = useAllLedgerEntries({
     activeBookId,
     selectedCategoryIds: queryCategoryIds,
+    memberKeys,
     searchQuery: deferredSearchQuery,
     dateRange,
     entryTypeFilter,
@@ -130,6 +146,7 @@ export function AllEntriesScreen({
     deferredSearchQuery.length > 0 ||
     entryTypeFilter !== AllEntriesEntryTypeFilters.all ||
     selectedCategoryIds.length > 0 ||
+    memberKeys.length > 0 ||
     Boolean(dateRange);
   // This callback changes with the book and query, clearing any previous pull indicator.
   const { isPullRefreshing, onPullRefresh } = usePullToRefresh(refreshEntries, refreshEntries);
@@ -158,6 +175,30 @@ export function AllEntriesScreen({
     }));
   }, [entries, showsNativeAds]);
 
+  const retryDisabled = isRefreshing || isLoadingMore;
+  const retry = errorMessage ? (
+    <View style={styles.controls}>
+      <Pressable
+        accessibilityRole="button"
+        disabled={retryDisabled}
+        onPress={() => {
+          if (retryDisabled) return;
+          void (isLoadMoreError ? loadMoreEntries() : refreshEntries());
+        }}
+        style={({ pressed }) => [
+          styles.errorRetry,
+          pressed && !retryDisabled ? styles.errorRetryPressed : null,
+          retryDisabled ? styles.errorRetryDisabled : null,
+        ]}
+      >
+        <Text style={styles.error}>
+          {isLoadMoreError ? AllEntriesFilterCopy.loadMoreError : errorMessage}
+        </Text>
+        <Text style={styles.errorRetryLabel}>{AllEntriesFilterCopy.retryLabel}</Text>
+      </Pressable>
+    </View>
+  ) : null;
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -168,6 +209,9 @@ export function AllEntriesScreen({
             onRemoveDateRange={() => setDateRange(null)}
             categories={categories}
             reportCategories={initialFilter?.categories}
+            members={memberOptions.members}
+            memberKeys={memberKeys}
+            onRemoveMember={(key) => setMemberKeys((keys) => keys.filter((id) => id !== key))}
             entryTypeFilter={entryTypeFilter}
             onChangeSearchQuery={setSearchQuery}
             onOpenFilter={() => setIsFilterSheetOpen(true)}
@@ -190,6 +234,7 @@ export function AllEntriesScreen({
                 setDateRange(null);
                 setSearchQuery("");
                 setEntryTypeFilter(AllEntriesEntryTypeFilters.all);
+                setMemberKeys([]);
                 setSelectedCategoryIds([]);
               }}
             />
@@ -217,33 +262,13 @@ export function AllEntriesScreen({
         ListHeaderComponent={
           <>
             {entryAppend}
-            {errorMessage ? (
-              <View style={styles.controls}>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={isRefreshing}
-                  onPress={() => {
-                    if (isRefreshing) {
-                      return;
-                    }
-
-                    void refreshEntries();
-                  }}
-                  style={({ pressed }) => [
-                    styles.errorRetry,
-                    pressed && !isRefreshing ? styles.errorRetryPressed : null,
-                    isRefreshing ? styles.errorRetryDisabled : null,
-                  ]}
-                >
-                  <Text style={styles.error}>{errorMessage}</Text>
-                  <Text style={styles.errorRetryLabel}>재시도</Text>
-                </Pressable>
-              </View>
-            ) : null}
+            {isLoadMoreError ? null : retry}
           </>
         }
         ListEmptyComponent={
-          isRefreshing && !isPullRefreshing ? (
+          isPullRefreshing || errorMessage ? (
+            <View style={styles.emptyState} />
+          ) : isRefreshing ? (
             <View style={styles.emptyState}>
               <ActivityIndicator
                 color={getAppColors().primary}
@@ -268,6 +293,7 @@ export function AllEntriesScreen({
         }
         ListFooterComponent={
           <>
+            {isLoadMoreError ? retry : null}
             {isLoadingMore ? (
               <View style={styles.loadingMoreState}>
                 <Text style={styles.loadingMoreLabel}>기록을 불러오는 중이에요.</Text>
@@ -277,7 +303,7 @@ export function AllEntriesScreen({
           </>
         }
         onEndReached={() => {
-          if (!hasMore) {
+          if (!hasMore || isLoadMoreError) {
             return;
           }
 
@@ -312,7 +338,10 @@ export function AllEntriesScreen({
           categories={categories}
           dateRange={dateRange}
           entryTypeFilter={entryTypeFilter}
-          onApply={(nextEntryTypeFilter, nextCategoryIds, nextDateRange) => {
+          memberOptions={memberOptions}
+          memberKeys={memberKeys}
+          onApply={(nextEntryTypeFilter, nextCategoryIds, nextDateRange, nextMemberKeys) => {
+            setMemberKeys(nextMemberKeys);
             setDateRange(nextDateRange);
             setEntryTypeFilter(nextEntryTypeFilter);
             setSelectedCategoryIds([...nextCategoryIds]);

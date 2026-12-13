@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 
 import { supabase } from "../lib/supabase";
 import { type SessionState, createResolvedSessionState, loadInitialSession } from "./sessionState";
@@ -26,12 +26,8 @@ export function useSupabaseSession(): SessionState & { retry: () => void } {
       void supabase.auth.stopAutoRefresh();
     };
 
-    const appStateSubscription =
-      Platform.OS === "web" ? null : AppState.addEventListener("change", syncAutoRefresh);
-
-    if (Platform.OS !== "web") {
-      syncAutoRefresh(AppState.currentState);
-    }
+    const appStateSubscription = AppState.addEventListener("change", syncAutoRefresh);
+    syncAutoRefresh(AppState.currentState);
 
     void loadInitialSession(() => supabase.auth.getSession(), controller.signal).then(
       (nextState) => {
@@ -55,10 +51,8 @@ export function useSupabaseSession(): SessionState & { retry: () => void } {
     return () => {
       isMounted = false;
       controller.abort();
-      appStateSubscription?.remove();
-      if (Platform.OS !== "web") {
-        void supabase.auth.stopAutoRefresh();
-      }
+      appStateSubscription.remove();
+      void supabase.auth.stopAutoRefresh();
       subscription.unsubscribe();
     };
   }, [attempt]);

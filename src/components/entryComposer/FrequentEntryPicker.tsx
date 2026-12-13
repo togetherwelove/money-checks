@@ -22,13 +22,15 @@ export function FrequentEntryPicker({
   bookId,
   visible,
   disabled,
+  hasDraftAmount,
   onSelect,
 }: {
   userId: string;
   bookId: string;
   visible: boolean;
   disabled: boolean;
-  onSelect: (entry: FrequentEntry) => void;
+  hasDraftAmount: boolean;
+  onSelect: (entry: FrequentEntry, keepDraftAmount: boolean) => void;
 }) {
   const styles = getStyles();
   useAppTheme();
@@ -54,6 +56,10 @@ export function FrequentEntryPicker({
             title: Copy.use,
           },
           {
+            id: `${FrequentEntryConfig.draftAmountActionPrefix}${item.id}`,
+            title: hasDraftAmount ? Copy.keepAmount : Copy.enterAmount,
+          },
+          {
             id: `${FrequentEntryConfig.removeActionPrefix}${item.id}`,
             title: Copy.remove,
             attributes: { destructive: true },
@@ -74,11 +80,15 @@ export function FrequentEntryPicker({
         onCloseMenu={() => setExpanded(false)}
         onPressAction={({ nativeEvent }) => {
           if (disabled || !visible) return;
-          const selected = items.find(
-            (item) => `${FrequentEntryConfig.useActionPrefix}${item.id}` === nativeEvent.event,
+          const keepDraftAmount = nativeEvent.event.startsWith(
+            FrequentEntryConfig.draftAmountActionPrefix,
           );
+          const prefix = keepDraftAmount
+            ? FrequentEntryConfig.draftAmountActionPrefix
+            : FrequentEntryConfig.useActionPrefix;
+          const selected = items.find((item) => `${prefix}${item.id}` === nativeEvent.event);
           if (selected) {
-            onSelect(selected);
+            onSelect(selected, keepDraftAmount);
             return;
           }
           const removed = items.find(

@@ -13,6 +13,7 @@ import type {
 import { mapLedgerEntryRow } from "../utils/ledgerMapper";
 import { resolveDisplayCurrency } from "./currencyPreference";
 import { buildLedgerEntryMetadata, resolveLedgerEntryTargetMemberId } from "./ledgerEntryMetadata";
+import { matchesLedgerMember } from "./ledgerMemberFilter";
 import {
   createLedgerEntryPhotoSignedUrlMap,
   deleteLedgerEntryPhotoAttachmentsForEntries,
@@ -116,6 +117,7 @@ export async function fetchLedgerEntriesPage(
     dateFrom?: string;
     dateTo?: string;
     entryType?: LedgerEntryType;
+    memberKeys?: readonly string[];
     signal?: AbortSignal;
   },
 ): Promise<{
@@ -134,21 +136,24 @@ export async function fetchLedgerEntriesPage(
   const normalizedSearchQuery = normalizeLedgerEntrySearchQuery(searchQuery);
   const usesOffsetPagination = Boolean(normalizedSearchQuery);
   const pageOffset = usesOffsetPagination ? (cursor?.offset ?? 0) : 0;
+  const filterLocally = Boolean(params.entryType || params.memberKeys?.length);
   const matchingRows: EnrichedLedgerEntryRow[] = [];
   const matchedOffsets: number[] = [];
   let scanCursor = usesOffsetPagination ? null : cursor;
   let scanOffset = pageOffset;
   while (matchingRows.length <= limit) {
     if (params.signal?.aborted) throw new Error("Aborted");
+    // A refresh can span several pages. Bound each RPC and include one lookahead row.
+    const scanLimit = filterLocally
+      ? LedgerQueryConfig.filteredTotalsPageSize
+      : Math.min(limit + 1 - matchingRows.length, LedgerQueryConfig.filteredTotalsPageSize);
     const rows = await fetchEnrichedLedgerEntryRows(bookId, {
       ascending,
       categoryIds,
       dateFrom: params.dateFrom,
       dateTo: params.dateTo,
-      cursor: orderBy === "created_at" ? scanCursor : null,
-      limit: params.entryType
-        ? Math.max(limit + 1, LedgerQueryConfig.filteredTotalsPageSize)
-        : limit + 1,
+      cursor: !usesOffsetPagination && orderBy === "created_at" ? scanCursor : null,
+      limit: scanLimit,
       signal: params.signal,
       orderBy,
       pageOffset: scanOffset,
@@ -156,12 +161,15 @@ export async function fetchLedgerEntriesPage(
     });
     if (!rows.length) break;
     rows.forEach((row, index) => {
-      if (!params.entryType || row.entry_type === params.entryType) {
+      if (
+        (!params.entryType || row.entry_type === params.entryType) &&
+        matchesLedgerMember(row, params.memberKeys)
+      ) {
         matchingRows.push(row);
         matchedOffsets.push(scanOffset + index + 1);
       }
     });
-    if (!params.entryType || matchingRows.length > limit) break;
+    if (matchingRows.length > limit || (!filterLocally && rows.length < scanLimit)) break;
     const last = rows[rows.length - 1];
     if (scanCursor?.id === last.id) throw new Error("Repeated ledger page");
     scanCursor = { createdAt: last.created_at, id: last.id };

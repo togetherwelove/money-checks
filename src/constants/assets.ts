@@ -29,6 +29,16 @@ export const AssetConfig = {
   historyPageSize: 1000,
 } as const;
 
+export const AssetKindIcons = {
+  cash: "wallet-outline",
+  stock: "chart-line",
+  property: "home-outline",
+  car: "car-outline",
+  other: "package-variant-closed",
+  loan: "bank-outline",
+  "other-debt": "credit-card-outline",
+} as const satisfies Record<(typeof AssetKinds)[number]["id"], string>;
+
 export const AssetCopy = {
   title: "자산",
   add: "자산 추가",
@@ -85,12 +95,15 @@ export const AssetCopy = {
   sharedReadOnly: "다른 구성원의 자산은 조회만 할 수 있어요.",
   privateLink: "비공개 자산이 연결된 거래입니다. 금액 변경과 삭제는 자산 잔액에도 반영돼요.",
   empty: "보유한 자산과 남은 부채를 등록해 보세요.",
+  selectBook: "자산을 보려면 가계부를 선택해 주세요.",
   retry: "다시 시도",
   loading: "불러오는 중…",
   loadError: "자산을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
   saveError: "저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
   invalid: "내용과 금액을 확인해 주세요. 금액은 0 이상, 지분은 0 초과 100 이하로 입력해 주세요.",
   optionalInvalid: "참고 정보의 금액·금리·만기일을 확인해 주세요.",
+  invalidShare: "내 지분은 0%보다 크고 100% 이하여야 해요.",
+  invalidAmount: "금액은 0 이상이고 입력 한도 이내인 숫자로 입력해 주세요.",
   discardTitle: "입력을 취소할까요?",
   discardMessage: "저장하지 않은 변경 사항이 사라집니다.",
   discard: "입력 취소",

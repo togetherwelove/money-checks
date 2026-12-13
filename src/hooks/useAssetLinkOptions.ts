@@ -28,5 +28,7 @@ export function useAssetLinkOptions(bookId?: string, enabled = true) {
       subscription.remove();
     };
   }, [bookId, enabled, revision, retry]);
-  return { portfolio: snapshot.bookId === bookId ? snapshot.portfolio : empty, error, retry };
+  const portfolio = snapshot.bookId === bookId ? snapshot.portfolio : empty;
+  const loading = enabled && Boolean(bookId) && !error && portfolio === empty;
+  return { portfolio, loading, error, retry };
 }

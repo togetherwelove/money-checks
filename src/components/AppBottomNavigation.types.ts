@@ -6,7 +6,6 @@ export type AppBottomNavigationProps = {
   activeScreen: LedgerAppScreen;
   badges: FooterTabScreen[];
   disabled: boolean;
-  sidebar?: boolean;
   onSelect: (screen: FooterTabScreen) => void;
   onLayout?: (event: LayoutChangeEvent) => void;
 };
