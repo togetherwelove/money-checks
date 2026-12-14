@@ -24,15 +24,15 @@ import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Keyboard, StatusBar, StyleSheet, View } from "react-native";
 import { RootSiblingParent } from "react-native-root-siblings";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { navigateToSingleInstanceStackScreen } from "./app/navigateToStackScreen";
 import { useSheetTransition } from "./hooks/useSheetTransition";
 import { LedgerBooksScreen } from "./screens/LedgerBooksScreen";
 
-import { SignedInTabNavigator } from "./app/SignedInTabNavigator";
+import { SignedInStackNavigator } from "./app/SignedInStackNavigator";
 import {
   type SignedInStackScreen,
-  type SignedInTabParamList,
+  type SignedInStackParamList,
   isSignedInStackScreen,
 } from "./app/signedInNavigation";
 import { AppNativeHeaderTitle } from "./components/AppNativeHeaderTitle";
@@ -41,9 +41,10 @@ import { LedgerBookManagementSheet } from "./components/LedgerBookManagementShee
 import { OnboardingTransitionScreen } from "./components/OnboardingTransitionScreen";
 import { SessionLoadingScreen } from "./components/SessionLoadingScreen";
 import { StartupErrorScreen } from "./components/StartupErrorScreen";
-import { EntryHeaderDatePicker as HeaderDatePicker } from "./components/entryComposer/EntryHeaderDatePicker";
 import { AnnualReportRangePickerModal } from "./components/annualReport/AnnualReportRangePickerModal";
 import { EntryComposer, type EntryComposerHandle } from "./components/entryComposer/EntryComposer";
+import { ScreenTutorial } from "./components/tutorial/ScreenTutorial";
+import { hasSeenTutorial, isTutorialRoute } from "./lib/screenTutorial";
 import { confirmInstallmentPrepayment } from "./components/installmentPrepaymentAlert";
 import { AdInterstitialPlacement } from "./constants/ads";
 import { getAppColors } from "./constants/colors";
@@ -59,6 +60,7 @@ import { useAuthOnboarding } from "./hooks/useAuthOnboarding";
 import { useCalendarHeatmapSetting } from "./hooks/useCalendarHeatmapSetting";
 import { useCalendarSummaryModeSetting } from "./hooks/useCalendarSummaryModeSetting";
 import { useDailyFirstEntryAd } from "./hooks/useDailyFirstEntryAd";
+import { useDailyFirstEntryAdNotice } from "./hooks/useDailyFirstEntryAdNotice";
 import { useDismissStartupSplash } from "./hooks/useDismissStartupSplash";
 import { useEntryNotificationReads } from "./hooks/useEntryNotificationReads";
 import { useGoogleAuthRedirectCompletion } from "./hooks/useGoogleAuthRedirectCompletion";
@@ -76,7 +78,7 @@ import { getAppScreenLabel } from "./lib/appScreenLabels";
 import { installAppTextDefaults } from "./lib/appTextDefaults";
 import { signOutFromApp } from "./lib/auth/signOut";
 import { resolveSessionAuthProvider, resolveSessionAuthProviderLabel } from "./lib/authProvider";
-import { type FooterTabScreen } from "./lib/footerTabs";
+import { PrimaryHeaderActions } from "./components/PrimaryHeaderActions";
 import { scheduleIdleTask } from "./lib/idleScheduler";
 import { logAppError } from "./lib/logAppError";
 import { buildAllMenuSections } from "./lib/menuItems";
@@ -84,7 +86,7 @@ import { fetchLedgerEntries } from "./lib/ledgerEntries";
 import { showNativeToast } from "./lib/nativeToast";
 import {
   resolveBadgedBookIds,
-  resolveFooterBadgeScreens,
+  resolveHeaderBadgeScreens,
 } from "./lib/notifications/notificationBadges";
 import { syncOwnProfileDisplayNameIfMissing, updateOwnProfileDisplayName } from "./lib/profiles";
 import { openSubscriptionManagement } from "./lib/subscription/openSubscriptionManagement";
@@ -227,7 +229,8 @@ function SignedInApp({
 }) {
   const styles = getStyles();
   const colorScheme = useAppTheme();
-  const navigationRef = useRef(createNavigationContainerRef<SignedInTabParamList>()).current;
+  const { bottom } = useSafeAreaInsets();
+  const navigationRef = useRef(createNavigationContainerRef<SignedInStackParamList>()).current;
   const reportCategoryRequestId = useRef(0);
   const [isNavigationMounted, setIsNavigationMounted] = useState(false);
   const entryComposerRef = useRef<EntryComposerHandle>(null);
@@ -242,6 +245,12 @@ function SignedInApp({
     setIsComposerVisible(false);
   }, [setIsComposerVisible]);
   const [currentScreen, setCurrentScreen] = useState<LedgerAppScreen>("calendar");
+  const [deferSearchGuide, setDeferSearchGuide] = useState(false);
+  useEffect(() => {
+    if (!deferSearchGuide) return;
+    const listener = Keyboard.addListener("keyboardDidHide", () => setDeferSearchGuide(false));
+    return () => listener.remove();
+  }, [deferSearchGuide]);
   const [isEntrySheetOpen, setIsEntrySheetOpen] = useState(false);
   const ledgerManagementSheet = useSheetTransition();
   const isLedgerManagementOpen = ledgerManagementSheet.isOpen;
@@ -267,7 +276,6 @@ function SignedInApp({
   const {
     adTrackingPermissionState,
     hasSettledInitialAdTrackingPermission,
-    isMobileAdsReady,
     showsAdMobAds,
     showAdTrackingPermissionCard,
     handleRequestAdTrackingPermission,
@@ -369,6 +377,7 @@ function SignedInApp({
       ? activeRoute.name
       : "calendar";
     setCurrentScreen(activeRouteName);
+    if (activeRouteName !== "all-entries") setDeferSearchGuide(false);
   }, [navigationRef]);
 
   const returnToCalendarRoot = useCallback(() => {
@@ -390,22 +399,11 @@ function SignedInApp({
     [navigationRef],
   );
 
-  const handleOpenCalendar = useCallback(() => {
-    returnToCalendarRoot();
-  }, [returnToCalendarRoot]);
-
   const navigateToEntryFromCalendar = useCallback(() => {
     setIsComposerVisible(true);
   }, []);
 
   const entrySaveInProgress = useRef(false);
-  const { ensureAdBeforeSave } = useDailyFirstEntryAd({
-    userId: session.user.id,
-    bookId: ledgerState.activeBook?.id ?? null,
-    isReady: isMobileAdsReady && isSignedInInteractionReady && !isLedgerManagementOpen,
-    isSubscriptionLoading: subscription.isLoading,
-    isFree: subscription.currentTier === SubscriptionTiers.free,
-  });
 
   const {
     clipboardSuggestionDraft,
@@ -444,21 +442,21 @@ function SignedInApp({
   const handleOpenSubscription = useCallback(() => {
     navigateToStackScreen("subscription");
   }, [navigateToStackScreen]);
-  const footerBadgedScreens = useMemo<FooterTabScreen[]>(() => {
-    return resolveFooterBadgeScreens(notificationBadges.snapshot);
+  const headerBadges = useMemo(() => {
+    return resolveHeaderBadgeScreens(notificationBadges.snapshot);
   }, [notificationBadges.snapshot]);
   const menuSections = useMemo(
     () =>
       buildAllMenuSections({
         showAnnualReportDownload: Boolean(annualReport.bookName),
-        hasSharedLedgerNotifications: footerBadgedScreens.includes("all-menu"),
+        hasSharedLedgerNotifications: headerBadges.includes("all-menu"),
         activeBookName: ledgerState.activeBook?.name,
         canManageCategories:
           Boolean(ledgerState.activeBook) && !ledgerState.isReadOnlyDueToPlanLimit,
       }),
     [
       annualReport.bookName,
-      footerBadgedScreens,
+      headerBadges,
       ledgerState.activeBook?.id,
       ledgerState.activeBook?.name,
       ledgerState.isReadOnlyDueToPlanLimit,
@@ -620,9 +618,11 @@ function SignedInApp({
     const wasEditingEntry =
       Boolean(sourceEntry) || (!newDraft && Boolean(ledgerState.editingEntryId));
     try {
-      if (!wasEditingEntry && !(await ensureAdBeforeSave())) return false;
-      const savedEntries = await ledgerState.handleSaveEntry(newDraft, sourceEntry);
+      const savedEntries = await ledgerState.handleSaveEntry(newDraft, sourceEntry, {
+        preserveCalendarDate: currentScreen === "charts",
+      });
       if (savedEntries.length === 0) return false;
+      if (!wasEditingEntry) recordEntrySaved();
       void runEntrySaveSideEffects(
         savedEntries,
         currentEntries,
@@ -672,7 +672,8 @@ function SignedInApp({
     void trackBlockingTask(async () => {
       const dayEntries = await fetchLedgerEntries(bookId, entry.date, entry.date);
       const latestEntry = dayEntries.find((candidate) => candidate.id === entry.id);
-      if (!latestEntry || !entryComposerRef.current) throw new Error(EntryRegistrationCopy.editLoadError);
+      if (!latestEntry || !entryComposerRef.current)
+        throw new Error(EntryRegistrationCopy.editLoadError);
       setIsComposerVisible(true);
       entryComposerRef.current.editEntry(latestEntry);
     }).catch((error: unknown) => {
@@ -783,36 +784,62 @@ function SignedInApp({
     hasSettledInitialAdTrackingPermission,
   });
 
+  const isScreenReady =
+    isSignedInInteractionReady &&
+    isNavigationMounted &&
+    hasSettledInitialAdTrackingPermission &&
+    (!notifications.isSupported || authOnboarding.hasCompletedPermissionOnboarding);
+  const canAddEntry = Boolean(ledgerState.activeBook) && !ledgerState.isReadOnlyDueToPlanLimit;
+  const isEntryStartupReady = isScreenReady && canAddEntry;
+  const canShowGuide =
+    isScreenReady &&
+    !notifications.isInitialPermissionCheckPending &&
+    !isEntrySheetOpen &&
+    !composerSheet.isPresented &&
+    !ledgerManagementSheet.isPresented &&
+    blockingTaskCount === 0;
+  const isEntryAdNoticePending = useDailyFirstEntryAdNotice({
+    userId: session.user.id,
+    isFree: shouldServeAdMobAds,
+    ready: canShowGuide && canAddEntry && currentScreen === "calendar",
+  });
+  const showTutorial =
+    canShowGuide &&
+    !(currentScreen === "all-entries" && deferSearchGuide) &&
+    !(canAddEntry && guestEntryDate) &&
+    !(currentScreen === "calendar" && canAddEntry && isEntryAdNoticePending) &&
+    !(
+      currentScreen === "charts" &&
+      (ledgerState.isLoadingChartEntries ||
+        (ledgerState.currentChartMonth.scope === "all" && ledgerState.isLoadingTotalSummary))
+    ) &&
+    !(currentScreen === "share" && ledgerState.isReadOnlyDueToPlanLimit) &&
+    !(currentScreen === "assets" && !ledgerState.activeBook);
+  const { recordEntrySaved, showEntryAdAfterDismiss } = useDailyFirstEntryAd({
+    userId: session.user.id,
+    bookId: ledgerState.activeBook?.id ?? null,
+    isEntryOpen: isEntrySheetOpen || composerSheet.isOpen,
+    isFree: shouldServeAdMobAds,
+    isReady: showsAdMobAds && !isEntryAdNoticePending && !ledgerManagementSheet.isPresented,
+  });
+
   useResumeGuestEntry({
     date: guestEntryDate,
     selectedDate: ledgerState.selectedDate,
-    ready:
-      isSignedInInteractionReady &&
-      isNavigationMounted &&
-      Boolean(ledgerState.activeBook) &&
-      !ledgerState.isReadOnlyDueToPlanLimit &&
-      hasSettledInitialAdTrackingPermission &&
-      (!notifications.isSupported || authOnboarding.hasCompletedPermissionOnboarding),
+    ready: isEntryStartupReady && !isEntryAdNoticePending,
     onSelectDate: ledgerState.handleSelectDate,
     onOpen: () => setIsComposerVisible(true),
     onConsume: onConsumeGuestEntry,
   });
 
-  const renderScreenTitle = (screen: SignedInStackScreen, titleLabel?: string) =>
-    screen === "calendar" ? (
-      <HeaderDatePicker
-        variant="navigation"
-        selectedDate={ledgerState.selectedDate}
-        onSelectDate={ledgerState.handleSelectDate}
-      />
-    ) : (
-      <AppNativeHeaderTitle
-        title={
-          titleLabel ??
-          (screen === "charts" ? ledgerState.currentChartMonth.title : getAppScreenLabel(screen))
-        }
-      />
-    );
+  const renderScreenTitle = (screen: SignedInStackScreen, titleLabel?: string) => (
+    <AppNativeHeaderTitle
+      title={
+        titleLabel ??
+        (screen === "charts" ? ledgerState.currentChartMonth.title : getAppScreenLabel(screen))
+      }
+    />
+  );
 
   if (authOnboarding.isLoading) {
     return (
@@ -848,7 +875,7 @@ function SignedInApp({
 
   return (
     <ExpenseTextColorProvider>
-      <BottomContentInsetContext.Provider value={FooterTabBarUi.contentBottomGap + footerHeight}>
+      <BottomContentInsetContext.Provider value={FooterTabBarUi.contentBottomGap + bottom}>
         <View onLayout={onSignedInLayout} style={styles.container}>
           <StatusBar barStyle={colorScheme === "dark" ? "light-content" : "dark-content"} />
           <SafeAreaView edges={["left", "right"]} style={styles.bodySafeArea}>
@@ -873,14 +900,26 @@ function SignedInApp({
                   onStateChange={syncCurrentRouteState}
                   ref={navigationRef}
                 >
-                  <SignedInTabNavigator
+                  <SignedInStackNavigator
                     disabled={
                       !isSignedInNavigationReady ||
                       isEntrySheetOpen ||
                       composerSheet.isPresented ||
                       ledgerManagementSheet.isPresented
                     }
-                    badges={footerBadgedScreens}
+                    headerActions={
+                      <PrimaryHeaderActions
+                        badges={headerBadges}
+                        onSearch={() => {
+                          if (!navigationRef.isReady()) return;
+                          setDeferSearchGuide(!hasSeenTutorial("all-entries"));
+                          navigateToSingleInstanceStackScreen(navigationRef, "all-entries", {
+                            autoFocusSearch: true,
+                          });
+                        }}
+                        onMenu={() => navigateToStackScreen("all-menu")}
+                      />
+                    }
                     onFooterHeightChange={setFooterHeight}
                     isClipboardSuggestionVisible={isClipboardSuggestionVisible}
                     entryAppend={
@@ -956,8 +995,13 @@ function SignedInApp({
                     onOpenSubscription={handleOpenSubscription}
                     onOpenReportCategoryEntries={(categories, entryType, dateRange, members) => {
                       const bookId = ledgerState.activeBook?.id;
-                      if (!bookId || !navigationRef.isReady()) return;
-                      navigateToSingleInstanceStackScreen(navigationRef, "all-entries", {
+                      if (
+                        !bookId ||
+                        !navigationRef.isReady() ||
+                        navigationRef.getCurrentRoute()?.name !== "charts"
+                      )
+                        return;
+                      navigateToSingleInstanceStackScreen(navigationRef, "charts", {
                         reportCategoryFilter: {
                           bookId,
                           requestId: ++reportCategoryRequestId.current,
@@ -975,10 +1019,12 @@ function SignedInApp({
                     onRequestNotificationPermission={notifications.requestNotifications}
                     onRestorePurchases={handleRestorePurchases}
                     onSaveEntry={handleSaveEntry}
-                    onSelectCalendarDate={(isoDate) => {
-                      ledgerState.handleSelectDate(isoDate);
-                      handleOpenCalendar();
-                    }}
+                    onScreenAppear={
+                      isEntrySheetOpen || composerSheet.isPresented
+                        ? undefined
+                        : showEntryAdAfterDismiss
+                    }
+                    onSelectCalendarDate={ledgerState.handleSelectDate}
                     onPrepayInstallmentEntry={handlePrepayInstallmentEntry}
                     onToggleCalendarHeatmap={calendarHeatmapSetting.updateCalendarHeatmapEnabled}
                     onToggleNotificationPreference={notifications.updatePreference}
@@ -1023,6 +1069,17 @@ function SignedInApp({
                 </NavigationContainer>
               </View>
             </View>
+            {showTutorial && isTutorialRoute(currentScreen) ? (
+              <ScreenTutorial
+                key={currentScreen}
+                screen={currentScreen}
+                footerHeight={currentScreen === "calendar" ? footerHeight : 0}
+                clipboard={isClipboardSuggestionVisible}
+                canAdd={canAddEntry}
+                canCopy={Boolean(ledgerState.activeBook?.shareCode)}
+                allPeriods={ledgerState.currentChartMonth.scope === "all"}
+              />
+            ) : null}
             <EntryComposer
               ref={entryComposerRef}
               key={ledgerState.activeBook?.id ?? "no-book"}
@@ -1055,7 +1112,7 @@ function SignedInApp({
                 composerSheet.closeAfterDismiss(() => setIsLedgerManagementOpen(true));
               }}
               onSave={handleSaveEntry}
-              onComplete={() => setIsComposerVisible(false)}
+              onComplete={() => composerSheet.closeAfterDismiss(showEntryAdAfterDismiss)}
               onConverted={() => {
                 void ledgerState.refreshLedger(true);
               }}

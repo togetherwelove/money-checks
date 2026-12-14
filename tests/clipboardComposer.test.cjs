@@ -78,10 +78,10 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
           draft = typeof value === "function" ? value(draft) : value;
           writes.push(draft);
         },
-        reset(_rememberAsset, nextDate) {
+        reset() {
           resets++;
           draft = load(path.join(__dirname, "../src/utils/ledgerEntries.ts")).createDraft(
-            nextDate ?? props.selectedDate ?? "2026-10-24",
+            props.selectedDate ?? "2026-10-24",
             "self",
           );
         },
@@ -106,6 +106,7 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
           path.resolve(path.dirname(file), name).includes(`${path.sep}constants${path.sep}`) ||
           name.endsWith(".json") ||
           name.includes("/utils/") ||
+          name === "../../lib/tutorialTargets" ||
           name === "./amount" ||
           name === "./currency" ||
           name === "./ledgerEntries" ||
@@ -179,6 +180,12 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
     unmount: () => cleanups.forEach((cleanup) => cleanup()),
   };
 }
+
+const sheetHeader = (ui) => ui.nodes[0].props.header.props;
+const bodySaveButton = (ui) =>
+  ui.nodes.find((node) => node.type === "ActionButton" && /^(등록|저장)/.test(node.props.label));
+const detailsButton = (ui) =>
+  ui.nodes.find((node) => node.props.accessibilityLabel === "추가 정보");
 
 const imported = {
   date: "2026-09-01",
@@ -332,6 +339,7 @@ test("unchanged edits close without confirmation while changed edits ask until r
   const ui = mountComposer({}, false, { sheet: { visible: true, onClose: () => closed++ } });
   ui.handle.editEntry(existing);
   ui.render();
+  assert.equal(ui.nodes[0].props.isNewEntry, false);
   ui.nodes[0].props.onClose();
   assert.equal(closed, 1);
   assert.equal(ui.alerts.length, 0);
@@ -375,6 +383,7 @@ test("closing an unchanged edit clears its identity so plus opens a new draft an
   assert.equal(ui.handle.isBusy(), false);
   sheet.visible = true;
   ui.render();
+  assert.equal(ui.nodes[0].props.isNewEntry, true);
   assert.equal(ui.nodes[0].props.header.props.actionLabel, "등록");
   assert.equal(ui.draft.amount, "");
   assert.equal(ui.draft.content, "");
@@ -402,7 +411,10 @@ test("editing preserves the original identity and member and saves as an update"
   assert.equal(composer.writes[0].installmentMonths, 3);
   assert.equal(saved, undefined);
   composer.render();
-  await composer.nodes.find((node) => node.props.actionLabel === "저장").props.onAction();
+  assert.equal(detailsButton(composer).props.accessibilityState.expanded, true);
+  assert.equal(bodySaveButton(composer), undefined);
+  assert.equal(sheetHeader(composer).actionLabel, "저장");
+  await sheetHeader(composer).onAction();
   assert.equal(saved[1].id, existing.id);
   assert.equal(saved[0].date, existing.date);
 });
@@ -573,7 +585,7 @@ test("clipboard fills pending fields and advances to category without saving", (
   assert.equal(composer.writes[0].amount, imported.amount);
   assert.equal(composer.writes[0].targetMemberId, "self");
   composer.render();
-  assert.equal(composer.nodes.filter((node) => node.type === "TextInput").length, 2);
+  assert.equal(composer.nodes.filter((node) => node.type === "TextInput").length, 3);
   assert.equal(composer.saves(), 0);
 });
 
@@ -643,11 +655,6 @@ for (const saved of [false, true])
     assert.equal(ui.handle.isSaving(), false);
   });
 
-const continueButton = (ui) =>
-  ui.nodes.find((node) => node.type === "ActionButton" && node.props.label === "등록 후 계속 입력");
-const detailsButton = (ui) =>
-  ui.nodes.find((node) => node.props.accessibilityLabel === "추가 정보");
-
 test("closing a blank entry restores the right disclosure state for the next open", () => {
   const ui = mountComposer({ assetLink: { cashAssetId: "cash" } }, false, {
     recentCashAssetId: "cash",
@@ -664,6 +671,22 @@ test("closing a blank entry restores the right disclosure state for the next ope
   ui.render();
   assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
   assert.equal(ui.alerts.length, 0);
+});
+
+test("memo-only drafts and edits show the memo without expanding additional details", () => {
+  const note = "가족 모임";
+  const draft = mountComposer({ note });
+  assert.equal(draft.nodes[0].props.requiresCloseConfirmation, true);
+  const edit = mountComposer();
+  edit.handle.editEntry({ ...existing, targetMemberId: "self", installmentMonths: 1, note });
+  edit.render();
+  for (const ui of [draft, edit]) {
+    assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
+    assert.equal(
+      ui.nodes.find((node) => node.props.accessibilityLabel === "메모").props.value,
+      note,
+    );
+  }
 });
 
 test("a linked account opens details and folding them preserves both account and memo", async () => {
@@ -693,54 +716,52 @@ test("a linked account opens details and folding them preserves both account and
   );
 });
 
-test("save and continue stays on the saved date, focuses the next amount and allows normal completion", async () => {
+test("new entries save only from the sheet header and close on success", async () => {
   const saved = [];
   let completed = 0;
+  const selectedDate = "2026-10-24";
   const ui = mountComposer({}, false, {
+    selectedDate,
     onSave: async (draft) => {
       saved.push(draft);
       return true;
     },
     onComplete: () => completed++,
   });
-  assert.equal(continueButton(ui).props.disabled, true);
+  assert.equal(sheetHeader(ui).actionLabel, "등록");
+  assert.equal(sheetHeader(ui).actionDisabled, true);
+  await sheetHeader(ui).onAction();
+  assert.equal(saved.length, 0);
+  assert.equal(completed, 0);
   assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
+  assert.equal(bodySaveButton(ui), undefined);
   ui.handle.importDraft({ ...imported, categoryId: "food", note: "memo", type: "income" });
   ui.render();
-  assert.equal(detailsButton(ui).props.accessibilityState.expanded, true);
-  ui.flushEffects();
-  ui.nodes[0].props.onShow();
-  const form = ui.nodes.find((node) => node.props.inputRef);
-  const focused = [];
-  form.props.inputRef.current = { focus: () => focused.push("amount") };
-  form.props.contentInputRef.current = { focus: () => focused.push("content") };
-  const scrolls = [];
-  ui.nodes[0].props.scrollRef.current = { scrollTo: ({ y }) => scrolls.push(y) };
-  assert.equal(continueButton(ui).props.disabled, false);
-  await continueButton(ui).props.onPress();
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
+  assert.equal(
+    ui.nodes.find((node) => node.props.accessibilityLabel === "메모").props.value,
+    "memo",
+  );
+  assert.equal(bodySaveButton(ui), undefined);
+  assert.equal(sheetHeader(ui).actionDisabled, false);
+  await sheetHeader(ui).onAction();
   ui.render();
-  ui.flushEffects();
   assert.equal(saved.length, 1);
-  assert.equal(completed, 0);
-  assert.equal(ui.draft.date, imported.date);
+  assert.equal(saved[0].date, imported.date);
+  assert.equal(saved[0].note, "memo");
+  assert.equal(completed, 1);
+  assert.equal(ui.draft.date, selectedDate);
   assert.equal(ui.draft.amount, "");
   assert.equal(ui.draft.content, "");
   assert.equal(ui.draft.categoryId, "");
   assert.equal(ui.draft.note, "");
   assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
-  assert.equal(continueButton(ui).props.disabled, true);
-  assert.deepEqual(focused, ["amount"]);
-  assert.deepEqual(scrolls, [0]);
-  Object.assign(ui.draft, { amount: "1200", content: "Coffee", categoryId: "food" });
-  ui.render();
-  await ui.nodes[0].props.header.props.onAction();
-  assert.equal(saved.length, 2);
-  assert.equal(saved[1].content, "Coffee");
-  assert.equal(completed, 1);
+  assert.equal(sheetHeader(ui).actionDisabled, true);
 });
 
-test("save and continue shares the save lock, keeps failed drafts and is absent on edits", async () => {
+test("the sheet header blocks duplicate saves and keeps the draft open for retry on failure", async () => {
   let attempts = 0,
+    completed = 0,
     finish;
   const ui = mountComposer({ ...imported, categoryId: "food" }, false, {
     onSave: () => {
@@ -749,25 +770,27 @@ test("save and continue shares the save lock, keeps failed drafts and is absent 
         finish = resolve;
       });
     },
+    onComplete: () => completed++,
   });
-  const next = continueButton(ui).props.onPress;
-  const pending = next();
-  await ui.nodes[0].props.header.props.onAction();
-  await next();
+  const pending = sheetHeader(ui).onAction();
+  await sheetHeader(ui).onAction();
   assert.equal(attempts, 1);
   ui.render();
-  assert.equal(continueButton(ui).props.disabled, true);
+  assert.equal(sheetHeader(ui).actionDisabled, true);
+  assert.equal(sheetHeader(ui).saving, true);
   finish(false);
   await pending;
   ui.render();
+  assert.equal(completed, 0);
   assert.equal(ui.resets(), 0);
   assert.equal(ui.draft.content, imported.content);
-  assert.equal(continueButton(ui).props.disabled, false);
-  const edit = mountComposer();
-  edit.handle.editEntry(existing);
-  edit.render();
-  assert.equal(detailsButton(edit).props.accessibilityState.expanded, true);
-  assert.equal(continueButton(edit), undefined);
+  assert.equal(sheetHeader(ui).actionDisabled, false);
+  const retry = sheetHeader(ui).onAction();
+  finish(true);
+  await retry;
+  assert.equal(attempts, 2);
+  assert.equal(completed, 1);
+  assert.equal(ui.resets(), 1);
 });
 
 test("native sheet focuses the amount after presentation and respects the input lock", () => {

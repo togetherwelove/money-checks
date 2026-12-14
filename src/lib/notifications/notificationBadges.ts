@@ -7,7 +7,7 @@ import {
 } from "../../constants/notificationBadges";
 import type { NotificationBadgeStateRow } from "../../types/supabase";
 import { appStorage } from "../appStorage";
-import type { FooterTabScreen } from "../footerTabs";
+import type { HeaderActionScreen } from "../../constants/headerActions";
 import { supabase } from "../supabase";
 
 export type NotificationBadgeScope =
@@ -77,8 +77,10 @@ export function writeCachedNotificationBadgeSnapshot(
   appStorage.setItem(createNotificationBadgeCacheKey(userId), JSON.stringify(snapshot));
 }
 
-export function resolveFooterBadgeScreens(snapshot: NotificationBadgeSnapshot): FooterTabScreen[] {
-  const screens: FooterTabScreen[] = [];
+export function resolveHeaderBadgeScreens(
+  snapshot: NotificationBadgeSnapshot,
+): HeaderActionScreen[] {
+  const screens: HeaderActionScreen[] = [];
   const bookStates = Object.values(snapshot.byBookId);
 
   if (bookStates.some((state) => state.ledgerEntryUnreadCount > 0)) {

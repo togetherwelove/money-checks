@@ -242,28 +242,35 @@ for (const suffix of ["", ".ios"]) {
   });
 }
 
-test("the final tab is labeled menu and retains the transaction list label and tab identity", () => {
+test("home is the default destination but only charts and assets use bottom icons", () => {
   const load = modules();
   const { NativeBottomNavigationTabs } = load("src/constants/nativeBottomNavigation.ts");
   const { buildFooterTabs } = load("src/lib/footerTabs.ts");
-  const { PrimaryTabRoutes } = load("src/app/signedInNavigation.ts");
-  assert.equal(NativeBottomNavigationTabs.at(-1).screen, "all-menu");
-  assert.equal(NativeBottomNavigationTabs.at(-1).label, "메뉴");
-  assert.equal(NativeBottomNavigationTabs[1].label, "전체 내역");
-  assert.equal(buildFooterTabs().at(-1).targetScreen, "all-menu");
-  assert.equal(PrimaryTabRoutes["all-menu"], "settings-tab");
-  assert.equal("app-settings" in PrimaryTabRoutes, false);
+  const { HeaderActions } = load("src/constants/headerActions.ts");
+  const roots = ["calendar", "charts", "assets"];
+  assert.deepEqual(
+    Array.from(NativeBottomNavigationTabs, (tab) => tab.screen),
+    roots,
+  );
+  assert.deepEqual(
+    Array.from(buildFooterTabs(), (tab) => tab.targetScreen),
+    ["charts", "assets"],
+  );
+  assert.deepEqual(
+    Array.from(HeaderActions, (action) => action.screen),
+    ["all-entries", "all-menu"],
+  );
 });
 
-test("shared-ledger requests badge the all menu tab and its sharing row", () => {
+test("shared-ledger requests badge the menu button and its sharing row", () => {
   const load = modules({
     "expo-notifications": {},
     "src/lib/appStorage.ts": {},
     "src/lib/supabase.ts": {},
   });
-  const { resolveFooterBadgeScreens } = load("src/lib/notifications/notificationBadges.ts");
+  const { resolveHeaderBadgeScreens } = load("src/lib/notifications/notificationBadges.ts");
   const { buildAllMenuSections } = load("src/lib/menuItems.ts");
-  const badges = resolveFooterBadgeScreens({
+  const badges = resolveHeaderBadgeScreens({
     totalUnreadCount: 2,
     byBookId: { book: { joinRequestUnreadCount: 1, ledgerEntryUnreadCount: 1 } },
   });

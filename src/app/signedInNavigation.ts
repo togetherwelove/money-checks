@@ -1,32 +1,19 @@
-import type { NavigatorScreenParams } from "@react-navigation/native";
 import type { ReportCategoryFilter } from "../constants/allEntries";
 import type { LedgerAppScreen } from "../types/app";
 
 export type SignedInStackScreen = Exclude<LedgerAppScreen, "entry">;
-export type PrimaryStackScreen = keyof typeof PrimaryTabRoutes;
-export const PrimaryTabRoutes = {
-  assets: "assets-tab",
-  calendar: "calendar-tab",
-  "all-entries": "entries-tab",
-  charts: "charts-tab",
-  "all-menu": "settings-tab",
-} as const;
-export type SignedInTabParamList = {
-  "assets-tab": NavigatorScreenParams<SignedInStackParamList> | undefined;
-  "calendar-tab": NavigatorScreenParams<SignedInStackParamList> | undefined;
-  "entries-tab": NavigatorScreenParams<SignedInStackParamList> | undefined;
-  "charts-tab": NavigatorScreenParams<SignedInStackParamList> | undefined;
-  "settings-tab": NavigatorScreenParams<SignedInStackParamList> | undefined;
-};
+export type HomeSheetScreen = "charts" | "assets";
 
 export type SignedInStackParamList = {
   assets: undefined;
   account: undefined;
-  "all-entries": { reportCategoryFilter: ReportCategoryFilter } | undefined;
+  "all-entries":
+    | { reportCategoryFilter?: ReportCategoryFilter; autoFocusSearch?: boolean }
+    | undefined;
   "all-menu": undefined;
   "app-settings": undefined;
   calendar: undefined;
-  charts: undefined;
+  charts: { reportCategoryFilter?: ReportCategoryFilter } | undefined;
   "contact-support": undefined;
   "entry-sheet": { autoFocusContent?: boolean } | undefined;
   help: undefined;

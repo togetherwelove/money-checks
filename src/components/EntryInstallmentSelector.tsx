@@ -8,11 +8,13 @@ import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   getEntryDetailLabelStyle,
   getEntryDetailValueStyle,
+  EntryDetailMenuStyle,
   EntryDetailRowStyle,
+  EntryDetailValueActionStyle,
 } from "../constants/entryDetailStyles";
 import { getAppColors } from "../constants/colors";
 import { EntryInstallmentSelectorUi, EntryRegistrationCopy } from "../constants/entryRegistration";
-import { SettingValueActionStyle } from "../constants/uiStyles";
+import { CompactTextProps } from "../constants/textLayout";
 import { formatInstallmentLabel } from "../lib/installments";
 import {
   InstallmentPickerConfig as Config,
@@ -55,7 +57,9 @@ export function EntryInstallmentSelector({
   );
   return (
     <View style={styles.row}>
-      <Text style={styles.label}>{EntryRegistrationCopy.paymentMethodLabel}</Text>
+      <Text {...CompactTextProps} numberOfLines={1} style={styles.label}>
+        {EntryRegistrationCopy.paymentMethodLabel}
+      </Text>
       <MenuView
         style={styles.menu}
         actions={actions}
@@ -75,14 +79,14 @@ export function EntryInstallmentSelector({
           accessibilityValue={{ text: formatInstallmentLabel(installmentMonths) }}
           style={({ pressed }) => [styles.trigger, pressed ? styles.pressedRow : null]}
         >
-          <View style={styles.valueAction}>
-            <Text style={styles.value}>{formatInstallmentLabel(installmentMonths)}</Text>
-            <Feather
-              color={getAppColors().mutedStrongText}
-              name="chevron-down"
-              size={EntryInstallmentSelectorUi.iconSize}
-            />
-          </View>
+          <Text {...CompactTextProps} numberOfLines={1} style={styles.value}>
+            {formatInstallmentLabel(installmentMonths)}
+          </Text>
+          <Feather
+            color={getAppColors().mutedStrongText}
+            name="chevron-down"
+            size={EntryInstallmentSelectorUi.iconSize}
+          />
         </Pressable>
       </MenuView>
     </View>
@@ -92,15 +96,12 @@ export function EntryInstallmentSelector({
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
     label: getEntryDetailLabelStyle(),
-    menu: { flexShrink: 1 },
-    trigger: { ...SettingValueActionStyle, minHeight: EntryDetailRowStyle.minHeight },
+    menu: EntryDetailMenuStyle,
+    trigger: EntryDetailValueActionStyle,
     pressedRow: {
       opacity: EntryInstallmentSelectorUi.pressedOpacity,
     },
-    row: {
-      ...EntryDetailRowStyle,
-    },
+    row: EntryDetailRowStyle,
     value: getEntryDetailValueStyle(),
-    valueAction: SettingValueActionStyle,
   }),
 );

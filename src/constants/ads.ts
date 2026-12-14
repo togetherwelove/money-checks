@@ -22,16 +22,6 @@ export const InterstitialAdTiming = {
   loadRetryDelayMs: 30_000,
 } as const;
 
-export const AdMobRewardedInterstitialConfig = {
-  androidAdUnitId: process.env.EXPO_PUBLIC_ADMOB_ANDROID_REWARDED_INTERSTITIAL_AD_UNIT_ID ?? "",
-  iosAdUnitId: process.env.EXPO_PUBLIC_ADMOB_IOS_REWARDED_INTERSTITIAL_AD_UNIT_ID ?? "",
-} as const;
-
-export const RewardedInterstitialReadinessConfig = {
-  readyPollIntervalMs: 120,
-  readyWaitTimeoutMs: 1_800,
-} as const;
-
 export const AdMobNativeConfig = {
   androidAdUnitId: process.env.EXPO_PUBLIC_ADMOB_ANDROID_NATIVE_AD_UNIT_ID ?? "",
   iosAdUnitId: process.env.EXPO_PUBLIC_ADMOB_IOS_NATIVE_AD_UNIT_ID ?? "",
@@ -39,6 +29,7 @@ export const AdMobNativeConfig = {
 
 export const AdInterstitialPlacement = {
   annualReportDownload: "annual-report-download",
+  dailyFirstEntrySave: "daily-first-entry-save",
   joinRequestSend: "join-request-send",
   shareCodeCopy: "share-code-copy",
 } as const;

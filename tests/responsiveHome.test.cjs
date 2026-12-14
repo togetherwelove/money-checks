@@ -19,12 +19,16 @@ test("only the transaction list scrolls in single-column and two-column home lay
   const calendar = { type: "Calendar", props: {} };
   const header = { type: "Summary", props: {} };
   const transactions = { type: "ScrollView", props: {} };
-  const render = () =>
+  const render = (hidden = false) =>
     harness.render(() =>
       HomeAdaptiveLayout({
+        hidden,
         calendar,
         transactionHeader: header,
-        renderTransactions: () => transactions,
+        renderTransactions: () => {
+          assert.equal(hidden, false);
+          return transactions;
+        },
       }),
     );
   let root = render();
@@ -49,5 +53,16 @@ test("only the transaction list scrolls in single-column and two-column home lay
     assert.equal(headerPane.type, "View");
     assert.equal(headerPane.props.children, header);
     assert.equal(transactionList, transactions);
+    const background = render(true);
+    assert.equal(Object.assign({}, ...background.props.style).opacity, 0);
+    assert.equal(background.props.pointerEvents, "none");
+    const [month, covered] = background.props.children;
+    assert.equal(month.props.children, calendar);
+    assert.equal(covered.props.children[0].props.children, header);
+    assert.equal(covered.props.children[1], null);
+    root = render();
+    assert.equal(Object.assign({}, ...root.props.style).opacity, undefined);
+    assert.equal(root.props.children[1].props.children[1], transactions);
   }
+  harness.unmount();
 });

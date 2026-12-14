@@ -1,9 +1,21 @@
+import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { AppFontSize } from "../constants/typography";
 import { createThemeValue } from "../lib/appTheme";
+import { tutorialTargets } from "../lib/tutorialTargets";
 import { useAppTheme } from "../hooks/useAppTheme";
-import { type ReactNode, useCallback, useMemo } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import type { HomeSheetScreen } from "../app/signedInNavigation";
+import { AppBottomNavigation } from "../components/AppBottomNavigation";
 import { AppBannerAd } from "../components/AppBannerAd";
 import { MonthCalendarPager } from "../components/MonthCalendarPager";
 import { MonthlySummary } from "../components/MonthlySummary";
@@ -11,27 +23,28 @@ import { WeekdayHeader } from "../components/WeekdayHeader";
 import { ScreenLoadingOverlay } from "../components/ScreenLoadingOverlay";
 import { HomeAdaptiveLayout } from "../components/homeScreen/HomeAdaptiveLayout";
 import { HomeTransactionList } from "../components/homeScreen/HomeTransactionList";
-import type { MonthOffset } from "../components/monthCalendarPager/monthCalendarPagerTypes";
+import { HomeYearButton } from "../components/homeScreen/HomeYearButton";
 import {
-  type CalendarSummaryMode,
-  formatSelectedDateEntryCount,
-} from "../constants/calendarSummary";
+  HomeYearCalendar,
+  type HomeYearCalendarHandle,
+} from "../components/homeScreen/HomeYearCalendar";
+import type { MonthOffset } from "../components/monthCalendarPager/monthCalendarPagerTypes";
+import type { CalendarSummaryMode } from "../constants/calendarSummary";
 import { getAppColors } from "../constants/colors";
-import { MonthlySummaryUi } from "../constants/home";
+import { HomeScreenUi } from "../constants/home";
 import { AppLayout } from "../constants/layout";
-import { BannerAdLayout } from "../constants/ads";
 import { formatMonthLabel, formatYearLabel } from "../constants/ledgerDisplay";
+import { CompactTextProps } from "../constants/textLayout";
+import { YearCalendarUi } from "../constants/yearCalendar";
+import { BannerAdLayout } from "../constants/ads";
 import type { LedgerScreenState } from "../hooks/useLedgerScreenState";
 import type { LedgerEntry } from "../types/ledger";
 import type { LedgerEntryDeleteHandler } from "../types/ledgerEntryDeletion";
 import type { InstallmentPrepaymentHandler } from "../types/installmentTransactions";
-import { addMonths, parseIsoDate, startOfMonth, toIsoDate } from "../utils/calendar";
+import { addDays, addMonths, getMonthKey, toIsoDate } from "../utils/calendar";
+import { buildMonthHeatmap } from "../utils/calendarHeatmap";
 
-import {
-  formatSummarySelectedDate,
-  resolveDisplayedSummary,
-  type HomeSummaryState,
-} from "../utils/homeSummary";
+import { resolveDisplayedSummary, type HomeSummaryState } from "../utils/homeSummary";
 
 export type HomeScreenState = HomeSummaryState &
   Pick<
@@ -52,6 +65,10 @@ export type HomeScreenState = HomeSummaryState &
   >;
 
 type HomeScreenProps = {
+  navigationDisabled?: boolean;
+  onOpenSheet: (screen: HomeSheetScreen) => void;
+  onFooterHeightChange: (height: number) => void;
+  setHeaderOptions: (options: NativeStackNavigationOptions) => void;
   calendarSummaryMode: CalendarSummaryMode;
   onDeleteSelectedEntry: LedgerEntryDeleteHandler;
   onAddFrequentEntry?: (entry: LedgerEntry) => void;
@@ -61,7 +78,6 @@ type HomeScreenProps = {
   onSelectSummaryMode?: (mode: CalendarSummaryMode, day?: number) => void;
   onPrepayInstallmentEntry: InstallmentPrepaymentHandler;
   onSelectCalendarDate: (isoDate: string) => void;
-  screenTitle: (label: string) => ReactNode;
   isCalendarHeatmapEnabled: boolean;
   showsBannerAd: boolean;
   reservesBannerAdSpace?: boolean;
@@ -70,6 +86,10 @@ type HomeScreenProps = {
 };
 
 export function HomeScreen({
+  navigationDisabled = false,
+  onOpenSheet,
+  onFooterHeightChange,
+  setHeaderOptions,
   calendarSummaryMode,
   onDeleteSelectedEntry,
   onAddFrequentEntry,
@@ -79,7 +99,6 @@ export function HomeScreen({
   onSelectSummaryMode,
   onPrepayInstallmentEntry,
   onSelectCalendarDate,
-  screenTitle,
   isCalendarHeatmapEnabled,
   showsBannerAd,
   reservesBannerAdSpace = showsBannerAd,
@@ -88,7 +107,13 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const styles = getStyles();
   useAppTheme();
-  const todayIsoDate = toIsoDate(new Date());
+  const [today, setToday] = useState(() => new Date());
+  const todayIsoDate = toIsoDate(today);
+  useEffect(() => {
+    const nextMidnight = addDays(today, 1);
+    const timer = setTimeout(() => setToday(new Date()), nextMidnight.getTime() - Date.now());
+    return () => clearTimeout(timer);
+  }, [today]);
   const {
     errorMessage,
     isLoadingSelectedDateEntries,
@@ -101,12 +126,64 @@ export function HomeScreen({
   } = state;
 
   const displayedSummary = resolveDisplayedSummary(state, calendarSummaryMode);
-  const monthLabel = `${formatYearLabel(visibleMonth)} ${formatMonthLabel(visibleMonth)}`;
-  const handleMoveMonth = useCallback(
-    (monthOffset: MonthOffset) => {
-      moveMonth(visibleMonth, monthOffset, state.handleSelectDate, todayIsoDate);
+  const [yearOrigin, setYearOrigin] = useState<Date | null>(null);
+  const yearCalendar = useRef<HomeYearCalendarHandle>(null);
+  useLayoutEffect(() => {
+    if (yearOrigin) {
+      setHeaderOptions({
+        headerLeft: undefined,
+        unstable_headerLeftItems: undefined,
+      });
+      return;
+    }
+    const yearButton = (
+      <HomeYearButton
+        year={formatYearLabel(visibleMonth)}
+        onPress={() => setYearOrigin(visibleMonth)}
+      />
+    );
+    setHeaderOptions({
+      scrollEdgeEffects: undefined,
+      headerLeft: () => yearButton,
+      unstable_headerLeftItems: () => [
+        { type: "custom", element: yearButton, hidesSharedBackground: true },
+      ],
+    });
+  }, [setHeaderOptions, visibleMonth, yearOrigin]);
+  const { activeBook, previousMonthPage, currentMonthPage, nextMonthPage } = state;
+  const yearHeatmap = useMemo(() => {
+    if (!yearOrigin || !isCalendarHeatmapEnabled || !activeBook?.id) return null;
+    const pages = [previousMonthPage, currentMonthPage, nextMonthPage];
+    return {
+      bookId: activeBook.id,
+      preview: new Map(pages.map(({ key, summary }) => [key, buildMonthHeatmap(summary.days)])),
+    };
+  }, [
+    yearOrigin,
+    isCalendarHeatmapEnabled,
+    activeBook?.id,
+    previousMonthPage,
+    currentMonthPage,
+    nextMonthPage,
+  ]);
+  // The native stack can only configure a mounted scroll view in the first child chain.
+  const handleYearListLayout = useCallback(() => {
+    setHeaderOptions({ scrollEdgeEffects: YearCalendarUi.scrollEdgeEffects });
+  }, [setHeaderOptions]);
+  const closeYear = useCallback(() => setYearOrigin(null), []);
+  const selectMonth = useCallback(
+    (month: Date) => {
+      const key = getMonthKey(month);
+      if (key === getMonthKey(visibleMonth)) return;
+      state.handleSelectDate(todayIsoDate.startsWith(key) ? todayIsoDate : toIsoDate(month));
     },
     [state.handleSelectDate, todayIsoDate, visibleMonth],
+  );
+  const handleMoveMonth = useCallback(
+    (monthOffset: MonthOffset) => {
+      selectMonth(addMonths(visibleMonth, monthOffset));
+    },
+    [selectMonth, visibleMonth],
   );
 
   const bannerAd = useMemo(
@@ -115,11 +192,31 @@ export function HomeScreen({
   );
 
   return (
-    <View style={[styles.screen, styles.screenContent]}>
+    <View style={styles.screen}>
+      {yearOrigin ? (
+        <HomeYearCalendar
+          ref={yearCalendar}
+          onListLayout={handleYearListLayout}
+          initialMonth={yearOrigin}
+          heatmap={yearHeatmap}
+          monthRef={tutorialTargets.calendar.ref}
+          todayIsoDate={todayIsoDate}
+          onSelectMonth={selectMonth}
+          onClose={closeYear}
+        />
+      ) : null}
       <HomeAdaptiveLayout
+        hidden={Boolean(yearOrigin)}
         calendar={
           <View>
-            {screenTitle(monthLabel)}
+            <Text
+              {...CompactTextProps}
+              accessibilityRole="header"
+              numberOfLines={1}
+              style={styles.monthTitle}
+            >
+              {formatMonthLabel(visibleMonth)}
+            </Text>
             {errorMessage ? (
               <Pressable
                 accessibilityRole="button"
@@ -141,7 +238,7 @@ export function HomeScreen({
                 <Text style={styles.errorRetryLabel}>재시도</Text>
               </Pressable>
             ) : null}
-            <View style={styles.calendarAdSection}>
+            <View {...tutorialTargets.calendar} style={styles.calendarAdSection}>
               <WeekdayHeader />
               <MonthCalendarPager
                 currentPage={state.currentMonthPage}
@@ -154,35 +251,19 @@ export function HomeScreen({
                 selectedDate={selectedDate}
               />
             </View>
-          </View>
-        }
-        transactionHeader={
-          <View>
-            <View style={[styles.adPanel, reservesBannerAdSpace && styles.reservedAdPanel]}>
-              {bannerAd}
-            </View>
-            <View style={styles.transactionSummaryPanel}>
+            <View style={styles.summaryPanel}>
               <MonthlySummary
-                balanceAmount={displayedSummary.balanceAmount}
-                balanceLabel={displayedSummary.balanceLabel}
+                {...displayedSummary}
                 calendarSummaryMode={calendarSummaryMode}
                 calendarSummaryBaseDay={calendarSummaryBaseDay}
                 onSelectSummaryMode={onSelectSummaryMode}
-                summaryLabel={displayedSummary.summaryLabel}
-                totalExpense={displayedSummary.totalExpense}
-                totalIncome={displayedSummary.totalIncome}
               />
             </View>
-            <View style={styles.selectedDateHeader}>
-              <Text accessibilityRole="header" style={styles.selectedDateLabel}>
-                {formatSummarySelectedDate(selectedDate)}
-              </Text>
-              {!errorMessage ? (
-                <Text style={styles.selectedDateCount}>
-                  {formatSelectedDateEntryCount(selectedEntries.length)}
-                </Text>
-              ) : null}
-            </View>
+          </View>
+        }
+        transactionHeader={
+          <View style={[styles.adPanel, reservesBannerAdSpace && styles.reservedAdPanel]}>
+            {bannerAd}
           </View>
         }
         renderTransactions={() => (
@@ -201,29 +282,21 @@ export function HomeScreen({
           />
         )}
       />
-      {state.isLoading ? <ScreenLoadingOverlay /> : null}
+      {state.isLoading && !yearOrigin ? <ScreenLoadingOverlay /> : null}
+      <AppBottomNavigation
+        activeScreen="calendar"
+        disabled={navigationDisabled || state.isLoading}
+        isTodaySelected={yearOrigin === null && selectedDate === todayIsoDate}
+        onLayout={(event) => onFooterHeightChange(event.nativeEvent.layout.height)}
+        onSelect={(screen) => {
+          if (navigationDisabled || state.isLoading) return;
+          if (screen !== "calendar") onOpenSheet(screen);
+          else if (yearOrigin) yearCalendar.current?.scrollToToday();
+          else onSelectCalendarDate(toIsoDate(new Date()));
+        }}
+      />
     </View>
   );
-}
-
-function moveMonth(
-  visibleMonth: Date,
-  monthOffset: number,
-  onSelectDate: (isoDate: string) => void,
-  todayIsoDate: string,
-) {
-  const targetDate = addMonths(visibleMonth, monthOffset);
-  const todayDate = parseIsoDate(todayIsoDate);
-
-  if (
-    targetDate.getFullYear() === todayDate.getFullYear() &&
-    targetDate.getMonth() === todayDate.getMonth()
-  ) {
-    onSelectDate(todayIsoDate);
-    return;
-  }
-
-  onSelectDate(toIsoDate(startOfMonth(targetDate)));
 }
 
 const getStyles = createThemeValue(() =>
@@ -231,10 +304,16 @@ const getStyles = createThemeValue(() =>
     screen: {
       flex: 1,
       backgroundColor: getAppColors().screenBackground,
+      paddingTop: AppLayout.screenTopPadding,
     },
-    screenContent: {
-      flex: 1,
-      paddingTop: AppLayout.compactGap,
+    monthTitle: {
+      paddingHorizontal: AppLayout.screenPadding,
+      color: getAppColors().text,
+      fontSize: HomeScreenUi.monthTitleFontSize,
+      lineHeight: HomeScreenUi.monthTitleLineHeight,
+      fontWeight: "700",
+      fontVariant: ["tabular-nums"],
+      includeFontPadding: false,
     },
     calendarAdSection: {
       gap: AppLayout.calendarGap,
@@ -244,27 +323,8 @@ const getStyles = createThemeValue(() =>
       height: BannerAdLayout.height,
       marginBottom: AppLayout.compactGap,
     },
-    selectedDateHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: AppLayout.cardContentPadding,
-      paddingVertical: AppLayout.cardGap,
-      gap: AppLayout.compactGap,
-    },
-    selectedDateLabel: {
-      flexShrink: 1,
-      color: getAppColors().text,
-      fontSize: MonthlySummaryUi.dateLabelFontSize,
-      fontWeight: "700",
-    },
-    selectedDateCount: {
-      color: getAppColors().mutedText,
-      fontSize: MonthlySummaryUi.dateLabelFontSize,
-    },
-    transactionSummaryPanel: {
-      paddingBottom: AppLayout.compactGap,
-      paddingHorizontal: AppLayout.screenPadding,
+    summaryPanel: {
+      paddingVertical: AppLayout.compactGap,
     },
     error: {
       color: getAppColors().expense,

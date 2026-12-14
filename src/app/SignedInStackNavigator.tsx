@@ -1,19 +1,21 @@
 import { getSupportContactSheetOptions } from "./supportContactSheetOptions";
+import { chartDetailOptions, homeSheetOptions } from "./homeSheetOptions";
+import { ChartMonthTitle } from "../components/chartScreen/ChartMonthTitle";
+import { primaryHeaderOptions } from "./primaryHeaderOptions";
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import {
   createNativeStackNavigator,
   type NativeStackNavigationOptions,
 } from "@react-navigation/native-stack";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Keyboard } from "react-native";
 import type { SettingsMenuLinksProps } from "../components/appSettings/SettingsMenuLinks";
 
 import { CalendarSummaryModes, type CalendarSummaryMode } from "../constants/calendarSummary";
-import type { OpenReportCategoryEntries } from "../constants/allEntries";
+import type { OpenReportCategoryEntries, ReportCategoryFilter } from "../constants/allEntries";
 import { getAppColors } from "../constants/colors";
 import { AppFontSize } from "../constants/typography";
-import { createCalendarTodayButton } from "../lib/calendarTodayButton";
 import type { SubscriptionTier } from "../constants/subscription";
 import type { SupportPackageIdentifier } from "../constants/support";
 import type { BusyTaskTracker } from "../hooks/ledgerScreenState/types";
@@ -45,12 +47,7 @@ import { SupportScreen } from "../screens/SupportScreen";
 import type { InstallmentPrepaymentHandler } from "../types/installmentTransactions";
 import type { LedgerEntry } from "../types/ledger";
 import type { LedgerEntryDeleteHandler } from "../types/ledgerEntryDeletion";
-import {
-  PrimaryTabRoutes,
-  type PrimaryStackScreen,
-  type SignedInStackParamList,
-  type SignedInStackScreen,
-} from "./signedInNavigation";
+import type { SignedInStackParamList, SignedInStackScreen } from "./signedInNavigation";
 
 const Stack = createNativeStackNavigator<SignedInStackParamList>();
 const getSignedInStackScreenOptions = createThemeValue(
@@ -60,7 +57,6 @@ const getSignedInStackScreenOptions = createThemeValue(
     fullScreenGestureEnabled: false,
     freezeOnBlur: false,
     gestureEnabled: true,
-    headerShown: true,
     headerShadowVisible: false,
     headerTitleAlign: "center",
     headerTitleStyle: { fontSize: AppFontSize.title },
@@ -80,12 +76,14 @@ const getEntryNativeSheetOptions = createThemeValue(
 );
 
 export type SignedInStackNavigatorProps = {
+  headerActions: ReactElement;
   entryAppend: ReactNode;
   isClipboardSuggestionVisible: boolean;
   menuSections: SettingsMenuLinksProps["sections"];
   onSelectMenuItem: SettingsMenuLinksProps["onSelect"];
   renderLedgerBooks: () => ReactNode;
-  initialScreen?: PrimaryStackScreen;
+  disabled: boolean;
+  onFooterHeightChange: (height: number) => void;
   accountProviderLabel: string;
   adTrackingPermissionState: AdTrackingPermissionState;
   email: string;
@@ -121,6 +119,7 @@ export type SignedInStackNavigatorProps = {
   onRequestAdTrackingPermission: () => void;
   onRestorePurchases: () => Promise<void>;
   onSaveEntry: () => Promise<boolean>;
+  onScreenAppear?: () => void;
   onSelectCalendarDate: (isoDate: string) => void;
   onPrepayInstallmentEntry: InstallmentPrepaymentHandler;
   onToggleCalendarHeatmap: (isEnabled: boolean) => void;
@@ -142,12 +141,14 @@ export type SignedInStackNavigatorProps = {
 };
 
 export function SignedInStackNavigator({
+  headerActions,
   entryAppend,
   isClipboardSuggestionVisible,
   menuSections,
   onSelectMenuItem,
   renderLedgerBooks,
-  initialScreen = "calendar",
+  disabled,
+  onFooterHeightChange,
   accountProviderLabel,
   adTrackingPermissionState,
   email,
@@ -183,6 +184,7 @@ export function SignedInStackNavigator({
   onRequestAdTrackingPermission,
   onRestorePurchases,
   onSaveEntry,
+  onScreenAppear,
   onSelectCalendarDate,
   onPrepayInstallmentEntry,
   onToggleCalendarHeatmap,
@@ -200,35 +202,56 @@ export function SignedInStackNavigator({
   userId,
 }: SignedInStackNavigatorProps) {
   useAppTheme();
+  const renderEntries = (filter?: ReportCategoryFilter, onCloseSearch?: () => void) => (
+    <AllEntriesScreen
+      key={`${ledgerState.activeBook?.id ?? ""}:${filter?.requestId ?? ""}`}
+      onCloseSearch={onCloseSearch}
+      activeBook={ledgerState.activeBook}
+      currentUserId={userId}
+      reportCategoryFilter={filter}
+      entryAppend={isClipboardSuggestionVisible ? entryAppend : null}
+      onDeleteEntry={onDeleteSelectedEntry}
+      onAddFrequentEntry={onAddFrequentEntry}
+      onDuplicateEntry={onDuplicateEntry}
+      onEditEntry={onEditSelectedEntryFromAllEntries}
+      onPrepayInstallmentEntry={onPrepayInstallmentEntry}
+      screenTitle={null}
+      showsNativeAds={showsBannerAd}
+    />
+  );
   return (
     <Stack.Navigator
-      initialRouteName={initialScreen}
+      initialRouteName="calendar"
       screenListeners={{
         transitionStart: (event) => {
           if (event.data.closing) Keyboard.dismiss();
+        },
+        transitionEnd: (event) => {
+          if (!event.data.closing) onScreenAppear?.();
         },
       }}
       screenOptions={({ route }) => {
         const screen = route.name;
         if (screen === "entry-sheet") return getEntryNativeSheetOptions();
-        const isPrimaryScreen = screen in PrimaryTabRoutes;
+        const isHome = screen === "calendar";
+        const isSearch = route.name === "all-entries" && route.params?.autoFocusSearch === true;
         return {
           ...getSignedInStackScreenOptions(),
-          animation: isPrimaryScreen ? "none" : getSignedInStackScreenOptions().animation,
+          ...(isHome && primaryHeaderOptions(headerActions)),
+          animation: isHome || isSearch ? "none" : getSignedInStackScreenOptions().animation,
           title: getAppScreenLabel(screen),
-          headerTitle: () => renderScreenTitle(screen),
-          unstable_headerRightItems:
-            screen === "calendar"
-              ? () => [createCalendarTodayButton(ledgerState.selectedDate, onSelectCalendarDate)]
-              : undefined,
-
-          headerBackVisible: !isPrimaryScreen,
-          gestureEnabled: !isPrimaryScreen,
+          headerShown: !isSearch,
+          headerTitle: screen === "calendar" || isSearch ? "" : () => renderScreenTitle(screen),
+          headerBackVisible: !isHome,
+          gestureEnabled: !isHome,
         };
       }}
     >
       <Stack.Screen name="share">{renderLedgerBooks}</Stack.Screen>
-      <Stack.Screen name="assets">
+      <Stack.Screen
+        name="assets"
+        options={({ navigation }) => homeSheetOptions("assets", navigation.goBack)}
+      >
         {({ navigation }) => (
           <AssetsScreen
             key={`${userId}:${ledgerState.activeBook?.id}`}
@@ -239,8 +262,18 @@ export function SignedInStackNavigator({
         )}
       </Stack.Screen>
       <Stack.Screen name="calendar">
-        {() => (
+        {({ navigation }) => (
           <HomeScreen
+            navigationDisabled={disabled}
+            onFooterHeightChange={onFooterHeightChange}
+            onOpenSheet={(screen) => {
+              if (disabled || !navigation.isFocused()) return;
+              if (screen === "charts") {
+                ledgerState.setVisibleChartMonth(ledgerState.visibleMonth);
+                navigation.navigate("charts");
+              } else navigation.navigate("assets");
+            }}
+            setHeaderOptions={navigation.setOptions}
             entryAppend={entryAppend}
             calendarSummaryMode={calendarSummaryMode}
             calendarSummaryBaseDay={calendarSummaryBaseDay}
@@ -258,7 +291,6 @@ export function SignedInStackNavigator({
             }}
             onPrepayInstallmentEntry={onPrepayInstallmentEntry}
             onSelectCalendarDate={onSelectCalendarDate}
-            screenTitle={() => null}
             showsBannerAd={showsBannerAd}
             reservesBannerAdSpace={reservesBannerAdSpace}
             state={ledgerState}
@@ -278,33 +310,47 @@ export function SignedInStackNavigator({
         )}
       </Stack.Screen>
       <Stack.Screen name="all-entries">
-        {({ route }) => (
-          <AllEntriesScreen
-            key={`${ledgerState.activeBook?.id ?? ""}:${route.params?.reportCategoryFilter.requestId ?? ""}`}
-            activeBook={ledgerState.activeBook}
-            currentUserId={userId}
-            reportCategoryFilter={route.params?.reportCategoryFilter}
-            entryAppend={isClipboardSuggestionVisible ? entryAppend : null}
-            onDeleteEntry={onDeleteSelectedEntry}
-            onAddFrequentEntry={onAddFrequentEntry}
-            onDuplicateEntry={onDuplicateEntry}
-            onEditEntry={onEditSelectedEntryFromAllEntries}
-            onPrepayInstallmentEntry={onPrepayInstallmentEntry}
-            screenTitle={null}
-            showsNativeAds={showsBannerAd}
-          />
-        )}
+        {({ route, navigation }) =>
+          renderEntries(
+            route.params?.reportCategoryFilter,
+            route.params?.autoFocusSearch ? navigation.goBack : undefined,
+          )
+        }
       </Stack.Screen>
-      <Stack.Screen name="charts">
-        {() => (
-          <ChartScreen
-            onOpenReportCategoryEntries={onOpenReportCategoryEntries}
-            renderScreenTitle={() => null}
-            showsBannerAd={showsBannerAd}
-            reservesBannerAdSpace={reservesBannerAdSpace}
-            state={ledgerState}
-          />
-        )}
+      <Stack.Screen
+        name="charts"
+        options={({ navigation, route }) => {
+          const detail = route.params?.reportCategoryFilter;
+          return {
+            ...homeSheetOptions("charts", navigation.goBack),
+            ...(detail &&
+              chartDetailOptions(() => navigation.setParams({ reportCategoryFilter: undefined }))),
+            headerTitle: () =>
+              detail ? (
+                renderScreenTitle("all-entries")
+              ) : (
+                <ChartMonthTitle
+                  currentChartMonth={ledgerState.currentChartMonth}
+                  visibleChartMonth={ledgerState.visibleChartMonth}
+                  setVisibleChartMonth={ledgerState.setVisibleChartMonth}
+                />
+              ),
+          };
+        }}
+      >
+        {({ route }) =>
+          route.params?.reportCategoryFilter ? (
+            renderEntries(route.params.reportCategoryFilter)
+          ) : (
+            <ChartScreen
+              onOpenReportCategoryEntries={onOpenReportCategoryEntries}
+              renderScreenTitle={() => null}
+              showsBannerAd={showsBannerAd}
+              reservesBannerAdSpace={reservesBannerAdSpace}
+              state={ledgerState}
+            />
+          )
+        }
       </Stack.Screen>
       <Stack.Screen name="account">
         {() => (

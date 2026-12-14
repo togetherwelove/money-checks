@@ -1,19 +1,19 @@
-import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { Feather } from "./AppIcons";
 import { MenuView, type MenuAction } from "./AppMenu";
 import { useMemo } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, Pressable, Text, View } from "react-native";
 
 import { AppSettingsUi } from "../constants/appSettings";
 import { getAppColors } from "../constants/colors";
 import { EntryRegistrationCopy } from "../constants/entryRegistration";
 import { CompactTextProps } from "../constants/textLayout";
-import { AppLayout } from "../constants/layout";
 import {
   getEntryDetailLabelStyle,
   getEntryDetailValueStyle,
+  EntryDetailMenuStyle,
   EntryDetailRowStyle,
+  EntryDetailValueActionStyle,
 } from "../constants/entryDetailStyles";
 import type { LedgerBookMember } from "../types/ledgerBookMember";
 
@@ -28,7 +28,6 @@ export function EntryTargetMemberSelector({
   onSelectMember,
   selectedMemberId,
 }: EntryTargetMemberSelectorProps) {
-  const styles = getStyles();
   useAppTheme();
   const actions = useMemo<MenuAction[]>(
     () =>
@@ -45,12 +44,12 @@ export function EntryTargetMemberSelector({
   }
 
   return (
-    <View style={styles.container}>
-      <Text numberOfLines={1} style={styles.label}>
+    <View style={EntryDetailRowStyle}>
+      <Text {...CompactTextProps} numberOfLines={1} style={getEntryDetailLabelStyle()}>
         {EntryRegistrationCopy.targetMemberLabel}
       </Text>
       <MenuView
-        style={styles.menu}
+        style={EntryDetailMenuStyle}
         actions={actions}
         title={EntryRegistrationCopy.targetMemberLabel}
         onOpenMenu={() => Keyboard.dismiss()}
@@ -65,9 +64,9 @@ export function EntryTargetMemberSelector({
           accessibilityValue={{
             text: selectedMember?.displayName ?? EntryRegistrationCopy.targetMemberPlaceholder,
           }}
-          style={styles.option}
+          style={EntryDetailValueActionStyle}
         >
-          <Text {...CompactTextProps} numberOfLines={1} style={styles.optionLabel}>
+          <Text {...CompactTextProps} numberOfLines={1} style={getEntryDetailValueStyle()}>
             {selectedMember?.displayName ?? EntryRegistrationCopy.targetMemberPlaceholder}
           </Text>
           <Feather
@@ -80,19 +79,3 @@ export function EntryTargetMemberSelector({
     </View>
   );
 }
-
-const getStyles = createThemeValue(() =>
-  StyleSheet.create({
-    container: EntryDetailRowStyle,
-    menu: { flexShrink: 1 },
-    label: getEntryDetailLabelStyle(),
-    option: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "flex-end",
-      gap: AppLayout.compactGap,
-      minHeight: EntryDetailRowStyle.minHeight,
-    },
-    optionLabel: { ...getEntryDetailValueStyle(), flexShrink: 1, color: getAppColors().primary },
-  }),
-);

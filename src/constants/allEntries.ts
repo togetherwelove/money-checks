@@ -42,9 +42,13 @@ export const AllEntriesFilterCopy = {
   resetDraftLabel: "전체 초기화",
   resetDraftAccessibilityLabel: "기간, 거래 유형, 구성원, 분류 필터 초기화",
   searchPlaceholder: "내용과 메모 검색",
+  inlineSearchPlaceholder: "검색",
+  closeSearch: "검색 닫기",
+  clearSearch: "검색어 지우기",
 } as const;
 
 export const AllEntriesFilterUi = {
+  searchEntranceMs: 200,
   activeFilterChipHorizontalPadding: 10,
   activeFilterChipHeight: 30,
   activeFilterChipIconSize: 13,

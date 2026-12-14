@@ -53,7 +53,3 @@ export const CalendarSummaryLabels = {
   monthly: "월간 요약",
   selectedMonthPrompt: "기준일을 선택하지 않았습니다",
 } as const;
-
-export function formatSelectedDateEntryCount(count: number): string {
-  return `${count}건`;
-}

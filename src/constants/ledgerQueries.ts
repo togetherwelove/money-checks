@@ -1,6 +1,7 @@
 export const LedgerQueryConfig = {
   allEntriesPageSize: 30,
   filteredTotalsPageSize: 500,
+  calendarHeatmapPageSize: 500,
   calendarBackgroundPreloadDelayMs: 600,
   realtimeRefreshDelayMs: 250,
 } as const;
@@ -17,6 +18,7 @@ export const LedgerRealtimeConfig = {
 } as const;
 
 export const LedgerEntrySelectColumns = {
+  calendarExpense: "id,occurred_on,amount",
   attachmentCleanup: ["id", "installment_group_id", "metadata"].join(","),
   list: [
     "book_id",

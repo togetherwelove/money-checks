@@ -91,6 +91,7 @@ export type LedgerScreenState = {
   handleSaveEntry: (
     newDraft?: LedgerEntryDraft,
     sourceEntry?: LedgerEntry,
+    options?: { preserveCalendarDate?: boolean },
   ) => Promise<LedgerEntry[]>;
   prepayInstallmentEntry: (
     entry: LedgerEntry,

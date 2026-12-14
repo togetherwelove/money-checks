@@ -1,7 +1,3 @@
-import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
-import { useNavigation } from "@react-navigation/native";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import type { SignedInStackParamList, SignedInTabParamList } from "../app/signedInNavigation";
 import { AppFontSize } from "../constants/typography";
 import type { AllEntriesDateRange, ReportCategoryFilter } from "../constants/allEntries";
 import { AllEntriesTotals } from "../components/allEntries/AllEntriesTotals";
@@ -13,6 +9,7 @@ import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState 
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -53,6 +50,7 @@ type AllEntriesScreenProps = {
   activeBook: LedgerBook | null;
   currentUserId: string;
   entryAppend?: ReactNode;
+  onCloseSearch?: () => void;
   onDeleteEntry: LedgerEntryDeleteHandler;
   onAddFrequentEntry?: (entry: LedgerEntry) => void;
   onDuplicateEntry: (entry: LedgerEntry) => void;
@@ -67,6 +65,7 @@ export function AllEntriesScreen({
   activeBook,
   currentUserId,
   entryAppend,
+  onCloseSearch,
   onDeleteEntry,
   onAddFrequentEntry,
   onDuplicateEntry,
@@ -78,10 +77,7 @@ export function AllEntriesScreen({
 }: AllEntriesScreenProps) {
   const styles = getStyles();
   useAppTheme();
-  const navigation =
-    useNavigation<NativeStackNavigationProp<SignedInStackParamList, "all-entries">>();
   const listRef = useRef<FlatList<AllEntriesFeedItem>>(null);
-  const isListAtTop = useRef(true);
   const nativeAdCache = useNativeAdCache(showsNativeAds);
   const activeBookId = activeBook?.id ?? null;
   const initialFilter =
@@ -151,18 +147,8 @@ export function AllEntriesScreen({
   // This callback changes with the book and query, clearing any previous pull indicator.
   const { isPullRefreshing, onPullRefresh } = usePullToRefresh(refreshEntries, refreshEntries);
   useEffect(() => {
-    const tabs = navigation.getParent<BottomTabNavigationProp<SignedInTabParamList>>();
-    return tabs?.addListener("tabPress", (event) => {
-      // Both footers request popToTop on reselection. Scroll the list directly because it follows the filters.
-      if (!event.data?.behavior?.popToTop || !navigation.isFocused()) return;
-      if (navigation.getState().routes[0]?.name !== "all-entries") return;
-      if (!isListAtTop.current) {
-        listRef.current?.scrollToOffset({ offset: 0, animated: true });
-        return;
-      }
-      if (!isRefreshing) void onPullRefresh();
-    });
-  }, [isRefreshing, navigation, onPullRefresh]);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [deferredSearchQuery, dateRange, entryTypeFilter, memberKeys, queryCategoryIds]);
   const feedItems = useMemo(() => {
     if (showsNativeAds) {
       return buildAllEntriesFeedItems(entries);
@@ -214,7 +200,11 @@ export function AllEntriesScreen({
             onRemoveMember={(key) => setMemberKeys((keys) => keys.filter((id) => id !== key))}
             entryTypeFilter={entryTypeFilter}
             onChangeSearchQuery={setSearchQuery}
-            onOpenFilter={() => setIsFilterSheetOpen(true)}
+            onCloseSearch={onCloseSearch}
+            onOpenFilter={() => {
+              Keyboard.dismiss();
+              setIsFilterSheetOpen(true);
+            }}
             onRemoveCategory={(categoryId) => {
               setSelectedCategoryIds((currentCategoryIds) =>
                 currentCategoryIds.filter((currentCategoryId) => currentCategoryId !== categoryId),
@@ -245,9 +235,9 @@ export function AllEntriesScreen({
         ref={listRef}
         windowSize={NativeAdCacheConfig.listWindowSize}
         {...RefreshableScrollBehavior}
-        onScroll={({ nativeEvent }) => {
-          isListAtTop.current = nativeEvent.contentOffset.y <= 0;
-        }}
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={isPullRefreshing}

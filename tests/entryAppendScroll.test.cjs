@@ -2,140 +2,183 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
 
-function setup(t, reduceMotion = false) {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const state = hooks(),
-    calls = [];
-  let focused = true;
-  const load = modules({
-    react: state.react,
-    "@react-navigation/native": { useIsFocused: () => focused },
-    "react-native": { AccessibilityInfo: { isReduceMotionEnabled: async () => reduceMotion } },
-  });
-  const { useEntryAppendScroll } = load("src/hooks/useEntryAppendScroll.ts");
-  const { EntryListScrollUi } = load("src/constants/scroll.ts");
-  const params = { scope: "book:date-a", loading: false, count: 20 };
-  const render = () =>
-    state.render(() => useEntryAppendScroll(params.scope, params.loading, params.count));
-  let current = render();
-  current.ref.current = {
+function setup(initial = {}) {
+  const state = hooks();
+  const calls = [];
+  const params = { scope: "book:date-a", focused: true, loading: false, count: 20, ...initial };
+  const list = {
+    clientHeight: 300,
+    scrollHeight: 900,
     scrollTo: (options) => calls.push(["top", { ...options }]),
     scrollToEnd: (options) => calls.push(["end", { ...options }]),
   };
-  const measure = (height = 900) => {
-    current = render();
-    current.onLayout({ nativeEvent: { layout: { height: 300 } } });
-    current.onContentSizeChange(400, height);
-    return current;
+  const load = modules({
+    react: { ...state.react, useLayoutEffect: state.react.useEffect },
+    "@react-navigation/native": { useIsFocused: () => params.focused },
+  });
+  const { useEntryAppendScroll } = load("src/hooks/useEntryAppendScroll.ts");
+  const render = () =>
+    state.render(() => {
+      const scroll = useEntryAppendScroll(params.scope, params.loading, params.count);
+      scroll.ref.current = list;
+      return scroll;
+    });
+  const measure = () => {
+    const scroll = render();
+    scroll.onLayout({ nativeEvent: { layout: { height: list.clientHeight } } });
+    scroll.onContentSizeChange(400, list.scrollHeight);
+    return scroll;
   };
-  return {
-    params,
-    calls,
-    render,
-    measure,
-    unmount: state.unmount,
-    focus: (value) => {
-      focused = value;
-    },
-    tick: () => t.mock.timers.tick(EntryListScrollUi.firstEntryPreviewMs),
-  };
+  return { params, list, calls, render, measure, unmount: state.unmount };
 }
 
-test("long lists preview the top before revealing the append row once; background updates do not restart it", (t) => {
-  const ui = setup(t);
-  ui.measure();
-  assert.deepEqual(ui.calls, []);
-  ui.tick();
-  assert.deepEqual(ui.calls, [["end", { animated: true }]]);
-  ui.params.count++;
-  ui.measure(1000);
-  ui.tick();
-  assert.equal(ui.calls.length, 1);
-  ui.params.scope = "book:date-b";
-  ui.measure();
-  assert.deepEqual(ui.calls.at(-1), ["top", { y: 0, animated: false }]);
-  ui.tick();
-  assert.deepEqual(ui.calls.at(-1), ["end", { animated: true }]);
-  ui.unmount();
-});
+const bottom = ["end", { animated: false }];
 
-test("data and layout must be ready; short lists do not move", (t) => {
-  const ui = setup(t);
-  ui.params.loading = true;
-  ui.measure();
-  ui.tick();
-  assert.equal(ui.calls.length, 0);
-  ui.params.loading = false;
-  ui.measure(200);
-  ui.tick();
-  assert.equal(ui.calls.length, 0);
-  ui.params.scope = "long-date";
-  ui.measure(900);
-  ui.tick();
-  assert.equal(ui.calls.filter((call) => call[0] === "end").length, 1);
-  ui.unmount();
-});
-
-test("touch, blur, scope changes and unmount cancel pending movement", (t) => {
-  const ui = setup(t);
-  ui.measure().onTouchStart();
-  ui.tick();
-  assert.equal(ui.calls.length, 0);
-  ui.params.scope = "next-date";
-  ui.measure();
-  ui.focus(false);
+test("the first layout starts at the bottom without a top reset, animation or delayed replay", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ui = setup();
   ui.render();
-  ui.tick();
-  assert.equal(ui.calls.filter((call) => call[0] === "end").length, 0);
-  ui.focus(true);
+  assert.deepEqual(ui.calls, [bottom]);
   ui.measure();
-  ui.unmount();
-  ui.tick();
-  assert.equal(ui.calls.filter((call) => call[0] === "end").length, 0);
-});
-
-test("reduced motion skips animation and user dragging enables pagination", async (t) => {
-  const ui = setup(t, true);
-  const scroll = ui.measure();
-  assert.equal(scroll.suppressPagination.current, false);
-  await Promise.resolve();
-  ui.tick();
-  assert.deepEqual(ui.calls.at(-1), ["end", { animated: false }]);
-  assert.equal(scroll.suppressPagination.current, true);
-  scroll.onScrollBeginDrag();
-  assert.equal(scroll.suppressPagination.current, false);
+  t.mock.timers.runAll();
+  assert.deepEqual(ui.calls, [bottom]);
   ui.unmount();
 });
 
-test("pull refresh cancellation survives loading and content-size updates without moving the list", (t) => {
-  const ui = setup(t);
-  ui.measure().cancelPendingScroll();
+test("switching day or book and returning to the tab works even when all lists have the same height", () => {
+  const ui = setup();
+  ui.measure();
+  ui.params.scope = "book:date-b";
+  ui.render();
+  ui.params.scope = "other-book:date-b";
+  ui.render();
+  assert.deepEqual(ui.calls, [bottom, bottom, bottom]);
+  ui.params.focused = false;
+  ui.params.scope = "other-book:date-c";
+  ui.measure();
+  assert.equal(ui.calls.length, 3);
+  ui.params.focused = true;
+  ui.measure();
+  assert.deepEqual(ui.calls, [bottom, bottom, bottom, bottom]);
+  ui.unmount();
+});
+
+test("empty, short and loading lists stay still and deferred data is positioned as soon as it is ready", () => {
+  const ui = setup({ count: 0 });
+  ui.measure();
   ui.params.loading = true;
+  ui.params.count = 10;
   ui.measure();
-  ui.tick();
   ui.params.loading = false;
-  ui.params.count++;
-  ui.measure(1100);
-  ui.tick();
+  ui.list.scrollHeight = ui.list.clientHeight;
+  ui.measure();
   assert.deepEqual(ui.calls, []);
+  ui.params.scope = "long-date";
+  ui.params.loading = true;
+  ui.list.scrollHeight = 900;
+  ui.measure();
+  assert.deepEqual(ui.calls, []);
+  ui.params.loading = false;
+  ui.render();
+  assert.deepEqual(ui.calls, [bottom]);
   ui.unmount();
 });
 
-test("automatic scrolling waits for the viewport and content to settle", (t) => {
-  const ui = setup(t);
-  let scroll = ui.measure();
-  t.mock.timers.tick(400);
-  scroll.onLayout({ nativeEvent: { layout: { height: 250 } } });
-  t.mock.timers.tick(400);
+test("late measurements keep the bottom visible without repeating identical offsets", () => {
+  const ui = setup();
+  ui.list.clientHeight = 0;
+  const scroll = ui.measure();
+  ui.list.scrollHeight = 0;
+  ui.list.clientHeight = 300;
+  scroll.onLayout();
   assert.deepEqual(ui.calls, []);
-  scroll.onContentSizeChange(400, 1100);
-  t.mock.timers.tick(400);
-  assert.deepEqual(ui.calls, []);
-  ui.tick();
-  assert.deepEqual(ui.calls, [["end", { animated: true }]]);
-  scroll = ui.render();
-  scroll.onLayout({ nativeEvent: { layout: { height: 200 } } });
-  ui.tick();
-  assert.equal(ui.calls.length, 1);
+  ui.list.scrollHeight = 900;
+  scroll.onContentSizeChange();
+  assert.deepEqual(ui.calls, [bottom]);
+  ui.list.clientHeight = 250;
+  ui.measure();
+  ui.list.scrollHeight = 950;
+  ui.measure();
+  ui.measure();
+  assert.deepEqual(ui.calls, [bottom, bottom, bottom]);
+  ui.unmount();
+});
+
+test("manual scrolling, touch and pull-to-refresh take precedence over pending and later positioning", () => {
+  for (const action of ["onTouchStart", "onScrollBeginDrag", "cancelPendingScroll"]) {
+    const ui = setup({ loading: true });
+    ui.measure()[action]();
+    ui.params.loading = false;
+    ui.measure();
+    assert.deepEqual(ui.calls, []);
+    ui.params.scope = "next-date";
+    ui.measure()[action]();
+    ui.list.scrollHeight += 80;
+    ui.measure();
+    assert.deepEqual(ui.calls, [bottom]);
+    ui.unmount();
+  }
+});
+
+test("sync, refresh and unmount never pull an existing list back to the bottom", () => {
+  const ui = setup();
+  ui.measure();
+  ui.params.count++;
+  ui.list.scrollHeight += 60;
+  ui.measure();
+  assert.deepEqual(ui.calls, [bottom]);
+  ui.params.scope = "new-date";
+  ui.render();
+  ui.params.loading = true;
+  ui.render();
+  ui.params.loading = false;
+  ui.list.scrollHeight += 50;
+  ui.measure();
+  assert.deepEqual(ui.calls, [bottom, bottom]);
+  ui.params.scope = "last-date";
+  const scroll = ui.measure();
+  ui.unmount();
+  ui.list.scrollHeight += 60;
+  scroll.onContentSizeChange();
+  assert.deepEqual(ui.calls, [bottom, bottom, bottom]);
+});
+
+test("changing books uses the new book's content for the initial bottom position", async () => {
+  const state = hooks();
+  const ui = setup();
+  const data = {
+    first: [{ id: "short" }],
+    second: Array.from({ length: 12 }, (_, index) => ({ id: String(index) })),
+  };
+  const load = modules({
+    react: state.react,
+    "src/lib/ledgerEntries.ts": { fetchLedgerEntries: async (book) => data[book] },
+    "src/lib/logAppError.ts": { logAppError() {} },
+    "src/lib/performanceTrace.ts": { createPerformanceTrace: () => () => {} },
+  });
+  const { useSelectedDateEntries } = load("src/hooks/ledgerScreenState/useSelectedDateEntries.ts");
+  const { buildLedgerEntryListSignature } = load("src/utils/ledgerEntrySignature.ts");
+  const date = "2026-12-14";
+  const renderBook = (book) =>
+    state.render(() => {
+      const { selectedEntries, isLoadingSelectedDateEntries } = useSelectedDateEntries(
+        book,
+        date,
+        buildLedgerEntryListSignature(data[book]),
+      );
+      ui.params.scope = `${book}:${date}`;
+      ui.params.count = selectedEntries.length;
+      ui.params.loading = isLoadingSelectedDateEntries;
+      ui.list.scrollHeight = selectedEntries.length > 1 ? 900 : 300;
+      ui.measure();
+    });
+  for (const book of ["first", "second"]) {
+    renderBook(book);
+    await new Promise(setImmediate);
+    renderBook(book);
+  }
+  assert.equal(ui.params.count, data.second.length);
+  assert.deepEqual(ui.calls, [bottom]);
+  state.unmount();
   ui.unmount();
 });

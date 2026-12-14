@@ -1,0 +1,15 @@
+diff --git a/ios/tabs/RNSTabBarAppearanceCoordinator.mm b/ios/tabs/RNSTabBarAppearanceCoordinator.mm
+--- a/ios/tabs/RNSTabBarAppearanceCoordinator.mm
++++ b/ios/tabs/RNSTabBarAppearanceCoordinator.mm
+@@ -13,6 +13,11 @@
+ static UIImage *_Nullable RNSImageWithSymbolRenderingMode(UIImage *_Nullable image,
+                                                           RNSTabsIconSymbolRenderingMode renderingMode)
+ {
++  if (image.isSymbolImage) {
++    static UIImageSymbolConfiguration *const tabSymbolSize =
++        [UIImageSymbolConfiguration configurationWithScale:UIImageSymbolScaleSmall];
++    image = [image imageByApplyingSymbolConfiguration:tabSymbolSize];
++  }
+   switch (renderingMode) {
+     case RNSTabsIconSymbolRenderingModeMonochrome:
+       return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];

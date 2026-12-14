@@ -31,9 +31,11 @@ test("successful reset retains only the cash asset with a fresh request ID and s
     fee: "10",
   });
   composer = render();
-  composer.reset(true, "2026-11-12");
+  composer.update("date", "2026-11-12");
   composer = render();
-  assert.equal(composer.draft.date, "2026-11-12");
+  composer.reset(true);
+  composer = render();
+  assert.equal(composer.draft.date, "2026-11-17");
   assert.equal(composer.draft.assetLink.cashAssetId, "cash");
   assert.equal(composer.draft.assetLink.loanAssetId, null);
   assert.equal(composer.draft.assetLink.principal, "0");

@@ -5,17 +5,7 @@ import {
   CalendarSummaryModes,
 } from "../constants/calendarSummary";
 import type { LedgerScreenState } from "../hooks/useLedgerScreenState";
-import { formatCurrency, parseIsoDate } from "./calendar";
-
-const selectedDateFormatter = new Intl.DateTimeFormat("ko-KR", {
-  month: "long",
-  day: "numeric",
-  weekday: "short",
-});
-
-export function formatSummarySelectedDate(isoDate: string): string {
-  return selectedDateFormatter.format(parseIsoDate(isoDate));
-}
+import { formatCurrency } from "./calendar";
 
 export type HomeSummaryState = Pick<
   LedgerScreenState,

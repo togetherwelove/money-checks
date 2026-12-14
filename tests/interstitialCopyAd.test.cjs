@@ -128,3 +128,20 @@ test("other placements retain their existing ready-only behavior", async () => {
   f.ads[0].emit("closed");
   assert.equal(await pending, true);
 });
+
+test("a first entry uses only an already loaded regular interstitial, never a delayed one", async () => {
+  const f = setup();
+  f.preloadInterstitialAd();
+  const ad = f.ads[0];
+  assert.equal(await f.showInterstitialAd("daily-first-entry-save"), false);
+  ad.emit("loaded");
+  await flush();
+  assert.equal(ad.showCalls, 0);
+  const pending = f.showInterstitialAd("daily-first-entry-save");
+  assert.equal(ad.showCalls, 1);
+  assert.equal(await f.showInterstitialAd("daily-first-entry-save"), false);
+  ad.emit("closed");
+  assert.equal(await pending, true);
+  assert.equal(ad.count(), 0);
+  assert.equal(f.ads[1].loadCalls, 1);
+});

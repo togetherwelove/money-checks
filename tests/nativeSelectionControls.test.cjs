@@ -97,6 +97,36 @@ test("member menu uses member identity even with duplicate names and keeps selec
   assert.equal(ui.dismissals(), 1);
 });
 
+test("short and long member names keep their chevron aligned with the payment method", () => {
+  const { load } = setup();
+  const { EntryTargetMemberSelector } = load("src/components/EntryTargetMemberSelector.tsx");
+  const { EntryInstallmentSelector } = load("src/components/EntryInstallmentSelector.tsx");
+  const payment = EntryInstallmentSelector({ installmentMonths: 1 });
+  const paymentTrigger = find(payment, "Pressable");
+  const paymentArrow = paymentTrigger.props.children.at(-1);
+  const members = [
+    { userId: "self", displayName: "나" },
+    { userId: "other", displayName: "공동 가계부에서 사용하는 긴 구성원 이름" },
+  ];
+  for (const { userId, displayName } of members) {
+    const tree = EntryTargetMemberSelector({
+      members,
+      selectedMemberId: userId,
+      onSelectMember() {},
+    });
+    assert.equal(find(tree, "MenuView").props.style.flex, 1);
+    const trigger = find(tree, "Pressable");
+    assert.equal(trigger.props.style.justifyContent, "flex-end");
+    assert.deepEqual(trigger.props.style, paymentTrigger.props.style({ pressed: false })[0]);
+    const [name, chevron] = trigger.props.children;
+    assert.equal(name.props.children, displayName);
+    assert.equal(name.props.numberOfLines, 1);
+    assert.equal(name.props.style.flexShrink, 1);
+    assert.equal(chevron.props.name, "chevron-down");
+    assert.equal(chevron.props.size, paymentArrow.props.size);
+  }
+});
+
 test("missing or empty members never silently replace the selected member", () => {
   const { load } = setup();
   const { EntryTargetMemberSelector } = load("src/components/EntryTargetMemberSelector.tsx");

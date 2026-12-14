@@ -4,297 +4,309 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const ts = require("typescript");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
-const flush = () => new Promise(setImmediate);
-const watched = { didOpen: true, didEarnReward: true, didClose: true };
 
-function setup() {
-  const h = hooks(),
-    completed = new Map(),
-    toasts = [],
-    errors = [];
-  const props = {
-    userId: "user",
-    bookId: "book",
-    isReady: true,
-    isSubscriptionLoading: false,
-    isFree: true,
-  };
+const appSource = fs.readFileSync("src/App.tsx", "utf8");
+const tree = ts.createSourceFile(
+  "App.tsx",
+  appSource,
+  ts.ScriptTarget.Latest,
+  true,
+  ts.ScriptKind.TSX,
+);
+let handler;
+function visit(node) {
+  if (ts.isVariableDeclaration(node) && node.name.getText(tree) === "handleSaveEntry")
+    handler = node.initializer.getText(tree);
+  ts.forEachChild(node, visit);
+}
+visit(tree);
+assert.ok(handler);
+const code = ts.transpileModule(`const save = ${handler};`, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 },
+}).outputText;
+
+function setup(values = new Map()) {
+  const h = hooks();
   const f = {
-    props,
-    completed,
-    toasts,
-    errors,
-    shows: 0,
-    date: "2026-10-25",
-    ready: true,
-    failShow: false,
-    storageFails: false,
+    props: { userId: "user", bookId: "book", isFree: true, isReady: true },
     appState: { currentState: "active" },
-    finish: null,
-    readyWait: null,
+    date: "2026-12-13",
+    events: [],
+    errors: [],
+    attempts: [],
+    storage: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+    },
+    values,
+    present: async () => true,
+    write: async () => [{ id: "new" }],
+    unmount: h.unmount,
   };
   const load = modules({
-    react: h.react,
+    react: { ...h.react, useLayoutEffect: h.react.useEffect },
     "react-native": { AppState: f.appState },
     "src/utils/calendar.ts": { toIsoDate: () => f.date },
-    "src/lib/nativeToast.ts": { showNativeToast: (text) => toasts.push(text) },
-    "src/lib/logAppError.ts": { logAppError: (...args) => errors.push(args) },
-    "src/lib/ads/dailyFirstEntryInterstitial.ts": {
-      hasCompletedDailyFirstEntryAd: (user, date) => completed.get(user) === date,
-      markDailyFirstEntryAdCompleted: (user, date) => {
-        if (f.storageFails) throw Error("Storage failed");
-        completed.set(user, date);
-      },
-    },
-    "../lib/ads/rewardedInterstitialAd": {
-      waitForRewardedInterstitialAdReady: () => f.readyWait ?? Promise.resolve(f.ready),
-      showRewardedInterstitialAd: () => {
-        f.shows++;
-        if (f.failShow) return Promise.reject(Error("SDK failed"));
-        return new Promise((resolve) => {
-          f.finish = resolve;
-        });
+    "src/lib/appStorage.ts": { appStorage: f.storage },
+    "src/lib/logAppError.ts": { logAppError: (_, __, context) => f.errors.push(context.step) },
+    "../lib/ads/interstitialAd": {
+      showInterstitialAd: (...args) => {
+        f.attempts.push(args);
+        f.events.push("ad");
+        return f.present();
       },
     },
   });
   const { useDailyFirstEntryAd } = load("src/hooks/useDailyFirstEntryAd.ts");
-  let result;
-  f.render = () => {
-    result = h.render(() => useDailyFirstEntryAd({ ...props }));
-  };
-  f.request = () => result.ensureAdBeforeSave();
-  f.unmount = h.unmount;
+  const { useSheetTransition } = load("src/hooks/useSheetTransition.ts");
+  f.render = () =>
+    h.render(() => {
+      f.sheet = useSheetTransition();
+      f.ad = useDailyFirstEntryAd({ ...f.props, isEntryOpen: f.sheet.isOpen });
+    });
   f.render();
+  f.sheet.setOpen(true);
+  f.render();
+  f.state = {
+    activeBook: { id: f.props.bookId },
+    entries: [],
+    draft: { date: "2025-01-01", amount: "100", content: "Lunch", categoryId: "food" },
+    handleSaveEntry: async () => {
+      f.events.push("write");
+      const saved = await f.write();
+      f.events.push("result");
+      return saved;
+    },
+  };
+  f.save = vm.runInNewContext(`${code}\nsave;`, {
+    ledgerState: f.state,
+    entrySaveInProgress: { current: false },
+    canSubmitDraft: (draft) => !!draft.amount,
+    recordEntrySaved: () => f.ad.recordEntrySaved(),
+    runEntrySaveSideEffects: (_saved, _entries, action) => f.events.push(action),
+    logAppError() {},
+    showNativeToast: (text) => f.events.push(text),
+    resolveLedgerSaveErrorMessage: () => "failure",
+  });
   return f;
 }
 
-test("save permission stays pending until the ad grants reward and closes; completion is recorded only then", async () => {
-  const f = setup();
-  let settled = false;
-  const pending = f.request().then((value) => {
-    settled = true;
-    return value;
-  });
-  await flush();
-  assert.equal(f.shows, 1);
-  assert.equal(settled, false);
-  assert.equal(f.completed.has("user"), false);
-  assert.equal(await f.request(), false);
-  f.finish(watched);
-  assert.equal(await pending, true);
-  assert.equal(f.completed.get("user"), f.date);
-  assert.equal(await f.request(), true);
-  assert.equal(f.shows, 1);
-  f.date = "2026-10-26";
-  const nextDay = f.request();
-  await flush();
-  assert.equal(f.shows, 2);
-  f.finish(watched);
-  assert.equal(await nextDay, true);
-  f.unmount();
-});
-
-test("early dismissal, unavailable ads, SDK failure and reward without closure all refuse saving and remain retryable", async () => {
-  const f = setup();
-  for (const outcome of [
-    { didOpen: true, didClose: true, didEarnReward: false },
-    { didOpen: true, didClose: false, didEarnReward: true },
-    { didOpen: false, didClose: false, didEarnReward: false },
-  ]) {
-    const pending = f.request();
-    await flush();
-    f.finish(outcome);
-    assert.equal(await pending, false);
-    assert.equal(f.completed.has("user"), false);
+test("new entries commit and notify before the first ad, which waits for sheet dismissal", async () => {
+  assert.match(appSource, /onSaveEntry=\{handleSaveEntry\}/);
+  assert.match(appSource, /onSave=\{handleSaveEntry\}/);
+  assert.match(appSource, /composerSheet\.closeAfterDismiss\(showEntryAdAfterDismiss\)/);
+  assert.match(
+    appSource,
+    /onScreenAppear=\{\s*isEntrySheetOpen \|\| composerSheet.isPresented\s*\? undefined\s*: showEntryAdAfterDismiss/,
+  );
+  for (const fromClipboard of [false, true]) {
+    const f = setup();
+    const incoming = fromClipboard ? { ...f.state.draft, content: "Clipboard" } : undefined;
+    let finishWrite;
+    f.write = () =>
+      new Promise((resolve) => {
+        finishWrite = resolve;
+      });
+    const pending = f.save(incoming);
+    assert.equal(await f.save(incoming), false);
+    assert.deepEqual(f.events, ["write"]);
+    assert.equal(f.values.size, 0);
+    finishWrite([{ id: 1 }, { id: 2 }]);
+    assert.equal(await pending, true);
+    assert.deepEqual(f.events, ["write", "result", "create"]);
+    assert.deepEqual([...f.values.values()], [f.date]);
+    f.sheet.closeAfterDismiss(f.ad.showEntryAdAfterDismiss);
+    f.render();
+    assert.equal(f.sheet.isPresented, true);
+    assert.equal(f.attempts.length, 0);
+    f.sheet.onDismiss();
+    f.sheet.onDismiss();
+    f.ad.showEntryAdAfterDismiss();
+    assert.deepEqual(f.attempts, [["daily-first-entry-save"]]);
+    assert.deepEqual(f.events, ["write", "result", "create", "ad"]);
+    f.unmount();
   }
-  f.ready = false;
-  assert.equal(await f.request(), false);
-  f.ready = true;
-  f.failShow = true;
-  assert.equal(await f.request(), false);
-  f.failShow = false;
-  const retry = f.request();
-  await flush();
-  f.finish(watched);
-  assert.equal(await retry, true);
-  assert.equal(f.toasts.length, 5);
-  f.unmount();
 });
 
-test("Plus and completed days bypass the ad; subscription, initialization and background states cannot bypass it", async () => {
+test("reopening the composer during dismissal drops the interrupted ad for the entire day", async () => {
   const f = setup();
-  f.props.isFree = false;
+  assert.equal(await f.save(f.state.draft), true);
+  f.sheet.closeAfterDismiss(f.ad.showEntryAdAfterDismiss);
   f.render();
-  assert.equal(await f.request(), true);
-  f.props.isFree = true;
-  f.props.isSubscriptionLoading = true;
+  f.sheet.setOpen(true);
+  f.sheet.onDismiss();
   f.render();
-  assert.equal(await f.request(), false);
-  f.props.isSubscriptionLoading = false;
-  f.props.isReady = false;
+  assert.equal(f.sheet.isOpen, true);
+  assert.equal(await f.save(f.state.draft), true);
+  f.sheet.closeAfterDismiss(f.ad.showEntryAdAfterDismiss);
   f.render();
-  assert.equal(await f.request(), false);
-  f.props.isReady = true;
-  f.render();
-  f.appState.currentState = "background";
-  assert.equal(await f.request(), false);
-  f.appState.currentState = "active";
-  f.completed.set("user", f.date);
-  assert.equal(await f.request(), true);
-  assert.equal(f.shows, 0);
+  f.sheet.onDismiss();
+  assert.equal(f.values.size, 1);
+  assert.equal(f.attempts.length, 0);
   f.unmount();
 });
 
-test("changing accounts or books, and unmounting, cancel permission even after successful viewing", async () => {
+test("a save finishing after the entry screen closed cannot advertise on a later transition", async () => {
+  const f = setup();
+  let finish;
+  f.write = () =>
+    new Promise((resolve) => {
+      finish = resolve;
+    });
+  const saving = f.save();
+  f.sheet.setOpen(false);
+  f.render();
+  f.sheet.onDismiss();
+  f.render();
+  finish([{ id: "new" }]);
+  assert.equal(await saving, true);
+  f.ad.showEntryAdAfterDismiss();
+  assert.equal(f.attempts.length, 0);
+  assert.equal(f.values.size, 1);
+  f.unmount();
+});
+
+test("invalid, read-only, empty, failed and edited entries preserve the first new save", async () => {
+  const f = setup();
+  assert.equal(await f.save({ amount: "" }), false);
+  f.state.isReadOnlyDueToPlanLimit = true;
+  assert.equal(await f.save(), false);
+  f.state.isReadOnlyDueToPlanLimit = false;
+  assert.deepEqual(f.events, []);
+  f.write = async () => [];
+  assert.equal(await f.save(), false);
+  f.write = async () => {
+    throw Error("offline");
+  };
+  assert.equal(await f.save(), false);
+  f.write = async () => [{}];
+  f.state.editingEntryId = "existing";
+  assert.equal(await f.save(), true);
+  f.state.editingEntryId = null;
+  assert.equal(await f.save(f.state.draft, { id: "existing" }), true);
+  f.ad.showEntryAdAfterDismiss();
+  assert.equal(f.events.filter((event) => event === "update").length, 2);
+  assert.equal(f.values.size, 0);
+  assert.equal(f.attempts.length, 0);
+  assert.equal(await f.save(), true);
+  f.ad.showEntryAdAfterDismiss();
+  assert.equal(f.attempts.length, 1);
+  f.unmount();
+});
+
+test("the local save day is shared across books and restarts but scoped to each account", async () => {
+  const f = setup();
+  await f.save();
+  f.ad.showEntryAdAfterDismiss();
+  await f.save();
+  f.ad.showEntryAdAfterDismiss();
+  assert.equal(f.attempts.length, 1);
+  f.props.bookId = "another";
+  f.render();
+  f.ad.recordEntrySaved();
+  f.ad.showEntryAdAfterDismiss();
+  assert.equal(f.attempts.length, 1);
+  f.unmount();
+
+  const restart = setup(f.values);
+  assert.equal(await restart.save(), true);
+  restart.ad.showEntryAdAfterDismiss();
+  assert.equal(restart.attempts.length, 0);
+  restart.props.userId = "second";
+  restart.render();
+  restart.ad.recordEntrySaved();
+  restart.ad.showEntryAdAfterDismiss();
+  assert.equal(restart.attempts.length, 1);
+  restart.date = "2026-12-14";
+  restart.ad.recordEntrySaved();
+  restart.ad.showEntryAdAfterDismiss();
+  assert.equal(restart.attempts.length, 2);
+  restart.unmount();
+});
+
+test("an ad already completed before upgrading still counts for the day", async () => {
+  const f = setup(
+    new Map([["money-checks.ads.daily-first-entry-save.completed.v3.user", "2026-12-13"]]),
+  );
+  assert.equal(await f.save(), true);
+  f.ad.showEntryAdAfterDismiss();
+  assert.equal(f.attempts.length, 0);
+  f.unmount();
+});
+
+test("Plus, background, no fill, SDK failures and initialization never block or defer a save", async () => {
+  for (const mode of ["plus", "background", "uninitialized", "no-fill", "error"]) {
+    const f = setup();
+    if (mode === "plus") f.props.isFree = false;
+    if (mode === "uninitialized") f.props.isReady = false;
+    if (mode === "background") f.appState.currentState = "background";
+    f.render();
+    f.present = async () => {
+      if (mode === "error") throw Error("SDK unavailable");
+      return false;
+    };
+    assert.equal(await f.save(), true);
+    f.appState.currentState = "active";
+    f.props.isReady = true;
+    f.render();
+    f.ad.showEntryAdAfterDismiss();
+    await new Promise(setImmediate);
+    assert.equal(f.values.size, mode === "plus" ? 0 : 1);
+    assert.equal(await f.save(), true);
+    f.ad.showEntryAdAfterDismiss();
+    assert.equal(f.events.filter((event) => event === "create").length, 2);
+    assert.equal(f.attempts.length, ["error", "no-fill"].includes(mode) ? 1 : 0);
+    assert.deepEqual(f.errors, mode === "error" ? ["show_first_entry_ad"] : []);
+    f.unmount();
+  }
+});
+
+test("stale dismissals cannot present after switching account, book, tier, day or app state", async () => {
   for (const change of [
     (f) => {
       f.props.userId = "other";
-      f.render();
     },
     (f) => {
       f.props.bookId = "other";
-      f.render();
+    },
+    (f) => {
+      f.props.isFree = false;
+    },
+    (f) => {
+      f.date = "2026-12-14";
+    },
+    (f) => {
+      f.appState.currentState = "background";
+    },
+    (f) => {
+      f.props.isReady = false;
     },
     (f) => f.unmount(),
   ]) {
     const f = setup();
-    const pending = f.request();
-    await flush();
+    const dismiss = f.ad.showEntryAdAfterDismiss;
+    assert.equal(await f.save(), true);
     change(f);
-    f.finish(watched);
-    assert.equal(await pending, false);
-    assert.equal(f.completed.size, 0);
-    assert.equal(f.toasts.length, 0);
+    f.render();
+    dismiss();
+    assert.equal(f.attempts.length, 0);
     f.unmount();
   }
-  const f = setup();
-  let resolveReady;
-  f.readyWait = new Promise((resolve) => {
-    resolveReady = resolve;
-  });
-  const pending = f.request();
-  f.props.bookId = "other";
-  f.render();
-  resolveReady(true);
-  assert.equal(await pending, false);
-  assert.equal(f.shows, 0);
-  f.unmount();
 });
 
-test("a completed viewing remains valid in memory if persisting its proof fails", async () => {
-  const f = setup();
-  f.storageFails = true;
-  const pending = f.request();
-  await flush();
-  f.finish(watched);
-  assert.equal(await pending, true);
-  assert.equal(await f.request(), true);
-  assert.equal(f.shows, 1);
-  assert.equal(f.errors.length, 1);
-  f.unmount();
-});
-
-test("legacy OPENED records are not treated as completed viewing", () => {
-  const values = new Map([["money-checks.ads.daily-first-entry-save.v2.user", "2026-10-25"]]);
-  const load = modules({
-    "src/lib/appStorage.ts": {
-      appStorage: {
-        getItem: (key) => values.get(key) ?? null,
-        setItem: (key, value) => values.set(key, value),
-      },
-    },
-  });
-  const storage = load("src/lib/ads/dailyFirstEntryInterstitial.ts");
-  assert.equal(storage.hasCompletedDailyFirstEntryAd("user", "2026-10-25"), false);
-  storage.markDailyFirstEntryAdCompleted("user", "2026-10-25");
-  assert.equal(storage.hasCompletedDailyFirstEntryAd("user", "2026-10-25"), true);
-});
-
-test("both manual and clipboard saves wait before database writes, and refused attempts preserve the draft", async () => {
-  const source = fs.readFileSync("src/App.tsx", "utf8");
-  const tree = ts.createSourceFile(
-    "App.tsx",
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX,
-  );
-  let handler;
-  function visit(node) {
-    if (ts.isVariableDeclaration(node) && node.name.getText(tree) === "handleSaveEntry")
-      handler = node.initializer.getText(tree);
-    ts.forEachChild(node, visit);
+test("local storage failures never turn a successful save into an error or cause repeated ads", async () => {
+  for (const operation of ["getItem", "setItem"]) {
+    const f = setup();
+    f.storage[operation] = () => {
+      throw Error("storage unavailable");
+    };
+    for (let count = 0; count < 2; count++) {
+      assert.equal(await f.save(), true);
+      f.ad.showEntryAdAfterDismiss();
+    }
+    assert.deepEqual(f.errors, ["record_first_entry_save"]);
+    assert.equal(f.attempts.length, operation === "getItem" ? 0 : 1);
+    assert.equal(f.events.filter((event) => event === "create").length, 2);
+    f.unmount();
   }
-  visit(tree);
-  assert.ok(handler);
-  let resolveAd,
-    gates = 0,
-    writes = 0,
-    saved = [{}],
-    failure = false,
-    effects = 0;
-  const draft = { date: "2026-10-25", amount: "100", content: "Lunch", categoryId: "food" };
-  const ledgerState = {
-    activeBook: { id: "book" },
-    entries: [],
-    draft,
-    editingEntryId: null,
-    handleSaveEntry: async () => {
-      writes++;
-      if (failure) throw Error("Save failed");
-      return saved;
-    },
-  };
-  const code = ts.transpileModule(`const handler = ${handler};`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const save = vm.runInNewContext(`${code}\nhandler;`, {
-    ledgerState,
-    entrySaveInProgress: { current: false },
-    canSubmitDraft: (value) => !!value.amount,
-    ensureAdBeforeSave: () => {
-      gates++;
-      return new Promise((resolve) => {
-        resolveAd = resolve;
-      });
-    },
-    runEntrySaveSideEffects: () => {
-      effects++;
-    },
-    logAppError() {},
-    showNativeToast() {},
-    resolveLedgerSaveErrorMessage: () => "failure",
-  });
-  for (const incoming of [undefined, { ...draft, content: "Clipboard" }]) {
-    const pending = save(incoming);
-    assert.equal(writes, gates - 1);
-    assert.equal(await save(incoming), false);
-    resolveAd(true);
-    assert.equal(await pending, true);
-  }
-  assert.equal(writes, 2);
-  assert.equal(effects, 2);
-  const refused = save();
-  resolveAd(false);
-  assert.equal(await refused, false);
-  assert.equal(writes, 2);
-  assert.equal(ledgerState.draft, draft);
-  ledgerState.editingEntryId = "existing";
-  assert.equal(await save(), true);
-  assert.equal(gates, 3);
-  ledgerState.editingEntryId = null;
-  assert.equal(await save(draft, { id: "existing" }), true);
-  assert.equal(gates, 3);
-  saved = [];
-  const empty = save();
-  resolveAd(true);
-  assert.equal(await empty, false);
-  failure = true;
-  const failed = save();
-  resolveAd(true);
-  assert.equal(await failed, false);
-  const invalid = { ...draft, amount: "" };
-  assert.equal(await save(invalid), false);
-  assert.match(source, /onSaveEntry=\{handleSaveEntry\}/);
-  assert.match(source, /onSave=\{handleSaveEntry\}/);
 });

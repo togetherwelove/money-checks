@@ -109,7 +109,7 @@ export function useEntryComposer(bookId: string | null, selectedDate: string, us
       showNativeToast(EntryPhotoCopy.imagePickerError);
     }
   };
-  const reset = (rememberAsset = false, nextDate = selectedDate) => {
+  const reset = (rememberAsset = false) => {
     const cashAssetId = rememberAsset ? (draft.assetLink?.cashAssetId ?? null) : recentCashAssetId;
     if (rememberAsset) {
       setRecentCashAssetId(cashAssetId);
@@ -117,7 +117,7 @@ export function useEntryComposer(bookId: string | null, selectedDate: string, us
     }
     const member = members.find((item) => item.userId === userId) ?? members[0];
     setDraft({
-      ...createDraft(nextDate, member?.userId ?? userId),
+      ...createDraft(selectedDate, member?.userId ?? userId),
       assetLink: createRecentEntryAssetLink(cashAssetId),
       targetMemberName: member?.displayName,
     });

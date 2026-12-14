@@ -1,4 +1,5 @@
 import { createThemeValue } from "../lib/appTheme";
+import { tutorialTargets } from "../lib/tutorialTargets";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { StyleSheet, View } from "react-native";
 
@@ -7,10 +8,7 @@ import type { OpenReportCategoryEntries, OpenReportMemberEntries } from "../cons
 import { getAppColors } from "../constants/colors";
 import { MonthlyInsightChartCopy } from "../constants/monthlyInsightCharts";
 import type { MonthlyInsights } from "../types/ledger";
-import {
-  MonthlyCashflowSummary,
-  MonthlyCashflowTotals,
-} from "./monthlyInsights/MonthlyCashflowSummary";
+import { MonthlyCashflowSummary } from "./monthlyInsights/MonthlyCashflowSummary";
 import { MonthlyShareBreakdown } from "./monthlyInsights/MonthlyShareBreakdown";
 import { MonthlyTrendLineChart } from "./monthlyInsights/MonthlyTrendLineChart";
 
@@ -31,59 +29,49 @@ export function MonthlyInsightsSection({
 }: MonthlyInsightsSectionProps) {
   const styles = getStyles();
   useAppTheme();
-  const previousPeriod =
-    scope === "periodic"
-      ? insights.comparisonBasis === "month"
-        ? MonthlyInsightChartCopy.previousMonth
-        : MonthlyInsightChartCopy.previousPeriod
-      : undefined;
+  const isCalendarMonth = insights.comparisonBasis === "month";
 
   return (
-    <View style={styles.section}>
-      <View style={styles.summaryContent}>
-        <MonthlyCashflowTotals
-          expense={insights.expenseComparison.currentAmount}
-          income={insights.incomeComparison.currentAmount}
-        />
-      </View>
+    <View {...(scope === "all" && isActive && tutorialTargets.chart)} style={styles.section}>
       {scope === "periodic" ? (
-        <View style={styles.chartContent}>
-          <MonthlyTrendLineChart
-            title={
-              insights.comparisonBasis === "period"
-                ? MonthlyInsightChartCopy.periodTrendTitle
-                : MonthlyInsightChartCopy.trendTitle
-            }
-            trendMonths={insights.trendMonths}
-          />
-        </View>
-      ) : null}
-      <View style={styles.summaryContent}>
-        {previousPeriod ? (
+        <>
+          <View {...(isActive && tutorialTargets.chart)}>
+            <MonthlyTrendLineChart
+              title={
+                isCalendarMonth
+                  ? MonthlyInsightChartCopy.trendTitle
+                  : MonthlyInsightChartCopy.periodTrendTitle
+              }
+              trendMonths={insights.trendMonths}
+            />
+          </View>
           <MonthlyCashflowSummary
             dailyExpenseComparison={insights.dailyExpenseComparison}
             isActive={isActive}
             expense={insights.expenseComparison}
-            previousPeriod={previousPeriod}
+            previousPeriod={
+              isCalendarMonth
+                ? MonthlyInsightChartCopy.previousMonth
+                : MonthlyInsightChartCopy.previousPeriod
+            }
           />
-        ) : null}
-        {!previousPeriod ? <View style={styles.divider} /> : null}
-        <MonthlyShareBreakdown
-          categories={insights.categoryExpenses}
-          members={insights.memberExpenses}
-          entryType="expense"
-          onOpenCategories={onOpenCategories}
-          onOpenMembers={onOpenMembers}
-        />
-        <View style={styles.divider} />
-        <MonthlyShareBreakdown
-          categories={insights.categoryIncomes}
-          members={insights.memberIncomes}
-          entryType="income"
-          onOpenCategories={onOpenCategories}
-          onOpenMembers={onOpenMembers}
-        />
-      </View>
+        </>
+      ) : null}
+      <MonthlyShareBreakdown
+        categories={insights.categoryExpenses}
+        members={insights.memberExpenses}
+        entryType="expense"
+        onOpenCategories={onOpenCategories}
+        onOpenMembers={onOpenMembers}
+      />
+      <View style={styles.divider} />
+      <MonthlyShareBreakdown
+        categories={insights.categoryIncomes}
+        members={insights.memberIncomes}
+        entryType="income"
+        onOpenCategories={onOpenCategories}
+        onOpenMembers={onOpenMembers}
+      />
     </View>
   );
 }
@@ -94,14 +82,8 @@ const getStyles = createThemeValue(() =>
       height: StyleSheet.hairlineWidth,
       backgroundColor: getAppColors().border,
     },
-    chartContent: {
-      paddingHorizontal: AppLayout.screenPadding,
-    },
-    summaryContent: {
-      paddingHorizontal: AppLayout.screenPadding,
-      gap: AppLayout.cardContentPadding,
-    },
     section: {
+      paddingHorizontal: AppLayout.screenPadding,
       gap: AppLayout.cardContentPadding,
     },
   }),

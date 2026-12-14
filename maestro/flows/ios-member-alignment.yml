@@ -1,0 +1,37 @@
+appId: com.chanwook.moneychecks.dev
+name: Compare member names with asset and payment selectors
+---
+- launchApp:
+    clearState: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "건너뛰기"
+    optional: true
+- waitForAnimationToEnd
+# Tapping the section heading dismisses the iOS numeric keyboard.
+- tapOn: "분류"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "추가 정보"
+    direction: DOWN
+- tapOn: "추가 정보"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "사진"
+    direction: DOWN
+- assertVisible: "출금 자산"
+- assertVisible: "결제 방식"
+- assertVisible: "대상 구성원"
+- waitForAnimationToEnd
+- takeScreenshot: member-short
+- tapOn:
+    id: "대상 구성원"
+- assertVisible: "지민"
+- tapOn: "지민"
+- waitForAnimationToEnd
+- takeScreenshot: member-regular
+- tapOn:
+    id: "대상 구성원"
+- tapOn: "생활비를 함께.*"
+- waitForAnimationToEnd
+- takeScreenshot: member-long

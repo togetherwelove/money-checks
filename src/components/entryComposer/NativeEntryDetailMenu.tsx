@@ -1,26 +1,39 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { Host, Menu, RNHostView } from "@expo/ui/swift-ui";
-import { accessibilityLabel, accessibilityValue, buttonStyle } from "@expo/ui/swift-ui/modifiers";
-import type { ReactNode } from "react";
-import { Text, View } from "react-native";
-import { EntryComposerUi } from "../../constants/entryComposer";
+import { Host, HStack, Image, Menu, Text as NativeText } from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  accessibilityValue,
+  buttonStyle,
+  contentShape,
+  font,
+  foregroundStyle,
+  frame,
+  lineLimit,
+  shapes,
+} from "@expo/ui/swift-ui/modifiers";
+import { type ReactNode, useMemo } from "react";
+import { Text, useWindowDimensions, View } from "react-native";
 import {
   getEntryDetailLabelStyle,
+  EntryDetailMenuStyle,
   EntryDetailRowStyle,
-  getEntryDetailValueStyle,
 } from "../../constants/entryDetailStyles";
-import { CompactTextProps } from "../../constants/textLayout";
-import { SettingValueActionStyle } from "../../constants/uiStyles";
+import { AppTextScale, CompactTextProps, resolveTextScale } from "../../constants/textLayout";
 import { getAppColors } from "../../constants/colors";
 import { AppSettingsUi } from "../../constants/appSettings";
-import { Feather } from "../AppIcons";
+import { AppLayout } from "../../constants/layout";
+import { MenuDesign } from "../../constants/menuDesign";
+import { SystemIcons } from "../../constants/systemIcons";
+import { createThemeValue } from "../../lib/appTheme";
 
 const menuModifiers = [buttonStyle("plain")];
-const hostStyle = {
-  height: EntryComposerUi.fieldHeight,
-  minWidth: EntryComposerUi.fieldHeight,
-  flexShrink: 1,
-};
+const getTriggerModifiers = createThemeValue(() => [
+  frame({ maxWidth: Infinity, maxHeight: Infinity, alignment: "trailing" }),
+  contentShape(shapes.rectangle()),
+  foregroundStyle(getAppColors().primary),
+]);
+const iconSize = AppSettingsUi.selectionChevronIconSize;
+const iconModifiers = [frame({ width: iconSize, height: iconSize })];
 
 export function NativeEntryDetailMenu({
   label,
@@ -32,34 +45,27 @@ export function NativeEntryDetailMenu({
   children: ReactNode;
 }) {
   const colorScheme = useAppTheme();
+  const { fontScale } = useWindowDimensions();
+  const size = MenuDesign.titleFontSize * resolveTextScale(fontScale, AppTextScale.compact);
+  const valueModifiers = useMemo(() => [font({ size, weight: "semibold" }), lineLimit(1)], [size]);
   return (
     <View style={EntryDetailRowStyle}>
-      <Text {...CompactTextProps} style={getEntryDetailLabelStyle()}>
+      <Text {...CompactTextProps} numberOfLines={1} style={getEntryDetailLabelStyle()}>
         {label}
       </Text>
-      <Host
-        colorScheme={colorScheme}
-        style={hostStyle}
-        matchContents={{ horizontal: true }}
-        alignment="trailing"
-      >
+      <Host colorScheme={colorScheme} style={EntryDetailMenuStyle} alignment="trailing">
         <Menu
+          testID={label}
           modifiers={[...menuModifiers, accessibilityLabel(label), accessibilityValue(value)]}
           label={
-            <RNHostView matchContents>
-              <View pointerEvents="none" style={EntryDetailRowStyle}>
-                <View style={SettingValueActionStyle}>
-                  <Text {...CompactTextProps} numberOfLines={1} style={getEntryDetailValueStyle()}>
-                    {value}
-                  </Text>
-                  <Feather
-                    name="chevron-down"
-                    size={AppSettingsUi.selectionChevronIconSize}
-                    color={getAppColors().primary}
-                  />
-                </View>
-              </View>
-            </RNHostView>
+            <HStack spacing={AppLayout.compactGap} modifiers={getTriggerModifiers()}>
+              <NativeText modifiers={valueModifiers}>{value}</NativeText>
+              <Image
+                systemName={SystemIcons["chevron-down"]}
+                size={iconSize}
+                modifiers={iconModifiers}
+              />
+            </HStack>
           }
         >
           {children}

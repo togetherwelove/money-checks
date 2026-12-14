@@ -3,6 +3,7 @@ const test = require("node:test");
 const { modules, currencyMock, hooks } = require("./annualReportHelpers.cjs");
 const jsx = (type, props) => ({ type, props });
 let isPullRefreshing = false;
+let focused = true;
 let cancelledScrolls = 0;
 const nodes = (node) =>
   Array.isArray(node)
@@ -55,6 +56,7 @@ test("home requests entries in registration order both on load and refresh", asy
 });
 
 const load = modules({
+  "@react-navigation/native": { useIsFocused: () => focused },
   "react/jsx-runtime": { jsx, jsxs: jsx },
   "react-native": {
     Animated: { View: "AnimatedView" },
@@ -133,6 +135,7 @@ test("all entries shows empty copy only after a successful refresh", async () =>
   let retries = 0;
   let isLoadMoreError = false;
   let nextPageRequests = 0;
+  let dismissals = 0;
   const queries = [];
   const memberRequests = [];
   const entries = [],
@@ -149,14 +152,12 @@ test("all entries shows empty copy only after a successful refresh", async () =>
       },
     },
     "src/lib/logAppError.ts": { logAppError: () => assert.fail("Unexpected members error") },
-    "@react-navigation/native": {
-      useNavigation: () => ({ getParent: () => undefined }),
-    },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": {
       View: "View",
       Text: "Text",
       Pressable: "Pressable",
+      Keyboard: { dismiss: () => dismissals++ },
       FlatList: "List",
       RefreshControl: "Refresh",
       ActivityIndicator: "Loading",
@@ -199,6 +200,33 @@ test("all entries shows empty copy only after a successful refresh", async () =>
         }),
       ),
     ).find((node) => node.type === "List");
+  const onCloseSearch = () => {};
+  const search = () =>
+    nodes(
+      h.render(() =>
+        AllEntriesScreen({
+          activeBook: { id: "book" },
+          onCloseSearch,
+          showsNativeAds: false,
+        }),
+      ),
+    );
+  const initial = search();
+  const filter = initial.find((node) => node.type === "Filter").props;
+  const results = initial.find((node) => node.type === "List").props;
+  assert.equal(filter.onCloseSearch, onCloseSearch);
+  assert.equal(queries.at(-1).searchQuery, "");
+  assert.equal(results.keyboardShouldPersistTaps, "handled");
+  assert.equal(results.automaticallyAdjustKeyboardInsets, true);
+  const scrolls = [];
+  results.ref.current = { scrollToOffset: ({ offset }) => scrolls.push(offset) };
+  filter.onChangeSearchQuery("  커피  ");
+  search();
+  assert.equal(queries.at(-1).searchQuery, "커피");
+  filter.onChangeSearchQuery("");
+  search();
+  assert.equal(queries.at(-1).searchQuery, "");
+  assert.deepEqual(scrolls, [0, 0]);
   const initialEmpty = renderList().props.ListEmptyComponent;
   assert.equal(nodes(initialEmpty).filter((node) => node.type === "Loading").length, 1);
   pulling = true;
@@ -317,6 +345,7 @@ test("all entries shows empty copy only after a successful refresh", async () =>
   fromOtherBook()
     .find((node) => node.type === "Filter")
     .props.onOpenFilter();
+  assert.equal(dismissals, 1);
   const sheet = () => fromOtherBook().find((node) => node.type === "FilterSheet").props;
   assert.equal(sheet().memberOptions.status, "loading");
   await new Promise(setImmediate);
@@ -352,6 +381,16 @@ function render(extra = {}) {
   });
   return { tree, calls, action: nodes(tree).find((n) => n.type === "Pressable") };
 }
+test("the background tab cannot take over the tutorial's add button reference", () => {
+  const { tutorialTargets } = load("src/lib/tutorialTargets.ts");
+  assert.equal(render().action.props.ref, tutorialTargets.append.ref);
+  focused = false;
+  try {
+    assert.equal(render().action.props.ref, undefined);
+  } finally {
+    focused = true;
+  }
+});
 test("the next-entry row opens the composer and identifies the selected date", () => {
   const ui = render();
   assert.match(ui.action.props.accessibilityLabel, /2026/);

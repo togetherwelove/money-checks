@@ -9,18 +9,19 @@ export const MonthlyInsightChartCopy = {
   currentMonth: "이번달",
   previousPeriod: "이전 기간",
   currentPeriod: "이번 기간",
-  expenseThroughToday: (amount: string) => `오늘까지 ${amount}\n`,
-  matchDaysLabel: (start: string, end: string) =>
-    start === end ? `${start}과 비교` : `${start}~${end}과 비교`,
-  matchDaysHint: "이전 기간도 시작일부터 오늘까지와 같은 일수만큼 비교해요.",
-  matchedMonth: "지난달 같은 기간",
-  matchedPeriod: (days: number) => (days === 1 ? "이전 기간 첫날" : `이전 기간 첫 ${days}일`),
-  expenseComparisonPrefix: (previous: string, inProgress = false) =>
-    inProgress ? `${previous} 총지출보다` : `${previous}보다`,
-  futureExpenseComparison: "선택한 기간이 시작되면 지출을 비교할 수 있어요.",
-  noPreviousExpense: (previous: string) => `${previous} 지출 기록이 없어요.`,
-  sameExpense: (previous: string, inProgress = false) =>
-    inProgress ? `${previous} 총지출과 같은 금액을 썼어요.` : `${previous}과 같은 금액을 썼어요.`,
+  comparisonGraph: "지출 비교 그래프",
+  zoomIn: "확대",
+  zoomOut: "축소",
+  fullPeriodLabel: "전체 기간 비교",
+  matchDaysLabel: "당일까지 비교",
+  matchDaysHint: "당일까지의 구간을 확대해 이전 기간과 같은 일수로 비교해요.",
+  fullPeriodHint: "그래프를 축소해 전체 기간을 보여줘요.",
+  matchedPeriod: "같은 기간",
+  expenseComparisonPrefix: (previous: string) => `${previous}보다\n`,
+  futureExpenseComparison: "기간이 시작되면 비교해요.",
+  noPreviousExpense: (previous: string) => `${previous} 지출이 없어요.`,
+  sameExpense: (previous: string, matchedDays = false) =>
+    matchedDays ? "지출이 같아요." : `${previous}과 같아요.`,
   lowerExpense: " 덜 썼어요.",
   higherExpense: " 더 썼어요.",
   expenseShareTitle: "지출 비중",
@@ -31,6 +32,13 @@ export const MonthlyInsightChartCopy = {
   noIncomeShare: "이 기간에는 수입 내역이 없어요.",
   periodTrendTitle: "최근 6개 기간 지출/수입",
   trendTitle: "최근 6개월 지출/수입",
+} as const;
+
+export const ExpenseComparisonMotion = {
+  full: 0,
+  matched: 1,
+  durationMs: 350,
+  captionMidpoint: 0.5,
 } as const;
 
 export const MonthlyInsightChartLayout = {
@@ -54,6 +62,7 @@ export const MonthlyInsightChartLayout = {
 export const MonthlyComparisonLayout = {
   chartMinWidth: 120,
   legendDotSize: 8,
+  zoomIconSize: AppFontSize.body,
   amountFontSize: AppFontSize.display,
   amountLineHeight: AppLineHeight.display,
   bodyGap: 5,
@@ -81,6 +90,7 @@ export const ExpenseMountainLayout = {
   inset: 4,
   lineWidth: 2,
   endpointRadius: 3,
+  endpointGap: 2,
   revealDurationMs: 1400,
   endpointRevealStart: 0.98,
   previousOpacity: 0.2,

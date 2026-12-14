@@ -35,6 +35,7 @@ import { upsertEntry } from "../utils/ledgerEntries";
 import { useNotificationPreferences } from "./useNotificationPreferences";
 
 type LedgerNotificationsState = {
+  isInitialPermissionCheckPending: boolean;
   isSupported: boolean;
   notifySavedEntry: (savedEntry: LedgerEntry, currentEntries: LedgerEntry[]) => Promise<void>;
   permissionLabel: string;
@@ -66,7 +67,8 @@ type LedgerNotificationsState = {
 };
 
 export function useLedgerNotifications(userId: string): LedgerNotificationsState {
-  const [permission, setPermission] = useState<NotificationPermissionState>("unsupported");
+  const [resolvedPermission, setPermission] = useState<NotificationPermissionState | null>(null);
+  const permission = resolvedPermission ?? "unsupported";
   const [registrationError, setRegistrationError] = useState<string | null>(null);
   const {
     preferenceGroups,
@@ -234,6 +236,7 @@ export function useLedgerNotifications(userId: string): LedgerNotificationsState
   };
 
   return {
+    isInitialPermissionCheckPending: resolvedPermission === null && registrationError === null,
     isSupported,
     notifySavedEntry,
     permissionLabel: getPermissionLabel(permission),

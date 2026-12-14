@@ -2,7 +2,8 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { AllMenuIcons } from "../../constants/allMenu";
 import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/settingsGroupStyles";
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { Pressable, Text, View } from "react-native";
+import type { Ref } from "react";
+import { Pressable, Text, View, type ViewInstance } from "react-native";
 import { AppSettingsUi } from "../../constants/appSettings";
 import { getAppSettingsRowStyles } from "../../constants/appSettingsStyles";
 import { getAppColors } from "../../constants/colors";
@@ -12,6 +13,7 @@ import type { CategoryIconName } from "../../types/category";
 import { Feather } from "../AppIcons";
 
 export function SettingsActionRow({
+  tutorialRef,
   label,
   disabled = false,
   hasBadge = false,
@@ -22,6 +24,7 @@ export function SettingsActionRow({
   trailingIcon = "chevron-right",
   onPress,
 }: {
+  tutorialRef?: Ref<ViewInstance>;
   label: string;
   disabled?: boolean;
   hasBadge?: boolean;
@@ -35,6 +38,7 @@ export function SettingsActionRow({
   useAppTheme();
   return (
     <Pressable
+      ref={tutorialRef}
       accessibilityRole="button"
       accessibilityLabel={
         hasBadge ? `${label}, ${NotificationBadgeCopy.unreadBookAccessibilityLabel}` : undefined

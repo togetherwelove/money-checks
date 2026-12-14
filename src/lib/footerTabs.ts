@@ -1,17 +1,9 @@
 import { NativeBottomNavigationTabs } from "../constants/nativeBottomNavigation";
-import type { LedgerAppScreen } from "../types/app";
 
-type Destination = (typeof NativeBottomNavigationTabs)[number];
-export type FooterTabScreen = Destination["screen"];
-export type FooterTabItem = {
-  activeIcon: Destination["selectedIcon"];
-  inactiveIcon: Destination["icon"];
-  label: string;
-  targetScreen: FooterTabScreen;
-};
+export type FooterTabScreen = (typeof NativeBottomNavigationTabs)[number]["screen"];
 
-export function buildFooterTabs(): FooterTabItem[] {
-  return NativeBottomNavigationTabs.map((tab) => ({
+export function buildFooterTabs() {
+  return NativeBottomNavigationTabs.filter((tab) => tab.screen !== "calendar").map((tab) => ({
     activeIcon: tab.selectedIcon,
     inactiveIcon: tab.icon,
     label: tab.label,
@@ -19,6 +11,4 @@ export function buildFooterTabs(): FooterTabItem[] {
   }));
 }
 
-export function isFooterTabScreen(screen: LedgerAppScreen): screen is FooterTabScreen {
-  return NativeBottomNavigationTabs.some((tab) => tab.screen === screen);
-}
+export type FooterTabItem = ReturnType<typeof buildFooterTabs>[number];

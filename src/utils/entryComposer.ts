@@ -5,8 +5,7 @@ import { AssetLinkConfig } from "../constants/assetLink";
 
 export function hasEntryComposerDetails(draft: LedgerEntryDraft, defaultMemberId: string) {
   return Boolean(
-    draft.note.trim() ||
-      draft.assetLink?.cashAssetId ||
+    draft.assetLink?.cashAssetId ||
       draft.assetLink?.loanAssetId ||
       draft.categoryId === AssetLinkConfig.loanCategoryId ||
       draft.installmentMonths > ONE_TIME_INSTALLMENT_MONTHS ||

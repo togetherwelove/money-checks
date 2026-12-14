@@ -39,7 +39,7 @@ export function getExpenseComparisonThroughDate(
 }
 
 export function buildExpenseComparisonChart(comparison: DailyExpenseComparison, today: string) {
-  const { current, currentAmount, previousAmount } = getExpenseComparisonThroughDate(
+  const { current, currentAmount, previousAmount, canMatchDays } = getExpenseComparisonThroughDate(
     comparison,
     today,
   );
@@ -64,6 +64,16 @@ export function buildExpenseComparisonChart(comparison: DailyExpenseComparison, 
   if (current.length === comparison.current.length) alignCompletedEndpoint(currentPoints);
   alignCompletedEndpoint(previousPoints);
 
+  // With one day there is no interval to scale. Slide a flat extension into the plot.
+  const firstDay = canMatchDays && current.length === 1;
+  const revealStart = firstDay ? Ui.inset - plotWidth : 0;
+  if (firstDay) {
+    for (const points of [currentPoints, previousPoints]) {
+      points.unshift({ x: revealStart, y: points[0].y });
+    }
+  }
+  const scaleX = canMatchDays && !firstDay ? (dayCount - 1) / (current.length - 1) : 1;
+
   return {
     animationKey: `${current[0]?.date}:${today}:${dayCount}:${maximum}:${current.map((day) => day.amount).join(",")}`,
     current: buildArea(currentPoints, baseline),
@@ -75,6 +85,9 @@ export function buildExpenseComparisonChart(comparison: DailyExpenseComparison, 
     lastCurrentDate: current.at(-1)?.date,
     dayCount,
     baseline,
+    revealStart,
+    scaleX,
+    translateX: firstDay ? plotWidth : Ui.inset * (1 - scaleX),
   };
 }
 

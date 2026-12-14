@@ -1,4 +1,5 @@
 const { getThemeTestMock } = require("./themeTestMocks.cjs");
+const { modules } = require("./annualReportHelpers.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -29,7 +30,7 @@ function mount(editing = false, onConvert, extra = {}) {
       Keyboard: { dismiss() {} },
       View: "View",
       Text: "Text",
-      StyleSheet: { create: (styles) => styles },
+      StyleSheet: { create: (styles) => styles, hairlineWidth: 0.5 },
     },
     "../../lib/installments": {
       formatInstallmentLabel: (months) => (months === 1 ? "일시불" : `${months}개월`),
@@ -73,6 +74,7 @@ function mount(editing = false, onConvert, extra = {}) {
     targetMemberId: "self",
     photoAttachments: [],
   };
+  const members = [{ userId: "self" }, { userId: "other" }];
   const nodes = [];
   const visit = (node) => {
     if (Array.isArray(node)) return node.forEach(visit);
@@ -90,7 +92,7 @@ function mount(editing = false, onConvert, extra = {}) {
         ...extra,
         composer: {
           draft,
-          members: [{ userId: "self" }, { userId: "other" }],
+          members,
           pickPhotos: async () => {},
           update: (field, value) => {
             updates.push([field, value]);
@@ -101,7 +103,7 @@ function mount(editing = false, onConvert, extra = {}) {
     );
   };
   render();
-  return { nodes, updates, render };
+  return { nodes, updates, render, draft, members };
 }
 
 test("new entry payment selector opens and changes installment months in the draft", () => {
@@ -130,10 +132,13 @@ test("details member change retains identity and updates member display name tog
   ]);
 });
 
-test("payment, member and photo controls occupy separate sections and custom input opens a sheet", () => {
+test("payment, member and photo rows share dividers and custom input opens a sheet", () => {
   const ui = mount(false, undefined, { showDate: false });
   const sections = ui.nodes[0].props.children.filter(Boolean);
   assert.equal(sections.length, 3);
+  assert.equal(sections[0].props.style.borderBottomWidth, 0.5);
+  assert.equal(sections[1].props.style.borderBottomWidth, 0.5);
+  assert.equal(sections[2].props.style.at(-1).borderBottomWidth, 0);
   const contains = (node, type) =>
     Array.isArray(node)
       ? node.some((n) => contains(n, type))
@@ -152,6 +157,21 @@ test("payment, member and photo controls occupy separate sections and custom inp
   ui.nodes.find((n) => n.type === "InstallmentPickerModal").props.onClose();
   ui.render();
   assert.equal(ui.nodes.find((n) => n.type === "InstallmentPickerModal").props.isOpen, false);
+});
+
+test("a personal loan hides payment and member rows and ends with the photo controls", () => {
+  const ui = mount(false, undefined, { showDate: false });
+  ui.members.pop();
+  ui.draft.categoryId = modules()("src/constants/assetLink.ts").AssetLinkConfig.loanCategoryId;
+  ui.draft.photoAttachments = [{ id: "saved" }, { uri: "local" }];
+  ui.render();
+  const rows = ui.nodes[0].props.children.filter(Boolean);
+  assert.equal(rows.length, 1);
+  const photos = rows[0].props.children;
+  assert.equal(photos.type, "EntryPhotoAttachmentField");
+  assert.equal(rows[0].props.style.at(-1).borderBottomWidth, 0);
+  photos.props.onRemoveAttachment("local");
+  assert.deepEqual(ui.draft.photoAttachments, [{ id: "saved" }]);
 });
 
 test("saved installment opens explicit conversion without mutating draft months", () => {

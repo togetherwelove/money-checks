@@ -16,5 +16,10 @@ export const AppLineHeight = {
 
 export const CalendarAmountTypography = {
   fontSize: 10,
-  lineHeight: 14,
+  lineHeight: 13,
+} as const;
+
+export const CalendarYearTypography = {
+  fontSize: 28,
+  lineHeight: 36,
 } as const;

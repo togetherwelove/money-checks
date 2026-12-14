@@ -10,6 +10,7 @@ import { useExpenseTextColor } from "../contexts/ExpenseTextColorContext";
 import type { CalendarDay } from "../types/ledger";
 import { formatAmountNumber } from "../utils/amount";
 import { parseIsoDate } from "../utils/calendar";
+import { buildMonthHeatmap, getExpenseHeatmapStyle } from "../utils/calendarHeatmap";
 import {
   CALENDAR_AMOUNT_SPACE_HEIGHT,
   CALENDAR_AMOUNT_PADDING_VERTICAL,
@@ -33,14 +34,6 @@ type MonthCalendarProps = {
   selectedDate: string;
 };
 
-type CalendarDayHeatmapTone = "expense" | "income" | null;
-
-const getExpenseHeatmapStyles = createThemeValue(() =>
-  getCalendarDayUi().heatmapBackgroundColors.expense.map((backgroundColor) => ({
-    backgroundColor,
-  })),
-);
-
 function MonthCalendarComponent({
   days,
   isHeatmapEnabled,
@@ -52,7 +45,7 @@ function MonthCalendarComponent({
   useAppTheme();
   const visibleWeeks = useMemo(() => getVisibleCalendarWeeks(days), [days]);
   const heatmapLevels = useMemo(
-    () => (isHeatmapEnabled ? buildCurrentMonthHeatmapLevels(days) : new Map<string, number>()),
+    () => (isHeatmapEnabled ? buildMonthHeatmap(days) : null),
     [days, isHeatmapEnabled],
   );
   const handleSelectDate = useCallback(
@@ -74,7 +67,7 @@ function MonthCalendarComponent({
               <View key={day.isoDate} style={styles.daySlot}>
                 <DayCell
                   day={day}
-                  heatmapLevel={heatmapLevels.get(day.isoDate) ?? 0}
+                  heatmapLevel={heatmapLevels?.get(Number(day.dayNumber)) ?? 0}
                   isReadOnlyDueToPlanLimit={isReadOnlyDueToPlanLimit}
                   isSelected={day.isoDate === selectedDate}
                   onSelectDate={handleSelectDate}
@@ -92,35 +85,6 @@ export const MonthCalendar = memo(MonthCalendarComponent);
 
 function formatCalendarDayAmount(amount: number): string {
   return formatAmountNumber(amount);
-}
-
-function buildCurrentMonthHeatmapLevels(days: CalendarDay[]): Map<string, number> {
-  const currentMonthAmounts = days
-    .filter((day) => day.isCurrentMonth)
-    .map((day) => ({
-      amount: getCalendarDayTradeAmount(day),
-      isoDate: day.isoDate,
-      tone: getCalendarDayHeatmapTone(day),
-    }))
-    .filter((item) => item.amount > 0 && item.tone !== null);
-
-  if (!currentMonthAmounts.length) {
-    return new Map();
-  }
-
-  const levelByAmount = buildHeatmapLevelByAmount(
-    [...new Set(currentMonthAmounts.map((item) => item.amount))].sort(
-      (left, right) => left - right,
-    ),
-  );
-
-  return new Map(
-    currentMonthAmounts.map((item) => [item.isoDate, levelByAmount.get(item.amount) ?? 0]),
-  );
-}
-
-function getCalendarDayTradeAmount(day: CalendarDay): number {
-  return day.expense;
 }
 
 const DayCell = memo(function DayCell({
@@ -161,14 +125,13 @@ const DayCell = memo(function DayCell({
   const isSunday = dayOfWeek === 0;
   const isSaturday = dayOfWeek === 6;
   const shouldApplyWeekendTint = !isSelected && !day.isToday;
-  const heatmapTone = getCalendarDayHeatmapTone(day);
 
   return (
     <Pressable
       onPress={handlePress}
       style={[
         styles.dayCell,
-        getHeatmapStyle(heatmapLevel, heatmapTone),
+        getExpenseHeatmapStyle(heatmapLevel),
         isSelected ? styles.selectedDayCell : null,
         day.isToday && isSelected ? styles.selectedTodayDayCell : null,
         isReadOnlyDueToPlanLimit ? styles.readOnlyDayCell : null,
@@ -196,47 +159,6 @@ const DayCell = memo(function DayCell({
     </Pressable>
   );
 });
-
-function buildHeatmapLevelByAmount(sortedAmounts: number[]): Map<number, number> {
-  if (sortedAmounts.length === 1) {
-    return new Map([[sortedAmounts[0], getCalendarDayUi().heatmapBackgroundColors.expense.length]]);
-  }
-
-  return new Map(
-    sortedAmounts.map((amount, index) => {
-      const ratio = index / (sortedAmounts.length - 1);
-      const matchedThresholdIndex = getCalendarDayUi().heatmapLevelThresholds.findIndex(
-        (threshold) => ratio <= threshold,
-      );
-      const level =
-        matchedThresholdIndex >= 0
-          ? matchedThresholdIndex + 1
-          : getCalendarDayUi().heatmapBackgroundColors.expense.length;
-
-      return [amount, level];
-    }),
-  );
-}
-
-function getCalendarDayHeatmapTone(day: CalendarDay): CalendarDayHeatmapTone {
-  if (day.expense <= 0) {
-    return null;
-  }
-
-  return "expense";
-}
-
-function getHeatmapStyle(level: number, tone: CalendarDayHeatmapTone) {
-  if (tone === null) {
-    return null;
-  }
-
-  return getExpenseHeatmapStyle(level);
-}
-
-function getExpenseHeatmapStyle(level: number) {
-  return getExpenseHeatmapStyles()[level - 1] ?? null;
-}
 
 function DayAmountLines({
   day,

@@ -1,4 +1,13 @@
 import { AppFontSize, AppLineHeight } from "./typography";
+
+export const DailyFirstEntryAdNotice = {
+  storageKeyPrefix: "money-checks.ads.daily-first-entry-save.notice.v1",
+  title: "내역 등록 광고는 하루 한 번이에요",
+  message:
+    "매일 첫 내역이 저장된 후에만 광고가 나올 수 있어요. 광고를 닫아도 내역은 그대로 남고, 그날은 이 기기에서 추가 광고 없이 계속 등록할 수 있어요.",
+  confirmAction: "알겠어요",
+} as const;
+
 export const EntryRegistrationCopy = {
   editLoadError: "내역과 첨부 사진을 불러오지 못했어요. 다시 시도해 주세요.",
   amountClearAccessibilityLabel: "금액 지우기",
@@ -13,8 +22,6 @@ export const EntryRegistrationCopy = {
   dateLabel: "날짜",
   datePickerConfirmAction: "확인",
   datePickerTitle: "날짜 선택",
-  dailyFirstEntryAdUnavailableError: "광고를 불러오지 못했어요. 잠시 후 다시 등록해 주세요.",
-  dailyFirstEntryRewardRequiredError: "광고 시청을 완료해 주세요. (매일 최초 1회)",
   dismissAccessibilityLabel: "등록 화면 닫기",
   discardChangesCancelAction: "계속 작성",
   discardChangesConfirmAction: "폐기",

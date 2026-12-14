@@ -70,8 +70,13 @@ test("the shared asset scope switches the total and owner list together", () => 
   const load = modules({
     react: { ...state.react, useLayoutEffect: state.react.useEffect },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { Pressable: "Button", Switch: "Switch", Text: "Text", View: "View" },
-    "src/constants/assetStyles.ts": { getAssetStyles: () => ({}) },
+    "react-native": {
+      Pressable: "Button",
+      Switch: "Switch",
+      Text: "Text",
+      View: "View",
+      StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
+    },
     "src/components/assets/MemberAssetList.tsx": { MemberAssetList: "MemberList" },
     "src/components/assets/AssetEditorSheet.tsx": { AssetEditorSheet: "Editor" },
     "src/components/AppFooterContentInset.tsx": { AppFooterContentInset: "Inset" },
@@ -120,7 +125,8 @@ test("the shared asset scope switches the total and owner list together", () => 
   assetSwitch(tree).onValueChange(false);
   assert.deepEqual(ownedIds(read()), ["cash", "loan", "shared"]);
 
-  const headerButton = () => headerOptions.unstable_headerRightItems({})[0];
+  assert.equal(headerOptions.unstable_headerRightItems, undefined);
+  const headerButton = () => headerOptions.unstable_headerLeftItems({})[0];
   loading = true;
   const refreshing = read();
   assert.deepEqual(ownedIds(refreshing), ["cash", "loan", "shared"]);
@@ -135,8 +141,27 @@ test("the shared asset scope switches the total and owner list together", () => 
   assert.equal(typeof read().find((node) => node.type === "MemberList").props.onSelect, "function");
   assert.equal(amounts(read()).includes(AssetCopy.add), false);
   assert.equal(headerButton().label, AssetCopy.add);
+  const textColor = load("src/constants/colors.ts").getAppColors().text;
+  assert.equal(headerButton().tintColor, textColor);
+  assert.equal(headerOptions.headerLeft().props.children.props.style.color, textColor);
   assert.equal(headerButton().disabled, false);
   headerButton().onPress();
-  assert.equal(read().find((node) => node.type === "Editor").props.asset, null);
+  const added = read().find((node) => node.type === "Editor");
+  assert.equal(added.props.asset, null);
+  assert.equal(headerOptions.headerShown, false);
+  assert.equal(headerOptions.gestureEnabled, false);
+  assert.equal(
+    read().some((node) => node.type === "MemberList"),
+    false,
+  );
+  added.props.onClose();
+  const list = read().find((node) => node.type === "MemberList");
+  assert.equal(headerOptions.headerShown, true);
+  assert.equal(headerOptions.gestureEnabled, true);
+  list.props.onSelect(portfolio.assets[0]);
+  const editing = read().find((node) => node.type === "Editor");
+  assert.equal(editing.props.asset.id, "cash");
+  editing.props.onClose();
+  assert.deepEqual(ownedIds(read()), ["cash", "loan", "shared"]);
   state.unmount();
 });

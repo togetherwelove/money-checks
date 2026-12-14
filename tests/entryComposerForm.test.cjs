@@ -13,7 +13,7 @@ const load = modules({
     View: "View",
     Text: "Text",
     TextInput: "TextInput",
-    StyleSheet: { create: (value) => value },
+    StyleSheet: { create: (value) => value, hairlineWidth: 0.5 },
   },
   "src/components/CategorySelector.tsx": { CategorySelector: "Categories" },
   "src/components/EntryDateSelector.tsx": { EntryDateSelector: "DateSelector" },
@@ -86,7 +86,33 @@ test("each populated input has an X that only clears its own value and respects 
   );
 });
 
-test("quick entry keeps amount, content, category and continuous save visible while folding optional fields", () => {
+test("the amount row shows only the formatted number and its clear button, without a unit", () => {
+  const draft = { type: "expense", amount: "", content: "", note: "" };
+  for (const [amount, display] of [
+    ["", ""],
+    ["0", "0"],
+    ["8500", "8,500"],
+    ["536821.50", "536,821.50"],
+    ["1234567890123", "1,234,567,890,123"],
+  ]) {
+    draft.amount = amount;
+    const form = nodes(EntryComposerForm({ composer: { draft } }));
+    const input = form.find((node) => node.type === "TextInput");
+    assert.equal(input.props.placeholder, "금액");
+    assert.equal(input.props.value, display);
+    assert.equal(input.props.style.flex, 1);
+    assert.equal(
+      form.some((node) => node.props.children === "원"),
+      false,
+    );
+    assert.equal(
+      form.some((node) => node.props.accessibilityLabel === "금액 지우기"),
+      Boolean(amount),
+    );
+  }
+});
+
+test("quick entry keeps the memo card directly below the category when details are folded or open", () => {
   const draft = { type: "expense", amount: "", content: "", categoryId: "", note: "" };
   const composer = {
     draft,
@@ -95,7 +121,6 @@ test("quick entry keeps amount, content, category and continuous save visible wh
     },
   };
   let expanded = false;
-  const save = async () => {};
   const render = (overrides = {}) =>
     nodes(
       EntryComposerForm({
@@ -106,7 +131,6 @@ test("quick entry keeps amount, content, category and continuous save visible wh
         onChangeDetailsExpanded: (value) => {
           expanded = value;
         },
-        onSaveAndContinue: save,
         ...overrides,
       }),
     );
@@ -114,17 +138,28 @@ test("quick entry keeps amount, content, category and continuous save visible wh
   const compact = render();
   assert.deepEqual(
     fields(compact).map((node) => node.props.accessibilityLabel),
-    ["금액", "내용"],
+    ["금액", "내용", "메모"],
   );
   assert.equal(fields(compact)[0].props.style.minHeight, fields(compact)[1].props.style.minHeight);
-  assert.ok(compact.some((node) => node.props.children === "원"));
-  assert.ok(compact.some((node) => node.type === "Categories"));
+  const memoCardBelowCategory = (tree) => {
+    const sections = tree[0].props.children;
+    const index = sections.findIndex((node) => node?.type === "Categories");
+    assert.ok(index >= 0);
+    const card = sections[index + 1];
+    assert.ok(nodes(card).includes(fields(tree)[2]));
+    assert.equal(sections[index + 2], detailToggle(tree));
+    return card;
+  };
+  memoCardBelowCategory(compact);
   assert.equal(
     compact.some((node) => node.type === "Details" || node.type === "Assets"),
     false,
   );
-  assert.ok(
-    compact.find((node) => node.props.label === "등록 후 계속 입력").props.onPress === save,
+  assert.deepEqual(
+    compact
+      .filter((node) => node.type === "Pressable")
+      .map((node) => node.props.accessibilityLabel),
+    ["추가 정보"],
   );
   assert.equal(detailToggle(compact).props.accessibilityState.expanded, false);
   detailToggle(render({ disabled: true })).props.onPress();
@@ -134,13 +169,37 @@ test("quick entry keeps amount, content, category and continuous save visible wh
   assert.equal(detailToggle(open).props.accessibilityState.expanded, true);
   assert.equal(open.find((node) => node.type === "Assets").props.visible, true);
   assert.equal(open.find((node) => node.type === "Details").props.composer, composer);
-  const note = fields(open)[2];
-  assert.ok(open.indexOf(note) > open.findIndex((n) => n.type === "Categories"));
-  note.props.onChangeText("카드 영수증");
+  const [amount, , note] = fields(open);
+  const memoCard = memoCardBelowCategory(open);
+  const detailsCard = open[0].props.children.at(-1);
+  assert.equal(nodes(detailsCard).includes(note), false);
+  assert.equal(memoCard.props.style, detailsCard.props.style);
+  assert.equal(
+    nodes(memoCard).some((n) => n.type === "Icon" || n.type === "Text"),
+    false,
+  );
+  const [assets, details] = detailsCard.props.children;
+  assert.equal(assets.type, "Assets");
+  assert.equal(details.type, "Details");
+  assert.ok(detailsCard.props.style.borderRadius > 0);
+  assert.equal(
+    detailsCard.props.style.backgroundColor,
+    load("src/constants/colors.ts").getAppColors().surfaceMuted,
+  );
+  assert.equal(note.props.placeholder, "메모");
+  assert.equal(note.props.style, amount.props.style);
+  assert.equal(note.props.placeholderTextColor, amount.props.placeholderTextColor);
+  assert.equal(note.props.multiline, true);
+  assert.equal(fields(open).filter((field) => field.props.accessibilityLabel === "메모").length, 1);
+  const memo = "카드 영수증\n주말 장보기";
+  note.props.onChangeText(memo);
   detailToggle(open).props.onPress();
-  assert.equal(fields(render()).length, 2);
-  detailToggle(render()).props.onPress();
-  assert.equal(fields(render())[2].props.value, "카드 영수증");
+  const folded = render();
+  assert.equal(fields(folded)[2].props.value, memo);
+  const amended = "수정한 메모";
+  fields(folded)[2].props.onChangeText(amended);
+  detailToggle(folded).props.onPress();
+  assert.equal(fields(render())[2].props.value, amended);
 });
 
 test("repayment selection opens optional inputs and a blocking asset issue stays visible", () => {
@@ -186,10 +245,10 @@ test("repayment selection opens optional inputs and a blocking asset issue stays
   const lockedOpen = render({ detailsExpanded: false, detailsRequired: true });
   assert.equal(detailToggle(lockedOpen), undefined);
   assert.equal(lockedOpen.find((n) => n.type === "Assets").props.visible, true);
-  assert.equal(
-    render({ detailsExpanded: false }).find((n) => n.type === "Assets").props.visible,
-    false,
-  );
+  assert.equal(lockedOpen.filter((n) => n.props.accessibilityLabel === "메모").length, 1);
+  const folded = render({ detailsExpanded: false });
+  assert.equal(folded.filter((n) => n.props.accessibilityLabel === "메모").length, 1);
+  assert.equal(folded.find((n) => n.type === "Assets").props.visible, false);
 });
 
 test("all fields and expanded details update the same draft", () => {
@@ -289,6 +348,7 @@ test("the composer preserves fractional repayment estimates through display and 
   assert.equal(amount().value, "");
   amount().onChangeText("8,500원");
   assert.equal(draft.amount, "8500");
+  assert.equal(amount().value, "8,500");
 });
 
 test("native input flow ends at content and leaves optional memo outside the focus sequence", () => {

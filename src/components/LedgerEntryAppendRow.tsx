@@ -1,5 +1,7 @@
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
+import { useIsFocused } from "@react-navigation/native";
+import { tutorialTargets } from "../lib/tutorialTargets";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { CardSmsClipboardCopy } from "../constants/cardSmsClipboard";
 import { getAppColors } from "../constants/colors";
@@ -43,6 +45,7 @@ export function LedgerEntryAppendRow({
 }: Props) {
   const styles = getStyles();
   useAppTheme();
+  const focused = useIsFocused();
   const progress = useClipboardExpansionAnimation(Boolean(draft));
   const expenseTextStyle = useExpenseTextColor().textStyle;
   const date = formatSelectedDateWithYear(draft?.date ?? selectedDate);
@@ -64,6 +67,7 @@ export function LedgerEntryAppendRow({
     >
       <View pointerEvents="none" style={[styles.outline, draft && styles.previewOutline]} />
       <Pressable
+        {...(focused && tutorialTargets.append)}
         accessibilityRole="button"
         accessibilityState={{ disabled }}
         disabled={disabled}

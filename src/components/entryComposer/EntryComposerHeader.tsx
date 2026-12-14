@@ -22,6 +22,7 @@ export function EntryComposerHeader({
   saving = false,
   actionDisabled = false,
   actionLabel,
+  actionRef,
   actionIcon = "check",
   onAction,
   onClose,
@@ -74,6 +75,7 @@ export function EntryComposerHeader({
       )}
       {onAction ? (
         <Pressable
+          ref={actionRef}
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
           accessibilityState={{ disabled: actionDisabled || saving, busy: saving }}

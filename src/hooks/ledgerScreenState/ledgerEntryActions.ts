@@ -57,7 +57,11 @@ export function createLedgerEntryActions({
   } = editor;
   const { setEntries, removeEntriesFromCache, replaceInstallmentGroupInCache } = entryData;
   const { removeSelectedDateEntries, refreshSelectedDateEntries } = selectedDateData;
-  const handleSaveEntry = async (newDraft?: LedgerEntryDraft, sourceEntry?: LedgerEntry) => {
+  const handleSaveEntry = async (
+    newDraft?: LedgerEntryDraft,
+    sourceEntry?: LedgerEntry,
+    options?: { preserveCalendarDate?: boolean },
+  ) => {
     const savedDraft = newDraft ?? draft;
     const savedEntries = await persistLedgerEntryDraft(
       {
@@ -77,7 +81,7 @@ export function createLedgerEntryActions({
       return [];
     }
 
-    if (sourceEntry) {
+    if (sourceEntry || options?.preserveCalendarDate) {
       return savedEntries;
     } else if (newDraft) {
       handleSelectDate(savedDraft.date);

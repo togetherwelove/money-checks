@@ -1,6 +1,7 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { SettingsGroup } from "./SettingsGroup";
 import { getAppMenuItemId, groupAppMenuItems } from "../../lib/menuItems";
+import { menuTutorialRef } from "../../lib/tutorialTargets";
 import { SettingsActionRow } from "./SettingsActionRow";
 import { RNHostView, VStack } from "@expo/ui/swift-ui";
 import { getNativeSettingsStyles } from "../../constants/nativeSettingsStyles";
@@ -18,6 +19,7 @@ export function SettingsMenuLinks({ sections, onSelect }: SettingsMenuLinksProps
                 {group.items.map((item, index) => (
                   <SettingsActionRow
                     key={getAppMenuItemId(item)}
+                    tutorialRef={menuTutorialRef(getAppMenuItemId(item))}
                     label={item.label}
                     leadingIcon={item.icon}
                     trailingIcon={"targetScreen" in item ? undefined : null}

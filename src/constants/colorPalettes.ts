@@ -21,6 +21,7 @@ export const LightColors = {
   success: "#3CB371",
   expense: "#b8543c",
   expenseSoft: "#fbe8e2",
+  calendarToday: "#d32f2f",
   // Foregrounds specify the surface they are intended to appear on.
   text: "#1f2a28",
   mutedText: "#5f6d68",
@@ -68,6 +69,7 @@ export const DarkColors: ThemeColors = {
   success: "#68cf99",
   expense: "#f09b82",
   expenseSoft: "#3c2822",
+  calendarToday: "#ff6262",
   text: "#edf3ef",
   mutedText: "#b0beb6",
   mutedStrongText: "#9baba2",

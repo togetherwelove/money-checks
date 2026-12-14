@@ -1,19 +1,21 @@
 import { useContext } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { BottomContentInsetContext } from "../contexts/BottomContentInsetContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FooterTabBarUi, resolveFooterTabBarHeight } from "../constants/menu";
+import { FooterTabBarUi } from "../constants/menu";
 
-export function AppFooterContentInset() {
+export function AppFooterContentInset({
+  reserveHomeActions = false,
+}: {
+  reserveHomeActions?: boolean;
+} = {}) {
   const safeAreaInsets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
   const contentInset = useContext(BottomContentInsetContext);
   const height =
-    contentInset ??
-    safeAreaInsets.bottom +
-      FooterTabBarUi.barBottomInset +
-      resolveFooterTabBarHeight(fontScale) +
+    (reserveHomeActions ? null : contentInset) ??
+    Math.max(safeAreaInsets.bottom, FooterTabBarUi.bottomGap) +
+      FooterTabBarUi.buttonSize +
       FooterTabBarUi.contentBottomGap;
 
   return <View pointerEvents="none" style={[styles.inset, { height }]} />;

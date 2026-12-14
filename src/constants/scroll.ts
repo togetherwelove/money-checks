@@ -8,7 +8,6 @@ export const AppScrollBehavior = {
 } as const satisfies ScrollViewProps;
 
 export const EntryListScrollUi = {
-  firstEntryPreviewMs: 650,
   loadMoreThreshold: 0.4,
 } as const;
 

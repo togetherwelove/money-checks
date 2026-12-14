@@ -9,6 +9,7 @@ import { getAppColors } from "../../constants/colors";
 import { AppMessages } from "../../constants/messages";
 import { ShareLedgerMessages } from "../../constants/shareLedgerMessages";
 import { copyLedgerShareCode } from "../../lib/copyLedgerShareCode";
+import { tutorialTargets } from "../../lib/tutorialTargets";
 import type { LedgerBook } from "../../types/ledgerBook";
 import type {
   LedgerBookJoinApprovalAttempt,
@@ -82,7 +83,7 @@ export function SharedLedgerBookCard({
   return (
     <View style={getSettingsGroupStyles().sections}>
       {shareCode ? (
-        <View style={getSettingsGroupStyles().section}>
+        <View {...tutorialTargets.copy} style={getSettingsGroupStyles().section}>
           <ActionButton
             shape="capsule"
             label={ShareLedgerMessages.copyCodeAction}

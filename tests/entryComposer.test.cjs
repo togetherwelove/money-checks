@@ -20,8 +20,8 @@ test("only saved details or a repayment expand an entry, including the most rece
     ),
     false,
   );
+  assert.equal(hasEntryComposerDetails({ ...draft, note: "가족 모임" }, "self"), false);
   for (const details of [
-    { note: "가족 모임" },
     { assetLink: { cashAssetId: "cash" } },
     { assetLink: { loanAssetId: "loan" } },
     { categoryId: AssetLinkConfig.loanCategoryId },

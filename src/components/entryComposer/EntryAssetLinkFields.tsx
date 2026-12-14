@@ -1,12 +1,12 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { useEffect, useRef } from "react";
 import { randomUUID } from "expo-crypto";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { AssetLinkConfig as Config, AssetLinkCopy as Copy } from "../../constants/assetLink";
 import { getAssetStyles } from "../../constants/assetStyles";
 import { useAssetLinkOptions } from "../../hooks/useAssetLinkOptions";
 import type { useEntryComposer } from "../../hooks/useEntryComposer";
-import { assetBalance, formatAssetAmount, latestValuation } from "../../utils/assets";
+import { assetBalance, latestValuation } from "../../utils/assets";
 import {
   entryAssetLinkError,
   estimateLoanFromSettings,
@@ -14,8 +14,17 @@ import {
 } from "../../utils/loanRepayment";
 import { AssetLinkMenu } from "../assets/AssetLinkMenu";
 import { resolveDisplayCurrency } from "../../lib/currencyPreference";
-import { AssetCopy } from "../../constants/assets";
-import { AssetConfig } from "../../constants/assets";
+import { AssetConfig, AssetCopy } from "../../constants/assets";
+import { getEntryDetailContainerStyle } from "../../constants/entryDetailStyles";
+import { EntryRepaymentFields } from "./EntryRepaymentFields";
+
+function AssetNotice({ children, warning = false }: { children: string; warning?: boolean }) {
+  return (
+    <View style={getEntryDetailContainerStyle()}>
+      <Text style={warning ? getAssetStyles().error : getAssetStyles().hint}>{children}</Text>
+    </View>
+  );
+}
 
 export function EntryAssetLinkFields({
   composer,
@@ -127,10 +136,10 @@ export function EntryAssetLinkFields({
   // Preserve the auto-selection guard if the user folds and reopens a repayment.
   if (!visible) return null;
   if (resolveDisplayCurrency() !== AssetConfig.currency)
-    return repayment || link ? <Text style={getAssetStyles().hint}>{Copy.currency}</Text> : null;
+    return repayment || link ? <AssetNotice>{Copy.currency}</AssetNotice> : null;
   if (!canLinkAssets)
     return link ? (
-      <View style={getAssetStyles().section}>
+      <View style={getEntryDetailContainerStyle()}>
         <Text style={getAssetStyles().hint}>{Copy.personalOnly}</Text>
         <Text style={getAssetStyles().hint}>{Copy.disconnectHint}</Text>
         <Pressable
@@ -143,10 +152,7 @@ export function EntryAssetLinkFields({
         </Pressable>
       </View>
     ) : null;
-  if (loading)
-    return repayment || link ? (
-      <Text style={getAssetStyles().hint}>{AssetCopy.loading}</Text>
-    ) : null;
+  if (loading) return repayment || link ? <AssetNotice>{AssetCopy.loading}</AssetNotice> : null;
   if (
     link &&
     [link.cashAssetId, link.loanAssetId].some(
@@ -154,10 +160,10 @@ export function EntryAssetLinkFields({
     ) &&
     !error
   )
-    return <Text style={getAssetStyles().hint}>{AssetCopy.privateLink}</Text>;
+    return <AssetNotice>{AssetCopy.privateLink}</AssetNotice>;
   if (!cash.length && !loans.length && !error && !link)
     return repayment && members.length <= 1 ? (
-      <Text style={getAssetStyles().error}>{Copy.loanRequired}</Text>
+      <AssetNotice warning>{Copy.loanRequired}</AssetNotice>
     ) : null;
   const valuation = link?.loanAssetId
     ? latestValuation(portfolio.valuations, link.loanAssetId)
@@ -165,106 +171,94 @@ export function EntryAssetLinkFields({
   const balance = link?.loanAssetId ? assetBalance(portfolio, link.loanAssetId, editingEntryId) : 0;
   const details = valuation?.details;
   const suggestion = details ? estimateLoanFromSettings(balance, details, draft.date) : null;
+  const validationError = entryAssetLinkError(
+    draft,
+    portfolio,
+    editingEntryId,
+    members.length <= 1,
+  );
+
+  function applySuggestion() {
+    if (!suggestion || !link) return;
+    const principal = draft.amount
+      ? Math.max(
+          0,
+          Number(draft.amount) - Number(suggestion.interest) - Number(link.fee || 0),
+        ).toFixed(Config.moneyDecimals)
+      : suggestion.principal;
+    if (!draft.amount) update("amount", suggestion.total);
+    change({ principal });
+  }
+
   return (
-    <View style={getAssetStyles().section} pointerEvents={disabled ? "none" : "auto"}>
+    <View pointerEvents={disabled ? "none" : "auto"}>
       {error ? (
-        <Pressable accessibilityRole="button" onPress={retry}>
-          <Text style={getAssetStyles().error}>
-            {Copy.loadError}
-            {Copy.retry}
-          </Text>
-        </Pressable>
+        <View style={getEntryDetailContainerStyle()}>
+          <Pressable accessibilityRole="button" onPress={retry} style={getAssetStyles().row}>
+            <Text style={getAssetStyles().error}>
+              {Copy.loadError}
+              {Copy.retry}
+            </Text>
+          </Pressable>
+        </View>
       ) : null}
       {draft.installmentMonths > 1 ? (
-        <Text style={getAssetStyles().hint}>{Copy.oneTime}</Text>
+        <AssetNotice warning={Boolean(validationError)}>{Copy.oneTime}</AssetNotice>
       ) : (
         <>
           {cash.length || link?.cashAssetId ? (
-            <AssetLinkMenu
-              inline
-              label={draft.type === "income" ? Copy.deposit : Copy.withdrawal}
-              value={link?.cashAssetId}
-              options={cash}
-              disabled={disabled}
-              onChange={(id) => change({ cashAssetId: id })}
-            />
+            <View style={getEntryDetailContainerStyle()}>
+              <AssetLinkMenu
+                inline
+                label={draft.type === "income" ? Copy.deposit : Copy.withdrawal}
+                value={link?.cashAssetId}
+                options={cash}
+                disabled={disabled}
+                onChange={(id) => change({ cashAssetId: id })}
+              />
+            </View>
           ) : null}
           {repayment ? (
             <>
-              <AssetLinkMenu
-                inline
-                label={Copy.loan}
-                value={link?.loanAssetId}
-                options={loans}
-                disabled={disabled}
-                onChange={selectLoan}
-              />
-              {link?.loanAssetId ? (
-                <>
-                  {suggestion ? (
+              <View style={getEntryDetailContainerStyle()}>
+                <AssetLinkMenu
+                  inline
+                  label={Copy.loan}
+                  value={link?.loanAssetId}
+                  options={loans}
+                  disabled={disabled}
+                  onChange={selectLoan}
+                />
+                {link?.loanAssetId ? (
+                  suggestion ? (
                     <Pressable
                       accessibilityRole="button"
                       disabled={disabled}
                       style={getAssetStyles().row}
-                      onPress={() => {
-                        const principal = draft.amount
-                          ? Math.max(
-                              0,
-                              Number(draft.amount) -
-                                Number(suggestion.interest) -
-                                Number(link.fee || 0),
-                            ).toFixed(Config.moneyDecimals)
-                          : suggestion.principal;
-                        if (!draft.amount) update("amount", suggestion.total);
-                        change({ principal });
-                      }}
+                      onPress={applySuggestion}
                     >
                       <Text style={getAssetStyles().action}>{Copy.suggest}</Text>
                     </Pressable>
                   ) : (
                     <Text style={getAssetStyles().hint}>{Copy.manual}</Text>
-                  )}
-                  {[
-                    { key: "principal", label: Copy.principal },
-                    { key: "fee", label: Copy.fee },
-                  ].map((field) => (
-                    <View key={field.key} style={getAssetStyles().section}>
-                      <Text style={getAssetStyles().label}>{field.label}</Text>
-                      <TextInput
-                        accessibilityLabel={field.label}
-                        keyboardType="decimal-pad"
-                        clearButtonMode="while-editing"
-                        editable={!disabled}
-                        value={link[field.key as "principal" | "fee"]}
-                        style={getAssetStyles().input}
-                        onChangeText={(value) => change({ [field.key]: value })}
-                      />
-                    </View>
-                  ))}
-                  <View style={getAssetStyles().row}>
-                    <Text style={getAssetStyles().label}>{Copy.interest}</Text>
-                    <Text style={getAssetStyles().text}>{repaymentInterest(draft)}</Text>
-                  </View>
-                  <View style={getAssetStyles().row}>
-                    <Text style={getAssetStyles().label}>{Copy.after}</Text>
-                    <Text style={getAssetStyles().text}>
-                      {formatAssetAmount(balance - Number(link.principal || 0))}
-                    </Text>
-                  </View>
-                  <Text style={getAssetStyles().hint}>{Copy.estimate}</Text>
-                  {!link.cashAssetId ? (
-                    <Text style={getAssetStyles().hint}>{Copy.noCash}</Text>
-                  ) : null}
-                </>
+                  )
+                ) : null}
+              </View>
+              {link?.loanAssetId ? (
+                <EntryRepaymentFields
+                  link={link}
+                  balance={balance}
+                  interest={repaymentInterest(draft)}
+                  disabled={disabled}
+                  onChange={change}
+                />
               ) : null}
             </>
           ) : null}
         </>
       )}
-      {entryAssetLinkError(draft, portfolio, editingEntryId, members.length <= 1) ? (
-        <Text style={getAssetStyles().error}>
-          {entryAssetLinkError(draft, portfolio, editingEntryId, members.length <= 1)}
-        </Text>
+      {validationError && validationError !== Copy.oneTime ? (
+        <AssetNotice warning>{validationError}</AssetNotice>
       ) : null}
     </View>
   );

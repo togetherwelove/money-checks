@@ -1,28 +1,17 @@
+import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+
 const REVENUECAT_CUSTOMERS_BASE_URL = "https://api.revenuecat.com/v1/subscribers";
 const ACTIVE_SUBSCRIPTION_TIER = "plus";
 const INACTIVE_SUBSCRIPTION_TIER = "free";
+
+type SubscriptionTier = typeof ACTIVE_SUBSCRIPTION_TIER | typeof INACTIVE_SUBSCRIPTION_TIER;
 
 const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Origin": "*",
 } as const;
 
-type SupabaseAuthUser = {
-  id: string;
-};
-
-type SyncSubscriptionAdminClient = {
-  auth: {
-    getUser: (
-      jwt: string,
-    ) => Promise<{ data: { user: SupabaseAuthUser | null }; error: Error | null }>;
-  };
-  from: (tableName: "profiles") => {
-    update: (values: Record<string, unknown>) => {
-      eq: (column: string, value: string) => Promise<{ data: unknown; error: Error | null }>;
-    };
-  };
-};
+type SyncSubscriptionAdminClient = Pick<SupabaseClient, "auth" | "from">;
 
 type SyncRevenueCatSubscriptionHandlerOptions = {
   createAdminClient: () => SyncSubscriptionAdminClient;
@@ -77,18 +66,21 @@ export async function handleSyncRevenueCatSubscriptionRequest(
       revenueCatSecretApiKey: options.revenueCatSecretApiKey,
     });
 
-    const { error: updateError } = await adminClient
+    // The database can retain a permanent grant after a store subscription expires.
+    const { data: profile, error: updateError } = await adminClient
       .from("profiles")
       .update({ subscription_tier: nextTier })
-      .eq("id", userId);
+      .eq("id", userId)
+      .select("subscription_tier")
+      .single<{ subscription_tier: SubscriptionTier }>();
 
-    if (updateError) {
-      throw updateError;
+    if (updateError || !profile) {
+      throw updateError ?? new Error("Subscription profile was not found.");
     }
 
     return createJsonResponse(200, {
       success: true,
-      subscriptionTier: nextTier,
+      subscriptionTier: profile.subscription_tier,
     });
   } catch (error) {
     console.error("[sync-revenuecat-subscription] unexpected error", error);
@@ -104,7 +96,7 @@ async function fetchRevenueCatSubscriptionTier({
   appUserId: string;
   plusEntitlementId: string;
   revenueCatSecretApiKey: string;
-}): Promise<"free" | "plus"> {
+}): Promise<SubscriptionTier> {
   const response = await fetch(
     `${REVENUECAT_CUSTOMERS_BASE_URL}/${encodeURIComponent(appUserId)}`,
     {

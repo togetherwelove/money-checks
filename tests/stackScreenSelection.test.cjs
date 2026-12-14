@@ -3,23 +3,16 @@ const test = require("node:test");
 const { modules } = require("./annualReportHelpers.cjs");
 
 async function setup() {
-  const { TabRouter, StackRouter, CommonActions, StackActions, TabActions } = await import(
-    "@react-navigation/routers"
-  );
-  const { PrimaryTabRoutes } = modules()("src/app/signedInNavigation.ts");
-  const tabs = TabRouter({ initialRouteName: "calendar-tab", backBehavior: "history" });
-  const tabOptions = {
-    routeNames: Object.values(PrimaryTabRoutes),
-    routeParamList: {},
-    routeGetIdList: {},
-  };
-  const stackOptions = {
+  const { StackRouter, CommonActions, StackActions } = await import("@react-navigation/routers");
+  const router = StackRouter({ initialRouteName: "calendar" });
+  const options = {
     routeNames: [
       "calendar",
-      "all-entries",
       "charts",
-      "share",
+      "assets",
+      "all-entries",
       "all-menu",
+      "share",
       "app-settings",
       "notification-settings",
       "help",
@@ -29,164 +22,97 @@ async function setup() {
     routeParamList: {},
     routeGetIdList: {},
   };
-  const stacks = new Map();
-  let state = tabs.getInitialState(tabOptions);
-  state.routes = state.routes.map((route) => {
-    const screen = Object.keys(PrimaryTabRoutes).find(
-      (screen) => PrimaryTabRoutes[screen] === route.name,
-    );
-    const router = StackRouter({ initialRouteName: screen });
-    const child = router.getInitialState(stackOptions);
-    stacks.set(child.key, router);
-    return { ...route, state: child };
-  });
+  let state = router.getInitialState(options);
   const actions = [];
   const navigation = {
     getRootState: () => state,
     dispatch(action) {
       actions.push(action);
-      if (action.target === state.key) state = tabs.getStateForAction(state, action, tabOptions);
-      else {
-        state = {
-          ...state,
-          routes: state.routes.map((route) =>
-            route.state.key === action.target
-              ? {
-                  ...route,
-                  state: stacks
-                    .get(action.target)
-                    .getStateForAction(route.state, action, stackOptions),
-                }
-              : route,
-          ),
-        };
-      }
+      assert.equal(action.target, state.key);
+      state = router.getStateForAction(state, action, options);
       assert.ok(state);
     },
   };
   const { navigateToSingleInstanceStackScreen } = modules({
-    "@react-navigation/native": { CommonActions, StackActions, TabActions },
+    "@react-navigation/native": { CommonActions, StackActions },
   })("src/app/navigateToStackScreen.ts");
   return {
     actions,
-    state: () => state,
+    routes: () => state.routes,
     navigate: (screen, params) => navigateToSingleInstanceStackScreen(navigation, screen, params),
-    goBack: () =>
-      navigation.dispatch({
-        ...CommonActions.goBack(),
-        target: state.routes[state.index].state.key,
-      }),
+    goBack: () => navigation.dispatch({ ...CommonActions.goBack(), target: state.key }),
+    dismiss: () => navigation.dispatch({ ...StackActions.pop(1), target: state.key }),
   };
 }
 
-test("150 primary tab switches retain root route order and each real screen instance without stack resets", async () => {
+test("repeated sheet presentations, X, native swipe and notification returns keep the same home instance", async () => {
   const ui = await setup();
-  const original = ui.state().routes;
+  const original = ui.routes()[0];
   for (let cycle = 0; cycle < 50; cycle++) {
-    for (const target of ["all-entries", "charts", "calendar"]) {
-      ui.navigate(target);
-      const state = ui.state();
-      const active = state.routes[state.index];
-      assert.equal(active.state.routes[active.state.index].name, target);
+    for (const screen of ["charts", "assets"]) {
+      ui.navigate(screen);
+      ui.navigate(screen);
       assert.deepEqual(
-        state.routes.map((route) => route.key),
-        original.map((route) => route.key),
+        ui.routes().map((r) => r.name),
+        ["calendar", screen],
       );
-      state.routes.forEach((route, index) =>
-        assert.equal(route.state.routes[0].key, original[index].state.routes[0].key),
-      );
+      if (cycle % 2 === 0) ui.goBack();
+      else ui.dismiss();
+      assert.equal(ui.routes()[0].key, original.key);
+      assert.equal(ui.routes().length, 1);
     }
   }
-  assert.ok(ui.actions.every((action) => action.type === "JUMP_TO"));
+  ui.navigate("charts");
+  ui.navigate("calendar");
+  assert.equal(ui.routes().length, 1);
+  assert.equal(ui.routes()[0].key, original.key);
+  assert.ok(ui.actions.every((action) => action.type !== "RESET"));
 });
 
-test("report category shortcuts pass the filters to the existing all-entries tab", async () => {
+test("analysis filters stay on their original sheet and never replace or modify the calendar", async () => {
   const ui = await setup();
-  ui.navigate("all-entries");
-  const original = ui.state().routes[ui.state().index].state.routes[0];
-  ui.navigate("help");
   ui.navigate("charts");
-  const filter = {
-    bookId: "book",
-    requestId: 1,
-    entryType: "expense",
-    categories: [{ id: "food", label: "식비" }],
-    dateRange: { startDate: "2026-11-01", endDate: "2026-11-30" },
-  };
-  const active = () => ui.state().routes[ui.state().index];
-  ui.navigate("all-entries", { reportCategoryFilter: filter });
-  assert.equal(active().name, "entries-tab");
-  assert.equal(active().state.routes.length, 1);
-  assert.equal(active().state.routes[0].key, original.key);
-  assert.deepEqual(active().state.routes[0].params.reportCategoryFilter, filter);
-
+  const chart = ui.routes()[1];
+  for (const requestId of [1, 2]) {
+    const filter = {
+      bookId: "book",
+      requestId,
+      entryType: "expense",
+      categories: [{ id: "food", label: "식비" }],
+    };
+    ui.navigate("charts", { reportCategoryFilter: filter });
+    assert.equal(ui.actions.at(-1).type, "SET_PARAMS");
+    assert.equal(ui.routes().length, 2);
+    assert.equal(ui.routes()[1].key, chart.key);
+    assert.equal(ui.routes()[1].params.reportCategoryFilter, filter);
+    assert.equal(ui.routes()[0].params, undefined);
+  }
+  ui.dismiss();
   ui.navigate("charts");
-  const repeat = {
-    ...filter,
-    requestId: 2,
-    entryType: "income",
-    categories: [{ id: "salary", label: "월급" }],
-  };
-  ui.navigate("all-entries", { reportCategoryFilter: repeat });
-  assert.equal(ui.actions.at(-1).type, "SET_PARAMS");
-  assert.deepEqual(active().state.routes[0].params.reportCategoryFilter, repeat);
+  assert.equal(ui.routes()[1].params, undefined);
 });
 
-test("secondary navigation targets only the active tab stack and returns to an existing screen with popTo", async () => {
+test("search, menu, sharing, settings and nested help return to their original routes", async () => {
   const ui = await setup();
-  ui.navigate("all-entries");
+  const original = ui.routes()[0].key;
+  ui.navigate("all-entries", { autoFocusSearch: true });
+  assert.equal(ui.routes()[1].params.autoFocusSearch, true);
+  ui.goBack();
+  ui.navigate("all-menu");
+  const menu = ui.routes()[1].key;
+  for (const screen of ["app-settings", "notification-settings", "share"]) {
+    ui.navigate(screen);
+    assert.equal(ui.routes()[2].name, screen);
+    ui.goBack();
+    assert.equal(ui.routes().at(-1).key, menu);
+  }
   ui.navigate("help");
-  const active = ui.state().routes[ui.state().index];
-  const help = active.state.routes.at(-1);
+  const help = ui.routes().at(-1).key;
   ui.navigate("help-faq");
   ui.navigate("help");
   assert.equal(ui.actions.at(-1).type, "POP_TO");
-  assert.equal(ui.state().routes[ui.state().index].state.routes.at(-1).key, help.key);
+  assert.equal(ui.routes().at(-1).key, help);
   ui.navigate("calendar");
-  assert.equal(ui.state().routes[0].state.routes.length, 1);
-  const entries = ui.state().routes.find((route) => route.name === "entries-tab");
-  assert.equal(entries.state.routes.at(-1).key, help.key);
-  ui.navigate("all-entries");
-  assert.equal(ui.state().routes[ui.state().index].state.routes.length, 1);
-  assert.equal(
-    ui.actions.some((action) => action.type === "RESET"),
-    false,
-  );
-});
-
-test("book sharing opens under all menu even when requested from another tab", async () => {
-  const ui = await setup();
-  ui.navigate("all-menu");
-  ui.navigate("help");
-  ui.navigate("help-faq");
-  assert.equal(ui.state().routes[ui.state().index].name, "settings-tab");
-  ui.navigate("calendar");
-  ui.navigate("share");
-  assert.equal(ui.state().routes[ui.state().index].name, "settings-tab");
-  assert.equal(ui.state().routes[ui.state().index].state.routes.at(-1).name, "share");
-  assert.equal(
-    ui.state().routes.some((route) => route.name === "books-tab"),
-    false,
-  );
-  ui.navigate("all-menu");
-  const active = ui.state().routes[ui.state().index];
-  assert.equal(active.name, "settings-tab");
-  assert.equal(active.state.routes.length, 1);
-  assert.equal(active.state.routes[0].name, "all-menu");
-});
-
-test("display and notification settings push above all menu and return to the same root", async () => {
-  const ui = await setup();
-  ui.navigate("all-menu");
-  const root = ui.state().routes[ui.state().index].state.routes[0];
-  for (const screen of ["app-settings", "notification-settings", "share"]) {
-    ui.navigate(screen);
-    const active = ui.state().routes[ui.state().index];
-    assert.equal(active.name, "settings-tab");
-    assert.equal(active.state.routes.length, 2);
-    assert.equal(active.state.routes[1].name, screen);
-    ui.goBack();
-    assert.equal(ui.state().routes[ui.state().index].state.routes[0].key, root.key);
-    assert.equal(ui.state().routes[ui.state().index].state.routes.length, 1);
-  }
+  assert.equal(ui.routes().length, 1);
+  assert.equal(ui.routes()[0].key, original);
 });

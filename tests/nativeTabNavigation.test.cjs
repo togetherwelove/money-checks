@@ -3,157 +3,108 @@ const test = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
 const jsx = (type, props) => ({ type, props });
 
-test("iOS uses native symbol tabs for five destinations and forwards the in-list append row", () => {
-  const load = modules({
-    "react/jsx-runtime": { jsx, jsxs: jsx },
-    "@react-navigation/bottom-tabs/unstable": {
-      createNativeBottomTabNavigator: () => ({ Navigator: "NativeTabs", Screen: "Tab" }),
-    },
-    "src/app/SignedInStackNavigator.tsx": { SignedInStackNavigator: "Stack" },
-    "src/app/NativeTabScene.tsx": { NativeTabScene: "Scene" },
+test("the two sheet shortcuts leave the selected day intact, and only Today changes it", (t) => {
+  t.mock.timers.enable({
+    apis: ["Date", "setTimeout"],
+    now: new Date(2026, 11, 31, 23, 59, 59).getTime(),
   });
-  const { SignedInTabNavigator } = load("src/app/SignedInTabNavigator.ios.tsx");
-  const { PrimaryTabRoutes } = load("src/app/signedInNavigation.ts");
-  const append = jsx("Append", {});
-  const tree = SignedInTabNavigator({ badges: [], disabled: false, entryAppend: append });
-  assert.equal(tree.type, "NativeTabs");
-  assert.equal(tree.props.children.length, 5);
-  const reportTab = tree.props.children.find((tab) => tab.props.name === PrimaryTabRoutes.charts);
-  assert.equal(reportTab.props.options.tabBarLabel, "분석");
-  for (const tab of tree.props.children) {
-    assert.equal(tab.props.options.tabBarIcon({ focused: false }).type, "sfSymbol");
-    assert.equal(tab.props.children().props.children.props.entryAppend, append);
-  }
-});
+  const state = hooks();
+  const load = modules({
+    react: { ...state.react, useLayoutEffect: state.react.useEffect },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": {
+      View: "View",
+      Text: "Text",
+      Pressable: "Pressable",
+      StyleSheet: { hairlineWidth: 1, create: (value) => value },
+    },
+    "../components/AppBannerAd": { AppBannerAd: "Banner" },
+    "../components/AppBottomNavigation": { AppBottomNavigation: "HomeActions" },
+    "../components/MonthCalendarPager": { MonthCalendarPager: "Calendar" },
+    "src/components/MonthlySummary.tsx": { MonthlySummary: "Summary" },
+    "src/components/WeekdayHeader.tsx": { WeekdayHeader: "Weekdays" },
+    "src/components/ScreenLoadingOverlay.tsx": { ScreenLoadingOverlay: "Loading" },
+    "src/components/homeScreen/HomeAdaptiveLayout.tsx": { HomeAdaptiveLayout: "Layout" },
+    "src/components/homeScreen/HomeYearButton.tsx": { HomeYearButton: "YearButton" },
+    "src/components/homeScreen/HomeYearCalendar.tsx": { HomeYearCalendar: "YearCalendar" },
+    "src/components/homeScreen/HomeTransactionList.tsx": { HomeTransactionList: "Transactions" },
+    "src/utils/homeSummary.ts": {
+      resolveDisplayedSummary: () => ({
+        totalExpense: "120원",
+        totalIncome: "300원",
+        balanceAmount: 180,
+      }),
+    },
+  });
+  const { HomeScreen } = load("src/screens/HomeScreen.tsx");
 
-function mount(version = 26, os = "ios", initialIcons = null, loadIcons = async () => null) {
-  const state = hooks(),
-    opened = [],
+  const opened = [],
+    dates = [],
     heights = [];
-  const load = modules({
-    react: state.react,
-    "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { Platform: { OS: os, Version: version } },
-    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 34 }) },
-    "@react-navigation/bottom-tabs/unstable": {
-      createNativeBottomTabNavigator: () => ({ Navigator: "NativeTabs", Screen: "Tab" }),
-    },
-    "src/app/SignedInStackNavigator.tsx": { SignedInStackNavigator: "Stack" },
-    "src/app/NativeTabScene.tsx": { NativeTabScene: "Scene" },
-    "src/components/SessionLoadingScreen.tsx": { SessionLoadingScreen: "Loading" },
-    "src/lib/nativeBottomNavigationIcons.ts": {
-      getCachedNativeBottomNavigationIcons: () =>
-        typeof initialIcons === "function" ? initialIcons() : initialIcons,
-      loadNativeBottomNavigationIcons: loadIcons,
-    },
-  });
-  const { SignedInTabNavigator } = load("src/app/SignedInTabNavigator.native.tsx");
+  const header = { headerRight: () => "SearchMenu" };
   const props = {
-    disabled: false,
-    badges: ["all-entries"],
-    onOpenEntry: () => opened.push("entry"),
+    state: {
+      isLoading: false,
+      selectedDate: "2024-02-29",
+      visibleMonth: new Date(2024, 1, 1),
+      selectedEntries: [],
+      handleSelectDate: (date) => dates.push(date),
+    },
+    setHeaderOptions(options) {
+      Object.assign(header, options);
+    },
+    onSelectCalendarDate: (date) => dates.push(date),
+    onOpenSheet: (name) => opened.push(name),
     onFooterHeightChange: (height) => heights.push(height),
   };
-  return {
-    render: (extra) => state.render(() => SignedInTabNavigator({ ...props, ...extra })),
-    opened,
-    heights,
-    unmount: state.unmount,
-  };
-}
-
-test("guest tabs keep native navigation and render no signed-in stack", () => {
-  const ui = mount();
-  const screens = [];
-  const tree = ui.render({
-    renderGuestScreen: (screen) => {
-      screens.push(screen);
-      return jsx("Guest", { screen });
-    },
-  });
-  for (const tab of tree.props.children) {
-    const scene = tab.props.children();
-    assert.equal(scene.type, "Scene");
-    assert.equal(scene.props.children.type, "Guest");
+  const home = () => state.render(() => HomeScreen(props)).props.children;
+  const controls = () => home().find((node) => node?.type === "HomeActions").props;
+  const actions = controls();
+  actions.onLayout({ nativeEvent: { layout: { height: 78 } } });
+  assert.deepEqual(heights, [78]);
+  for (const screen of ["charts", "assets"]) {
+    actions.onSelect(screen);
+    assert.equal(home()[1].props.renderTransactions().props.selectedDate, "2024-02-29");
   }
-  assert.deepEqual(screens, ["calendar", "all-entries", "charts", "assets", "all-menu"]);
-  ui.unmount();
-});
-
-test("the official native tabs own all five destination stacks and render them eagerly", () => {
-  const ui = mount();
-  const tree = ui.render();
-  assert.equal(tree.type, "NativeTabs");
-  assert.equal(tree.props.initialRouteName, "calendar-tab");
-  assert.equal(tree.props.screenOptions.lazy, false);
-  assert.equal(tree.props.screenOptions.headerShown, false);
-  const tabs = tree.props.children;
-  assert.deepEqual(
-    Array.from(tabs, (tab) => tab.props.name),
-    ["calendar-tab", "entries-tab", "charts-tab", "assets-tab", "settings-tab"],
-  );
-  assert.deepEqual(
-    Array.from(tabs, (tab) => tab.props.children().props.children.props.initialScreen),
-    ["calendar", "all-entries", "charts", "assets", "all-menu"],
-  );
-  assert.ok(tabs.every((tab) => tab.props.children().type === "Scene"));
-  assert.ok(tabs.every((tab) => tab.props.children().props.children.type === "Stack"));
-  assert.equal(tabs.length, 5);
-  assert.ok(tabs.every((tab) => tab.props.options.tabBarSelectionEnabled));
-  assert.equal(tabs[1].props.options.tabBarBadge, " ");
-  const blocked = ui.render({ disabled: true });
-  assert.ok(blocked.props.children.every((tab) => !tab.props.options.tabBarSelectionEnabled));
-  ui.unmount();
-});
-
-test("the first visible native tabs use final icon images without a symbol-to-image flash", async () => {
-  let resolve;
-  const pending = new Promise((done) => {
-    resolve = done;
-  });
-  const ui = mount(
-    26,
-    "ios",
-    () => undefined,
-    () => pending,
-  );
-  assert.equal(ui.render().type, "Loading");
-  resolve({
-    tabs: Array.from({ length: 5 }, (_, index) => ({
-      normal: { uri: `normal-${index}` },
-      selected: { uri: `selected-${index}` },
-    })),
-    add: { uri: "add" },
-  });
-  await pending;
-  const tree = ui.render();
-  assert.equal(tree.type, "NativeTabs");
-  tree.props.children.forEach((tab, index) => {
-    assert.equal(tab.props.options.tabBarIcon({ focused: false }).source.uri, `normal-${index}`);
-    assert.equal(tab.props.options.tabBarIcon({ focused: true }).source.uri, `selected-${index}`);
-  });
-  ui.unmount();
-});
-
-test("icon generation shares pending work and cached assets across tab navigator mounts", async () => {
-  let calls = 0;
-  const load = modules({
-    "@expo/vector-icons": {
-      MaterialCommunityIcons: {
-        getImageSource: async (name) => {
-          calls++;
-          return { uri: name };
-        },
-      },
-    },
-  });
-  const icons = load("src/lib/nativeBottomNavigationIcons.ts");
-  const first = icons.loadNativeBottomNavigationIcons();
-  assert.equal(icons.loadNativeBottomNavigationIcons(), first);
-  const assets = await first;
-  assert.equal(calls, 10);
-  assert.equal(icons.getCachedNativeBottomNavigationIcons(), assets);
-  assert.equal(await icons.loadNativeBottomNavigationIcons(), assets);
+  assert.deepEqual(opened, ["charts", "assets"]);
+  assert.deepEqual(dates, []);
+  assert.equal(actions.isTodaySelected, false);
+  actions.onSelect("calendar");
+  props.state.visibleMonth = new Date(2026, 11, 1);
+  props.state.selectedDate = "2026-12-31";
+  assert.equal(controls().isTodaySelected, true);
+  assert.equal(controls().disabled, false);
+  t.mock.timers.tick(1000);
+  assert.equal(controls().isTodaySelected, false);
+  actions.onSelect("calendar");
+  assert.deepEqual(dates, ["2026-12-31", "2027-01-01"]);
+  props.state.visibleMonth = new Date(2027, 0, 1);
+  props.state.selectedDate = "2027-01-02";
+  assert.equal(controls().isTodaySelected, false);
+  props.state.selectedDate = "2027-01-01";
+  assert.equal(controls().isTodaySelected, true);
+  header.headerLeft().props.onPress();
+  const annual = home().find((node) => node?.type === "YearCalendar");
+  assert.equal(controls().isTodaySelected, false);
+  let jumps = 0;
+  annual.props.ref.current = { scrollToToday: () => jumps++ };
+  assert.equal(header.headerLeft, undefined);
+  assert.equal(header.headerRight(), "SearchMenu");
+  for (const screen of ["charts", "assets", "calendar"]) {
+    controls().onSelect(screen);
+    assert.equal(home()[0].props.initialMonth, annual.props.initialMonth);
+  }
+  assert.equal(jumps, 1);
+  assert.deepEqual(opened.splice(2), ["charts", "assets"]);
+  assert.equal(dates.length, 2);
+  props.navigationDisabled = true;
+  assert.equal(controls().disabled, true);
+  controls().onSelect("calendar");
+  controls().onSelect("assets");
+  assert.equal(dates.length, 2);
+  assert.equal(opened.length, 2);
+  assert.equal(jumps, 1);
+  state.unmount();
 });
 
 test("book management refreshes when focused and releases its view when another tab opens", () => {

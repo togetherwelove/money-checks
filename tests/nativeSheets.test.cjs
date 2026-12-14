@@ -28,6 +28,7 @@ function setup(os = "ios") {
     "src/components/ModalCloseButton.tsx": { ModalCloseButton: "Close" },
     "src/components/entryComposer/EntryComposerHeader.tsx": { EntryComposerHeader: "Header" },
     "src/components/EntryInlineDatePicker.tsx": { EntryInlineDatePicker: "DatePicker" },
+    "src/components/allEntries/EntrySearchHeader.tsx": { EntrySearchHeader: "SearchHeader" },
     "src/components/ActionButton.tsx": { ActionButton: "ActionButton" },
     "src/components/IconActionButton.tsx": { IconActionButton: "IconActionButton" },
     "src/constants/subscription.ts": {

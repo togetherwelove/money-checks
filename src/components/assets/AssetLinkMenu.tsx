@@ -7,15 +7,13 @@ import { AppSettingsUi } from "../../constants/appSettings";
 import { getAppColors } from "../../constants/colors";
 import {
   EntryDetailRowStyle,
-  getEntryDetailContainerStyle,
+  EntryDetailValueActionStyle,
   getEntryDetailLabelStyle,
   getEntryDetailValueStyle,
 } from "../../constants/entryDetailStyles";
-import { SettingValueActionStyle } from "../../constants/uiStyles";
 import { Feather } from "../AppIcons";
 
-const entryMenuRow = { ...EntryDetailRowStyle, ...SettingValueActionStyle, flexShrink: 1 };
-const shrink = { flexShrink: 1 };
+const shrink = { flexShrink: 1, minWidth: 0 };
 
 export function AssetLinkMenu({
   label,
@@ -36,12 +34,13 @@ export function AssetLinkMenu({
   const selected = options.find((option) => option.id === value);
   const displayValue = selected?.name ?? (value ? Copy.unavailable : Copy.none);
   return (
-    <View
-      style={
-        inline ? [getEntryDetailContainerStyle(), EntryDetailRowStyle] : getAssetStyles().section
-      }
-    >
-      <Text style={inline ? getEntryDetailLabelStyle() : getAssetStyles().label}>{label}</Text>
+    <View style={inline ? EntryDetailRowStyle : getAssetStyles().section}>
+      <Text
+        numberOfLines={inline ? 1 : undefined}
+        style={inline ? getEntryDetailLabelStyle() : getAssetStyles().label}
+      >
+        {label}
+      </Text>
       <MenuView
         style={inline ? shrink : undefined}
         actions={[
@@ -63,13 +62,11 @@ export function AssetLinkMenu({
           accessibilityRole="button"
           accessibilityLabel={label}
           accessibilityValue={{ text: displayValue }}
-          style={inline ? entryMenuRow : getAssetStyles().row}
+          style={inline ? EntryDetailValueActionStyle : getAssetStyles().row}
         >
           <Text
             style={
-              inline
-                ? [getEntryDetailValueStyle(), shrink]
-                : [getAssetStyles().text, getAssetStyles().grow]
+              inline ? getEntryDetailValueStyle() : [getAssetStyles().text, getAssetStyles().grow]
             }
             numberOfLines={inline ? 1 : undefined}
           >

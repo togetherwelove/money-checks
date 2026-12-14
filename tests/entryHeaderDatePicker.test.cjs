@@ -9,75 +9,78 @@ const flatten = (node) =>
       ? [node, ...flatten(node.props.children)]
       : [];
 
+const get = (nodes, type) => nodes.find((node) => node.type === type)?.props;
+const modifier = (nodes, name) =>
+  get(nodes, "DatePicker").modifiers.find((item) => item.name === name)?.value;
+
+function mountPicker(platform) {
+  const state = hooks();
+  const load = modules({
+    react: state.react,
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": {
+      View: "View",
+      Pressable: "Trigger",
+      Text: "Text",
+      Keyboard: { dismiss() {} },
+      StyleSheet: { create: (x) => x },
+    },
+    "@react-native-community/datetimepicker": { __esModule: true, default: "Dialog" },
+    "@expo/ui/swift-ui": { Host: "Host", DatePicker: "DatePicker" },
+    "@expo/ui/swift-ui/modifiers": Object.fromEntries(
+      ["accessibilityLabel", "datePickerStyle", "disabled", "font", "labelsHidden"].map((name) => [
+        name,
+        (value) => ({ name, value }),
+      ]),
+    ),
+  });
+  const { EntryHeaderDatePicker } = load(
+    `src/components/entryComposer/EntryHeaderDatePicker${platform === "ios" ? ".ios" : ""}.tsx`,
+  );
+  return {
+    load,
+    render: (props) => flatten(state.render(() => EntryHeaderDatePicker(props))),
+  };
+}
+
 for (const platform of ["ios", "android"]) {
-  test(`${platform} header uses a native date picker, preserves the local date and locks changes`, () => {
-    const state = hooks();
-    const changes = [];
-    const load = modules({
-      react: state.react,
-      "react/jsx-runtime": { jsx, jsxs: jsx },
-      "react-native": {
-        View: "View",
-        Pressable: "Trigger",
-        Text: "Text",
-        Keyboard: { dismiss() {} },
-        StyleSheet: { create: (x) => x },
-      },
-      "@react-native-community/datetimepicker": { __esModule: true, default: "Dialog" },
-      "@expo/ui/swift-ui": { Host: "Host", DatePicker: "DatePicker" },
-      "@expo/ui/swift-ui/modifiers": Object.fromEntries(
-        ["accessibilityLabel", "datePickerStyle", "disabled", "labelsHidden", "font", "tint"].map(
-          (name) => [name, (value) => ({ name, value })],
-        ),
-      ),
-    });
-    const { EntryHeaderDatePicker } = load(
-      `src/components/entryComposer/EntryHeaderDatePicker${platform === "ios" ? ".ios" : ""}.tsx`,
-    );
-    const props = {
-      selectedDate: "2026-11-09",
-      onSelectDate: (date) => changes.push(date),
-      disabled: false,
-      variant: "navigation",
-    };
-    const render = () => flatten(state.render(() => EntryHeaderDatePicker(props)));
+  test(`${platform} keeps the native date picker in the entry sheet`, () => {
+    const { load, render } = mountPicker(platform);
+    const { EntryComposerUi } = load("src/constants/entryComposer.ts");
+    const sheet = render({ selectedDate: "2026-12-31", onSelectDate() {} });
     if (platform === "ios") {
-      const picker = render().find((n) => n.type === "DatePicker");
-      assert.ok(
-        picker.props.modifiers.some((m) => m.name === "datePickerStyle" && m.value === "compact"),
-      );
-      picker.props.onDateChange(new Date(2026, 10, 12));
-      assert.deepEqual(changes, ["2026-11-12"]);
-      props.disabled = true;
-      const locked = render().find((n) => n.type === "DatePicker");
-      assert.ok(locked.props.modifiers.some((m) => m.name === "disabled" && m.value));
-      locked.props.onDateChange(new Date(2026, 10, 13));
+      assert.equal(get(sheet, "Host").style.height, EntryComposerUi.sheetControlSize);
+      assert.equal(get(sheet, "Host").matchContents.horizontal, true);
+      assert.equal(modifier(sheet, "font").size, EntryComposerUi.sheetFieldFontSize);
+      assert.equal(modifier(sheet, "datePickerStyle"), "compact");
+      assert.equal(get(sheet, "DatePicker").selection.getDate(), 31);
+      assert.equal(get(sheet, "DatePicker").selection.getMonth(), 11);
     } else {
-      render()
-        .find((n) => n.type === "Trigger")
-        .props.onPress();
-      render()
-        .find((n) => n.type === "Dialog")
-        .props.onChange({ type: "dismissed" }, new Date(2026, 10, 10));
-      assert.equal(changes.length, 0);
-      render()
-        .find((n) => n.type === "Trigger")
-        .props.onPress();
-      render()
-        .find((n) => n.type === "Dialog")
-        .props.onChange({ type: "set" }, new Date(2026, 10, 12));
-      assert.equal(
-        render().some((n) => n.type === "Dialog"),
-        false,
-      );
+      assert.equal(get(sheet, "Text").children, "2026년 12월 31일(목)");
+      assert.equal(get(sheet, "Text").style.fontSize, EntryComposerUi.sheetFieldFontSize);
+      assert.equal(get(sheet, "Trigger").style.minHeight, EntryComposerUi.sheetControlSize);
+    }
+  });
+
+  test(`${platform} preserves local dates and ignores disabled and cancelled changes`, () => {
+    const changes = [];
+    const { render } = mountPicker(platform);
+    const props = { selectedDate: "2026-11-01", onSelectDate: (date) => changes.push(date) };
+    if (platform === "ios") {
+      get(render(props), "DatePicker").onDateChange(new Date(2026, 10, 12));
       props.disabled = true;
-      render()
-        .find((n) => n.type === "Trigger")
-        .props.onPress();
-      assert.equal(
-        render().some((n) => n.type === "Dialog"),
-        false,
-      );
+      assert.equal(modifier(render(props), "disabled"), true);
+      get(render(props), "DatePicker").onDateChange(new Date(2026, 10, 13));
+    } else {
+      get(render(props), "Trigger").onPress();
+      get(render(props), "Dialog").onChange({ type: "dismissed" }, new Date(2026, 10, 10));
+      assert.deepEqual(changes, []);
+      get(render(props), "Trigger").onPress();
+      get(render(props), "Dialog").onChange({ type: "set" }, new Date(2026, 10, 12));
+      assert.equal(get(render(props), "Dialog"), undefined);
+      props.disabled = true;
+      get(render(props), "Trigger").onPress();
+      assert.equal(get(render(props), "Dialog"), undefined);
     }
     assert.deepEqual(changes, ["2026-11-12"]);
   });

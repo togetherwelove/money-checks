@@ -1,8 +1,9 @@
 import { EntryHeaderDatePicker } from "./EntryHeaderDatePicker";
+import { tutorialTargets } from "../../lib/tutorialTargets";
 import { FrequentEntryPicker } from "./FrequentEntryPicker";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Alert, Keyboard } from "react-native";
-import type { ScrollViewInstance, TextInputInstance } from "react-native";
+import type { TextInputInstance } from "react-native";
 
 import { CardSmsClipboardCopy } from "../../constants/cardSmsClipboard";
 import {
@@ -100,7 +101,6 @@ export function EntryComposer({
   const discardAlertOpen = useRef(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const scrollRef = useRef<ScrollViewInstance>(null);
   const inputRef = useRef<TextInputInstance>(null);
   const contentInputRef = useRef<TextInputInstance>(null);
   const focusTargetRef = useRef(inputRef);
@@ -116,8 +116,8 @@ export function EntryComposer({
     setDraft(next);
     setDetailsExpanded(hasEntryComposerDetails(next, defaultMemberId));
   };
-  const resetDraft = (rememberAsset = false, date = selectedDate) => {
-    composer.reset(rememberAsset, date);
+  const resetDraft = (rememberAsset = false) => {
+    composer.reset(rememberAsset);
     setDetailsExpanded(
       Boolean(rememberAsset ? draft.assetLink?.cashAssetId : composer.recentCashAssetId),
     );
@@ -343,23 +343,18 @@ export function EntryComposer({
   };
   const invalidField = getEntryComposerInvalidField(draft, requireLoan);
   const saveDisabled = locked || Boolean(invalidField);
-  const save = async (continueEntering = false) => {
-    if (saveDisabled || savingRef.current || (continueEntering && sourceEntry)) return;
+  const save = async () => {
+    if (saveDisabled || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     Keyboard.dismiss();
     try {
       if (await onSave(draft, sourceEntry)) {
         if (!mounted.current) return;
-        resetDraft(!sourceEntry, continueEntering ? draft.date : selectedDate);
+        resetDraft(!sourceEntry);
         setSourceEntry(undefined);
         onEntryReviewChange?.(false);
-        if (continueEntering) {
-          focusTargetRef.current = inputRef;
-          scrollRef.current?.scrollTo({ y: 0, animated: false });
-        } else {
-          onComplete?.();
-        }
+        onComplete?.();
         showNativeToast(
           sourceEntry
             ? EntryRegistrationCopy.saveUpdateSuccess
@@ -394,11 +389,9 @@ export function EntryComposer({
         />
       ) : null}
       <EntryComposerForm
-        saveDisabled={saveDisabled}
         detailsExpanded={detailsExpanded}
         detailsRequired={invalidField === "assetLink"}
         onChangeDetailsExpanded={setDetailsExpanded}
-        onSaveAndContinue={sourceEntry ? undefined : () => save(true)}
         frequentEntriesControl={
           !sourceEntry && bookId ? (
             <FrequentEntryPicker
@@ -434,7 +427,7 @@ export function EntryComposer({
   );
   return (
     <EntryComposerSheet
-      scrollRef={scrollRef}
+      isNewEntry={!sourceEntry}
       visible={sheet.visible}
       saving={saving}
       requiresCloseConfirmation={Boolean(hasCloseValues)}
@@ -447,6 +440,7 @@ export function EntryComposer({
       onClose={requestClose}
       header={
         <EntryComposerHeader
+          actionRef={tutorialTargets.save.ref}
           centerContent={
             <EntryHeaderDatePicker
               selectedDate={draft.date}
@@ -459,7 +453,7 @@ export function EntryComposer({
           saving={saving}
           actionDisabled={saveDisabled}
           actionLabel={saving ? Copy.saving : sourceEntry ? Copy.saveEdit : Copy.save}
-          onAction={() => save()}
+          onAction={save}
           onClose={requestClose}
         />
       }

@@ -1,5 +1,6 @@
 import type { AllEntriesDateRange, ReportCategory, ReportMember } from "../../constants/allEntries";
 import { createThemeValue } from "../../lib/appTheme";
+import { tutorialTargets } from "../../lib/tutorialTargets";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { AppScrollBehavior } from "../../constants/scroll";
 import { Feather } from "../AppIcons";
@@ -14,6 +15,8 @@ import {
   formatAllEntriesEntryTypeFilterLabel,
 } from "../../constants/allEntries";
 import { getAppColors } from "../../constants/colors";
+import { HeaderActionUi } from "../../constants/headerActions";
+import { EntrySearchHeader } from "./EntrySearchHeader";
 import { AppLayout } from "../../constants/layout";
 import { getFormInputTextStyle } from "../../constants/uiStyles";
 import type { CategoryDefinition } from "../../types/category";
@@ -29,6 +32,7 @@ type AllEntriesFilterBarProps = {
   onRemoveMember: (key: string) => void;
   entryTypeFilter: AllEntriesEntryTypeFilter;
   onChangeSearchQuery: (searchQuery: string) => void;
+  onCloseSearch?: () => void;
   onOpenFilter: () => void;
   onRemoveCategory: (categoryId: string) => void;
   onRemoveEntryType: () => void;
@@ -46,6 +50,7 @@ export function AllEntriesFilterBar({
   onRemoveMember,
   entryTypeFilter,
   onChangeSearchQuery,
+  onCloseSearch,
   onOpenFilter,
   onRemoveCategory,
   onRemoveEntryType,
@@ -71,38 +76,57 @@ export function AllEntriesFilterBar({
     [categories, reportCategories],
   );
 
+  const filterButton = (
+    <Pressable
+      {...tutorialTargets.filter}
+      accessibilityLabel={AllEntriesFilterCopy.filterAccessibilityLabel}
+      accessibilityRole="button"
+      onPress={onOpenFilter}
+      style={({ pressed }) => [
+        onCloseSearch ? styles.filterIcon : styles.filterButton,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Feather
+        color={getAppColors().text}
+        name="sliders"
+        size={onCloseSearch ? HeaderActionUi.iconSize : AllEntriesFilterUi.iconSize}
+      />
+      {!onCloseSearch && (
+        <Text style={styles.filterButtonLabel}>{AllEntriesFilterCopy.filterLabel}</Text>
+      )}
+      {filterCount > 0 ? (
+        <View style={[styles.filterBadge, onCloseSearch && styles.filterIconBadge]}>
+          <Text style={styles.filterBadgeLabel}>{filterCount}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+
   return (
     <View style={styles.container}>
-      <View style={styles.searchRow}>
-        <TextInput
-          autoCapitalize="none"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-          onChangeText={onChangeSearchQuery}
-          placeholder={AllEntriesFilterCopy.searchPlaceholder}
-          returnKeyType="search"
-          style={styles.searchInput}
+      {onCloseSearch ? (
+        <EntrySearchHeader
           value={searchQuery}
+          onChangeText={onChangeSearchQuery}
+          onClose={onCloseSearch}
+          filterButton={filterButton}
         />
-        <Pressable
-          accessibilityLabel={AllEntriesFilterCopy.filterAccessibilityLabel}
-          accessibilityRole="button"
-          onPress={onOpenFilter}
-          style={({ pressed }) => [styles.filterButton, pressed ? styles.pressed : null]}
-        >
-          <Feather
-            color={getAppColors().primary}
-            name="sliders"
-            size={AllEntriesFilterUi.iconSize}
+      ) : (
+        <View {...tutorialTargets.search} style={styles.searchRow}>
+          <TextInput
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            onChangeText={onChangeSearchQuery}
+            placeholder={AllEntriesFilterCopy.searchPlaceholder}
+            returnKeyType="search"
+            style={styles.searchInput}
+            value={searchQuery}
           />
-          <Text style={styles.filterButtonLabel}>{AllEntriesFilterCopy.filterLabel}</Text>
-          {filterCount > 0 ? (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeLabel}>{filterCount}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-      </View>
+          {filterButton}
+        </View>
+      )}
 
       {filterCount > 0 ? (
         <View style={styles.activeFilterRow}>
@@ -188,6 +212,17 @@ const getStyles = createThemeValue(() =>
       ...getFormInputTextStyle(),
       flex: 1,
       minWidth: 0,
+    },
+    filterIcon: {
+      alignItems: "center",
+      justifyContent: "center",
+      width: HeaderActionUi.buttonSize,
+      height: HeaderActionUi.buttonSize,
+    },
+    filterIconBadge: {
+      position: "absolute",
+      top: 0,
+      right: 0,
     },
     filterButton: {
       alignItems: "center",

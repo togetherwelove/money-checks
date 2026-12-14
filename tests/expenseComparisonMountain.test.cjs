@@ -42,22 +42,36 @@ test("comparison shows only the graphic and gates animation by screen and page v
   state.unmount();
 });
 
-test("switching the comparison changes the copy, color, chart and legend together, then restores the full period", () => {
+test("one card tap switches the caption, graph, legend and zoom hint together", () => {
   const state = hooks();
   const calendar = modules({ "src/lib/currencyPreference.ts": currencyMock })(
     "src/utils/calendar.ts",
   );
   let today = "2026-12-02";
+  let focused = true;
+  let expanded = false;
+  const progress = { interpolate: (config) => config };
   const load = modules({
     react: state.react,
+    "src/components/AppIcons.tsx": { Feather: "Icon" },
+    "src/hooks/useExpenseComparisonMotion.ts": {
+      useExpenseComparisonMotion: (active) => ({
+        progress,
+        expanded,
+        toggleZoom: () => {
+          if (active) expanded = !expanded;
+        },
+      }),
+    },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": {
+      Animated: { Text: "Text", View: "View" },
       View: "View",
       Text: "Text",
-      Switch: "Switch",
+      Pressable: "Pressable",
       StyleSheet: { create: (value) => value },
     },
-    "@react-navigation/native": { useIsFocused: () => true },
+    "@react-navigation/native": { useIsFocused: () => focused },
     "src/utils/calendar.ts": { ...calendar, toIsoDate: () => today },
     "src/components/monthlyInsights/ExpenseComparisonGraphic.tsx": {
       ExpenseComparisonGraphic: "Graphic",
@@ -66,10 +80,8 @@ test("switching the comparison changes the copy, color, chart and legend togethe
   const { MonthlyCashflowSummary } = load(
     "src/components/monthlyInsights/MonthlyCashflowSummary.tsx",
   );
-  const { ExpenseComparisonMountain } = load(
-    "src/components/monthlyInsights/ExpenseComparisonMountain.tsx",
-  );
   const { getAppColors } = load("src/constants/colors.ts");
+  const { ExpenseMountainLayout: plot } = load("src/constants/monthlyInsightCharts.ts");
   const text = (node) =>
     Array.isArray(node)
       ? node.map(text).join("")
@@ -90,51 +102,120 @@ test("switching the comparison changes the copy, color, chart and legend togethe
       { date: "2026-11-03", amount: 200 },
     ],
   };
-  const render = (previousPeriod = "지난달") =>
+  const render = (previousPeriod = "지난달", dailyExpenseComparison = comparison) =>
     state.render(() => {
-      const card = MonthlyCashflowSummary({
+      const summary = MonthlyCashflowSummary({
         expense: { currentAmount: 800, previousAmount: 200 },
         previousPeriod,
-        dailyExpenseComparison: comparison,
-      }).props.children;
-      const [copy, graph, option] = card.props.children;
-      const [sentence, legend] = copy.props.children;
+        dailyExpenseComparison,
+      });
+      const card = summary.type === "View" ? summary : summary.type(summary.props);
+      const content = card.props.children;
+      const [row, footer] = content.props.children;
+      const [copy, graph] = row.props.children;
+      const mountain = graph.type(graph.props);
+      const sentence = copy.props.children;
+      const [legend, hint] = footer.props.children;
+      assert.equal(mountain.type, "View");
+      assert.equal(mountain.props.onPress, undefined);
+      assert.equal(mountain.props.children.type, "Graphic");
       assert.equal(legend.props.comparison, graph.props.comparison);
       assert.equal(legend.props.currentColor, graph.props.currentColor);
+      assert.equal(graph.props.isActive, true);
+      let visible = text(sentence);
+      if (graph.props.zoom) {
+        assert.equal(card.type, "Pressable");
+        assert.equal(content.props.pointerEvents, "none");
+        assert.equal(content.props.accessibilityElementsHidden, true);
+        assert.equal(content.props.importantForAccessibility, "no-hide-descendants");
+        assert.equal(card.props.accessibilityRole, "button");
+        assert.equal(card.props.accessibilityState.expanded, expanded);
+        assert.equal(card.props.accessibilityState.disabled, !focused);
+        assert.equal(
+          card.props.style({ pressed: true })[1].backgroundColor,
+          getAppColors().surfaceStrong,
+        );
+        assert.equal(mountain.props.children.props.zoom, progress);
+        assert.equal(sentence.props.progress, progress);
+        const caption = expanded ? sentence.props.matched : sentence.props.full;
+        visible = caption.prefix + caption.amount + caption.suffix;
+        const period = expanded ? "당일까지 비교" : "전체 기간 비교";
+        assert.equal(
+          card.props.accessibilityValue.text,
+          `${period}, ${visible.replace("\n", " ")}`,
+        );
+        assert.match(card.props.accessibilityHint, expanded ? /축소/ : /확대/);
+        const action = hint.type(hint.props);
+        assert.equal(action.props.onPress, undefined);
+        assert.equal(text(action), expanded ? "축소" : "확대");
+        assert.equal(action.props.children[0].props.name, expanded ? "zoom-out" : "zoom-in");
+      } else {
+        assert.equal(card.type, "View");
+        assert.equal(card.props.onPress, undefined);
+        assert.equal(hint, null);
+        assert.equal(mountain.props.children.props.zoom, undefined);
+      }
       return {
-        sentence: text(sentence),
-        toggle: option?.props.children[1].props,
+        sentence: visible,
+        chartStyle: mountain.props.style,
+        tap: card.props.onPress,
+        disabled: card.props.disabled,
         color: graph.props.currentColor,
-        chart: ExpenseComparisonMountain(graph.props).props.children.props.chart,
+        chart: mountain.props.children.props.chart,
       };
     });
   const initial = render();
-  assert.equal(initial.sentence, "오늘까지 100원\n지난달 총지출보다\n100원 덜 썼어요.");
-  assert.equal(initial.color, getAppColors().income);
-  assert.equal(initial.toggle.value, false);
-  assert.equal(initial.toggle.accessibilityLabel, "11월 1일~11월 2일과 비교");
-  initial.toggle.onValueChange(true);
+  assert.equal(initial.chartStyle.aspectRatio, 1 / plot.heightToWidthRatio);
+  assert.equal(initial.chartStyle.minHeight, plot.minimumHeight);
+  assert.equal(initial.chartStyle.maxHeight, plot.height);
+  assert.equal(initial.sentence, "지난달보다\n100원 덜 썼어요.");
+  assert.equal(render("이전 기간").sentence, "이전 기간보다\n100원 덜 썼어요.");
+  assert.deepEqual(Array.from(initial.color.outputRange), [
+    getAppColors().income,
+    getAppColors().expense,
+  ]);
+  assert.equal(initial.disabled, false);
+  focused = false;
+  const inactive = render();
+  assert.equal(inactive.disabled, true);
+  inactive.tap();
+  assert.equal(expanded, false);
+  focused = true;
+  initial.tap();
   const matched = render();
-  assert.equal(matched.sentence, "오늘까지 100원\n지난달 같은 기간보다\n60원 더 썼어요.");
-  assert.equal(matched.color, getAppColors().expense);
+  assert.equal(matched.chartStyle, initial.chartStyle);
+  assert.equal(matched.sentence, "같은 기간보다\n60원 더 썼어요.");
   assert.equal(matched.chart.currentAmount, 100);
-  assert.equal(matched.chart.previousAmount, 40);
-  assert.equal(matched.chart.dayCount, 2);
-  assert.equal(
-    render("이전 기간").sentence,
-    "오늘까지 100원\n이전 기간 첫 2일보다\n60원 더 썼어요.",
-  );
+  assert.equal(matched.chart.previousAmount, 200);
+  assert.equal(matched.chart.dayCount, 3);
+  assert.equal(matched.chart.scaleX, 2);
+  assert.equal(matched.chart.animationKey, initial.chart.animationKey);
+  assert.equal(render("이전 기간").sentence, matched.sentence);
+  const equal = render("지난달", {
+    ...comparison,
+    previous: comparison.previous.map((day, index) => ({
+      ...day,
+      amount: comparison.current[index].amount,
+    })),
+  });
+  assert.equal(equal.sentence, "지출이 같아요.");
   today = "2026-12-01";
-  assert.equal(render().toggle.accessibilityLabel, "11월 1일과 비교");
-  assert.equal(render().sentence, "오늘까지 25원\n지난달 같은 기간 지출 기록이 없어요.");
+  const firstDay = render();
+  assert.equal(typeof firstDay.tap, "function");
+  assert.equal(firstDay.sentence, "같은 기간 지출이 없어요.");
   today = "2026-12-02";
-  matched.toggle.onValueChange(false);
+  firstDay.tap();
   const restored = render();
+  assert.equal(restored.chartStyle, initial.chartStyle);
   assert.equal(restored.chart.previousAmount, 200);
   assert.equal(restored.sentence, initial.sentence);
-  restored.toggle.onValueChange(true);
+  restored.tap();
   today = "2026-12-03";
-  assert.equal(render().toggle, undefined);
+  assert.equal(render().tap, undefined);
   assert.equal(render().sentence, "지난달보다\n600원 더 썼어요.");
+  today = "2026-11-30";
+  assert.equal(render().tap, undefined);
+  today = "2026-12-02";
+  assert.equal(render("지난달", { ...comparison, previous: [] }).tap, undefined);
   state.unmount();
 });

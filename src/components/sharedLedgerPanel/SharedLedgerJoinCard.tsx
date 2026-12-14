@@ -4,6 +4,7 @@ import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/set
 import { getAppColors } from "../../constants/colors";
 import { LedgerBookManagementCopy } from "../../constants/ledgerBookManagement";
 import { useAppTheme } from "../../hooks/useAppTheme";
+import { tutorialTargets } from "../../lib/tutorialTargets";
 import { AppMessages } from "../../constants/messages";
 import { ActionButton } from "../ActionButton";
 import { Feather } from "../AppIcons";
@@ -53,7 +54,7 @@ export function SharedLedgerJoinCard({
       );
     });
   return (
-    <View style={getSettingsGroupStyles().section}>
+    <View {...tutorialTargets.join} style={getSettingsGroupStyles().section}>
       <ActionButton
         disabled={disabled}
         shape="capsule"

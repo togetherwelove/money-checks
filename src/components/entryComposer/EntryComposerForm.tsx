@@ -1,4 +1,5 @@
 import { createThemeValue } from "../../lib/appTheme";
+import { tutorialTargets } from "../../lib/tutorialTargets";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { useRef, type RefObject, type ReactNode } from "react";
 import { Feather } from "../AppIcons";
@@ -14,8 +15,6 @@ import {
 
 import { CATEGORY_OPTIONS } from "../../constants/categories";
 import { AppLayout } from "../../constants/layout";
-import { CurrencyUnitLabels } from "../../constants/currency";
-import { resolveDisplayCurrency } from "../../lib/currencyPreference";
 import { getAppColors } from "../../constants/colors";
 import { EntryComposerCopy as Copy, EntryComposerUi as Ui } from "../../constants/entryComposer";
 import { EntryRegistrationCopy } from "../../constants/entryRegistration";
@@ -23,7 +22,6 @@ import { getUnderlineFormInputTextStyle } from "../../constants/uiStyles";
 import type { useEntryComposer } from "../../hooks/useEntryComposer";
 import { formatDecimalAmountInput, sanitizeEntryAmount } from "../../utils/amount";
 import { CategorySelector } from "../CategorySelector";
-import { ActionButton } from "../ActionButton";
 import { EntryTypeToggleButton } from "../EntryTypeToggleButton";
 import { EntryComposerDetails } from "./EntryComposerDetails";
 import { EntryAssetLinkFields } from "./EntryAssetLinkFields";
@@ -45,8 +43,6 @@ type Props = {
   detailsExpanded: boolean;
   detailsRequired: boolean;
   onChangeDetailsExpanded: (expanded: boolean) => void;
-  saveDisabled: boolean;
-  onSaveAndContinue?: () => Promise<void>;
 };
 
 export function EntryComposerForm({
@@ -64,8 +60,6 @@ export function EntryComposerForm({
   detailsExpanded,
   detailsRequired,
   onChangeDetailsExpanded,
-  saveDisabled,
-  onSaveAndContinue,
 }: Props) {
   const styles = getStyles();
   const colorScheme = useAppTheme();
@@ -127,9 +121,6 @@ export function EntryComposerForm({
     return (
       <View key={field} style={styles.fieldRow}>
         {input}
-        {field === "amount" ? (
-          <Text style={styles.unit}>{CurrencyUnitLabels[resolveDisplayCurrency()]}</Text>
-        ) : null}
         {draft[field] ? (
           <Pressable
             accessibilityRole="button"
@@ -153,7 +144,7 @@ export function EntryComposerForm({
   return (
     <View style={styles.form}>
       <View style={styles.toolbar}>
-        <View style={styles.typeControl}>
+        <View {...tutorialTargets.entryType} style={styles.typeControl}>
           <EntryTypeToggleButton
             selectedType={draft.type}
             disabled={disabled}
@@ -167,7 +158,7 @@ export function EntryComposerForm({
         </View>
         {frequentEntriesControl}
       </View>
-      <View style={styles.inputGroup}>
+      <View {...tutorialTargets.entryFields} style={styles.inputGroup}>
         {renderField("amount")}
         <View style={styles.divider} />
         {renderField("content")}
@@ -188,44 +179,34 @@ export function EntryComposerForm({
           update("categoryId", category?.id ?? "");
         }}
       />
-      <View style={styles.toolbar}>
-        {detailsRequired ? (
-          <Text accessibilityRole="header" style={styles.detailsLabel}>
-            {Copy.details}
-          </Text>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={Copy.details}
-            accessibilityState={{ disabled, expanded }}
-            disabled={disabled}
-            style={styles.detailsToggle}
-            onPress={() => {
-              if (disabled) return;
-              Keyboard.dismiss();
-              onChangeDetailsExpanded(!expanded);
-            }}
-          >
-            <Text style={styles.detailsLabel}>{Copy.details}</Text>
-            <Feather
-              name={expanded ? "chevron-up" : "chevron-down"}
-              size={Ui.cancelIconSize}
-              color={getAppColors().primary}
-            />
-          </Pressable>
-        )}
-        {onSaveAndContinue ? (
-          <ActionButton
-            label={Copy.saveAndContinue}
-            disabled={saveDisabled}
-            size="inline"
-            onPress={onSaveAndContinue}
+      <View style={styles.inputGroup}>{renderField("note")}</View>
+      {detailsRequired ? (
+        <Text accessibilityRole="header" style={styles.detailsLabel}>
+          {Copy.details}
+        </Text>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={Copy.details}
+          accessibilityState={{ disabled, expanded }}
+          disabled={disabled}
+          style={styles.detailsToggle}
+          onPress={() => {
+            if (disabled) return;
+            Keyboard.dismiss();
+            onChangeDetailsExpanded(!expanded);
+          }}
+        >
+          <Text style={styles.detailsLabel}>{Copy.details}</Text>
+          <Feather
+            name={expanded ? "chevron-up" : "chevron-down"}
+            size={Ui.cancelIconSize}
+            color={getAppColors().primary}
           />
-        ) : null}
-      </View>
-      {expanded ? <View style={styles.inputGroup}>{renderField("note")}</View> : null}
+        </Pressable>
+      )}
       {expanded || draft.categoryId === AssetLinkConfig.loanCategoryId ? (
-        <View style={!expanded && styles.hidden}>
+        <View style={expanded ? styles.inputGroup : styles.hidden}>
           <EntryAssetLinkFields
             composer={composer}
             bookId={bookId}
@@ -272,7 +253,6 @@ const getStyles = createThemeValue(() =>
       paddingHorizontal: Ui.detailsPadding,
     },
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: getAppColors().border },
-    unit: { color: getAppColors().mutedText, fontSize: Ui.sheetFieldFontSize },
     input: {
       ...getUnderlineFormInputTextStyle(),
       flex: 1,

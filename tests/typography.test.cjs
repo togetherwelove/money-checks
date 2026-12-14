@@ -66,10 +66,10 @@ const load = modules({
   "src/components/monthCalendarPager/calendarLayout.ts": undefined,
 });
 
-test("calendar rows and footer reserve space for the larger labels and accessibility scaling", () => {
+test("calendar rows and Today reserve space for larger labels and accessibility scaling", () => {
   const calendar = load("src/components/monthCalendarPager/calendarLayout.ts");
   const day = load("src/constants/calendarDay.ts").getCalendarDayUi();
-  const { FooterTabBarUi: footer, resolveFooterTabBarHeight } = load("src/constants/menu.ts");
+  const { FooterTabBarUi: footer } = load("src/constants/menu.ts");
   assert.ok(calendar.CALENDAR_DAY_NUMBER_LINE_HEIGHT >= day.dayNumberFontSize);
   assert.equal(day.amountFontSize, 10);
   assert.equal(day.weekdayFontSize, AppFontSize.caption);
@@ -79,12 +79,8 @@ test("calendar rows and footer reserve space for the larger labels and accessibi
     const textHeight =
       (calendar.CALENDAR_DAY_NUMBER_LINE_HEIGHT + day.amountLineHeight * 2) * effectiveScale;
     assert.ok(calendar.resolveCalendarWeekHeight([], scale) >= textHeight);
-    const footerContentHeight =
-      footer.iconButtonSize +
-      footer.labelGap +
-      footer.labelLineHeight * effectiveScale +
-      footer.tabPaddingVertical * 2;
-    assert.ok(resolveFooterTabBarHeight(scale) >= footerContentHeight);
+    assert.ok(footer.buttonSize >= footer.labelLineHeight * effectiveScale);
+    assert.ok(footer.buttonSize >= footer.iconSize);
   }
 });
 
@@ -94,10 +90,7 @@ test("inputs reserve their line height and menu capsules keep their agreed geome
   assert.ok(input.minHeight >= input.lineHeight + input.paddingVertical * 2);
   assert.equal(input.fontSize, AppFontSize.label);
   assert.equal(getScreenTitleTextStyle().fontSize, AppFontSize.title);
-  assert.equal(
-    load("src/constants/nativeBottomNavigation.ts").NativeBottomNavigationUi.labelStyle.fontSize,
-    AppFontSize.caption,
-  );
+  assert.equal(load("src/constants/menu.ts").FooterTabBarUi.labelFontSize, AppFontSize.label);
   const { SettingsGroupDesign: group } = load("src/constants/settingsGroupStyles.ts");
   assert.equal(group.singleLineHeight, group.radius * 2);
   assert.ok(group.fieldMinHeight >= AppLineHeight.label);

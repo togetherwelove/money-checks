@@ -52,6 +52,7 @@ export function EntryComposerHeader({
   saving = false,
   actionDisabled = false,
   actionLabel,
+  actionRef,
   actionIcon = "check",
   onAction,
   onClose,
@@ -121,35 +122,37 @@ export function EntryComposerHeader({
         </View>
       )}
       {onAction ? (
-        <Host style={styles.button} colorScheme={colorScheme} alignment="center">
-          <Button
-            onPress={() => {
-              if (!actionDisabled && !saving) onAction();
-            }}
-            modifiers={[
-              buttonStyle(supportsGlass ? "plain" : "borderedProminent"),
-              buttonBorderShape("circle"),
-              controlSize("large"),
-              buttonFrame,
-              ...getActionGlass(),
-              labelStyle("iconOnly"),
-              disabled(actionDisabled || saving),
-              tint(getAppColors().primary),
-              accessibilityLabel(actionLabel ?? Copy.save),
-            ]}
-          >
-            {saving ? (
-              <ProgressView modifiers={[buttonFrame]} />
-            ) : (
-              <Image
-                systemName={actionIcon === "plus" ? "plus" : "checkmark"}
-                size={Ui.sheetIconSize}
-                color={getAppColors().onPrimary}
-                modifiers={[buttonFrame]}
-              />
-            )}
-          </Button>
-        </Host>
+        <View ref={actionRef} collapsable={!actionRef} style={styles.button}>
+          <Host style={styles.button} colorScheme={colorScheme} alignment="center">
+            <Button
+              onPress={() => {
+                if (!actionDisabled && !saving) onAction();
+              }}
+              modifiers={[
+                buttonStyle(supportsGlass ? "plain" : "borderedProminent"),
+                buttonBorderShape("circle"),
+                controlSize("large"),
+                buttonFrame,
+                ...getActionGlass(),
+                labelStyle("iconOnly"),
+                disabled(actionDisabled || saving),
+                tint(getAppColors().primary),
+                accessibilityLabel(actionLabel ?? Copy.save),
+              ]}
+            >
+              {saving ? (
+                <ProgressView modifiers={[buttonFrame]} />
+              ) : (
+                <Image
+                  systemName={actionIcon === "plus" ? "plus" : "checkmark"}
+                  size={Ui.sheetIconSize}
+                  color={getAppColors().onPrimary}
+                  modifiers={[buttonFrame]}
+                />
+              )}
+            </Button>
+          </Host>
+        </View>
       ) : (
         <View style={styles.button} />
       )}

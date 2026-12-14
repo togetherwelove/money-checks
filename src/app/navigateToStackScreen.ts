@@ -1,56 +1,16 @@
-import {
-  CommonActions,
-  StackActions,
-  TabActions,
-  type NavigationContainerRef,
-} from "@react-navigation/native";
-import {
-  PrimaryTabRoutes,
-  type PrimaryStackScreen,
-  type SignedInStackParamList,
-  type SignedInTabParamList,
-  type SignedInStackScreen,
-} from "./signedInNavigation";
+import { CommonActions, StackActions, type NavigationContainerRef } from "@react-navigation/native";
+import type { SignedInStackParamList, SignedInStackScreen } from "./signedInNavigation";
 
-type Navigation = Pick<NavigationContainerRef<SignedInTabParamList>, "getRootState" | "dispatch">;
+type Navigation = Pick<NavigationContainerRef<SignedInStackParamList>, "getRootState" | "dispatch">;
 
-export function navigateToSingleInstanceStackScreen(
+export function navigateToSingleInstanceStackScreen<Screen extends SignedInStackScreen>(
   navigation: Navigation,
-  screen: SignedInStackScreen,
-): void;
-export function navigateToSingleInstanceStackScreen(
-  navigation: Navigation,
-  screen: "all-entries",
-  params: NonNullable<SignedInStackParamList["all-entries"]>,
-): void;
-export function navigateToSingleInstanceStackScreen(
-  navigation: Navigation,
-  screen: SignedInStackScreen,
-  params?: SignedInStackParamList["all-entries"],
+  screen: Screen,
+  params?: SignedInStackParamList[Screen],
 ) {
-  const state = navigation.getRootState();
-  if (!state) return;
-  const parentScreen = screen === "share" ? "all-menu" : screen;
-  const tab =
-    parentScreen in PrimaryTabRoutes
-      ? state.routes.find(
-          (route) => route.name === PrimaryTabRoutes[parentScreen as PrimaryStackScreen],
-        )
-      : state.routes[state.index];
-  if (!tab) return;
-  const stack = tab.state;
-  if (params && !stack?.key) {
-    navigation.dispatch({
-      ...CommonActions.navigate(tab.name, { screen, params }),
-      target: state.key,
-    });
-    return;
-  }
-  if (parentScreen in PrimaryTabRoutes && tab.key !== state.routes[state.index].key) {
-    navigation.dispatch({ ...TabActions.jumpTo(tab.name), target: state.key });
-  }
+  const stack = navigation.getRootState();
   if (!stack?.key) return;
-  const currentRoute = stack.routes[stack.index ?? 0];
+  const currentRoute = stack.routes[stack.index];
   if (currentRoute?.name === screen) {
     if (params) {
       navigation.dispatch({

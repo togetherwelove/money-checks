@@ -1,33 +1,35 @@
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 
-import { EntryRegistrationCopy } from "../constants/entryRegistration";
+import { AdInterstitialPlacement } from "../constants/ads";
 import {
-  hasCompletedDailyFirstEntryAd,
-  markDailyFirstEntryAdCompleted,
+  hasRecordedFirstEntrySave,
+  recordFirstEntrySave,
 } from "../lib/ads/dailyFirstEntryInterstitial";
-import {
-  showRewardedInterstitialAd,
-  waitForRewardedInterstitialAdReady,
-} from "../lib/ads/rewardedInterstitialAd";
+import { showInterstitialAd } from "../lib/ads/interstitialAd";
 import { logAppError } from "../lib/logAppError";
-import { showNativeToast } from "../lib/nativeToast";
 import { toIsoDate } from "../utils/calendar";
 
 type Context = {
   userId: string;
   bookId: string | null;
-  isReady: boolean;
-  isSubscriptionLoading: boolean;
+  isEntryOpen: boolean;
   isFree: boolean;
+  isReady: boolean;
+};
+
+type FirstSave = {
+  userId: string;
+  bookId: string;
+  date: string;
+  pending: boolean;
 };
 
 export function useDailyFirstEntryAd(context: Context) {
   const current = useRef(context);
   current.current = context;
+  const firstSave = useRef<FirstSave | null>(null);
   const mounted = useRef(true);
-  const inFlight = useRef(false);
-  const completed = useRef<{ userId: string; date: string } | null>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -35,55 +37,46 @@ export function useDailyFirstEntryAd(context: Context) {
     };
   }, []);
 
-  return {
-    ensureAdBeforeSave: async (): Promise<boolean> => {
-      if (inFlight.current) return false;
-      const origin = current.current;
-      const isCurrent = () =>
-        mounted.current &&
-        current.current.userId === origin.userId &&
-        current.current.bookId === origin.bookId;
-      const unavailable = () => {
-        if (isCurrent()) showNativeToast(EntryRegistrationCopy.dailyFirstEntryAdUnavailableError);
-        return false;
-      };
-      if (!isCurrent() || !origin.bookId) return false;
-      if (origin.isSubscriptionLoading) return unavailable();
-      if (!origin.isFree) return true;
+  useEffect(() => {
+    // Reopening a sheet can replace its dismissal callback. Never carry that ad into a new entry.
+    if (context.isEntryOpen && firstSave.current) firstSave.current.pending = false;
+  }, [context.isEntryOpen]);
 
-      inFlight.current = true;
-      try {
-        const today = toIsoDate(new Date());
-        if (
-          (completed.current?.userId === origin.userId && completed.current.date === today) ||
-          hasCompletedDailyFirstEntryAd(origin.userId, today)
-        )
-          return true;
-        if (!origin.isReady || AppState.currentState !== "active") return unavailable();
-        const ready = await waitForRewardedInterstitialAdReady();
-        if (!isCurrent()) return false;
-        if (!ready || AppState.currentState !== "active") return unavailable();
-        const result = await showRewardedInterstitialAd();
-        if (!isCurrent()) return false;
-        if (!result.didOpen || !result.didClose) return unavailable();
-        if (!result.didEarnReward) {
-          showNativeToast(EntryRegistrationCopy.dailyFirstEntryRewardRequiredError);
-          return false;
-        }
-        const date = toIsoDate(new Date());
-        completed.current = { userId: origin.userId, date };
-        try {
-          markDailyFirstEntryAdCompleted(origin.userId, date);
-        } catch (error) {
-          logAppError("AdMob", error, { step: "record_completed_entry_ad" });
-        }
-        return true;
-      } catch (error) {
-        logAppError("AdMob", error, { step: "entry_ad_before_save" });
-        return unavailable();
-      } finally {
-        inFlight.current = false;
-      }
-    },
+  const canPresent = (save: FirstSave) =>
+    mounted.current &&
+    current.current.userId === save.userId &&
+    current.current.bookId === save.bookId &&
+    current.current.isFree &&
+    current.current.isReady &&
+    AppState.currentState === "active";
+
+  const recordEntrySaved = () => {
+    const { userId, bookId, isFree } = context;
+    if (!isFree || !bookId) return;
+    const date = toIsoDate(new Date());
+    if (firstSave.current?.userId === userId && firstSave.current.date === date) return;
+
+    // Use today's opportunity on the first successful save, even if no ad is available.
+    const save = { userId, bookId, date, pending: false };
+    firstSave.current = save;
+    try {
+      if (hasRecordedFirstEntrySave(userId, date)) return;
+      save.pending = current.current.isEntryOpen && canPresent(save);
+      recordFirstEntrySave(userId, date);
+    } catch (error) {
+      logAppError("AdMob", error, { step: "record_first_entry_save" });
+    }
   };
+
+  const showEntryAdAfterDismiss = () => {
+    const save = firstSave.current;
+    if (!save?.pending) return;
+    save.pending = false;
+    if (!canPresent(save) || save.date !== toIsoDate(new Date())) return;
+    void showInterstitialAd(AdInterstitialPlacement.dailyFirstEntrySave).catch((error) => {
+      logAppError("AdMob", error, { step: "show_first_entry_ad" });
+    });
+  };
+
+  return { recordEntrySaved, showEntryAdAfterDismiss };
 }

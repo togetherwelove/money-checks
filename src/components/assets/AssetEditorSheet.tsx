@@ -12,7 +12,7 @@ import {
   draftFromAsset,
   assetAmount,
 } from "../../utils/assets";
-import { NativeSelectionSheet } from "../NativeSelectionSheet";
+import { AssetEditorFrame } from "./AssetEditorFrame";
 import { KeyboardAwareScrollView } from "../KeyboardAwareScrollView";
 import { AssetDraftFields } from "./AssetDraftFields";
 import { editableLoanSettings, loanSettingsError } from "../../utils/loanRepayment";
@@ -94,8 +94,7 @@ export function AssetEditorSheet({
     await onSaved();
   }
   return (
-    <NativeSelectionSheet
-      isOpen
+    <AssetEditorFrame
       title={readOnly ? Copy.view : asset ? Copy.edit : Copy.add}
       onClose={close}
       dismissible={!saving}
@@ -205,6 +204,6 @@ export function AssetEditorSheet({
           </Pressable>
         ) : null}
       </KeyboardAwareScrollView>
-    </NativeSelectionSheet>
+    </AssetEditorFrame>
   );
 }

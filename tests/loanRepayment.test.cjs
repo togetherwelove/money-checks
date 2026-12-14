@@ -5,7 +5,8 @@ const load = modules();
 const { estimateLoanPayment, entryAssetLinkError, remainingLoanMonths, loanSettingsError } = load(
   "src/utils/loanRepayment.ts",
 );
-const { assetBalance, createAssetDraft, portfolioSummary } = load("src/utils/assets.ts");
+const { assetBalance, createAssetDraft, formatAssetAmount, portfolioSummary } =
+  load("src/utils/assets.ts");
 const { createDraft, createDraftFromEntry } = load("src/utils/ledgerEntries.ts");
 const { AssetLinkConfig: Config } = load("src/constants/assetLink.ts");
 
@@ -191,19 +192,31 @@ test("loan selection fills calculated amounts and the configured account while k
       },
     ],
   };
-  const component = modules({
+  const loadFields = modules({
     react: state.react,
     "src/components/entryComposer/EntryAssetLinkFields.tsx": undefined,
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "expo-crypto": { randomUUID: () => "request" },
-    "react-native": { Pressable: "Button", Text: "Text", TextInput: "Input", View: "View" },
+    "react-native": {
+      Pressable: "Button",
+      Text: "Text",
+      TextInput: "Input",
+      View: "View",
+      StyleSheet: { create: (styles) => styles, hairlineWidth: 0.5 },
+    },
     "src/constants/assetStyles.ts": { getAssetStyles: () => ({}) },
     "src/hooks/useAssetLinkOptions.ts": {
       useAssetLinkOptions: () => ({ portfolio: options, loading, error: false, retry() {} }),
     },
     "src/lib/currencyPreference.ts": { resolveDisplayCurrency: () => "KRW" },
     "src/components/assets/AssetLinkMenu.tsx": { AssetLinkMenu: "Menu" },
-  })("src/components/entryComposer/EntryAssetLinkFields.tsx").EntryAssetLinkFields;
+  });
+  const { EntryAssetLinkFields: component } = loadFields(
+    "src/components/entryComposer/EntryAssetLinkFields.tsx",
+  );
+  const { EntryRepaymentFields } = loadFields(
+    "src/components/entryComposer/EntryRepaymentFields.tsx",
+  );
   const composer = {
     userId: "owner",
     members: [{ userId: "owner", role: "owner" }],
@@ -237,6 +250,21 @@ test("loan selection fills calculated amounts and the configured account while k
   );
   assert.equal(cashMenu.props.inline, true);
   assert.equal(loanMenu.props.inline, true);
+  const repayment = nodes(tree).find((node) => node.type === EntryRepaymentFields);
+  assert.equal(repayment.props.interest, "24");
+  const fields = nodes(EntryRepaymentFields(repayment.props));
+  const inputs = fields.filter((node) => node.type === "Input");
+  assert.deepEqual(
+    inputs.map((field) => field.props.value),
+    ["200", "0"],
+  );
+  assert.ok(inputs.every((field) => field.props.style.textAlign === "right"));
+  assert.ok(fields.some((node) => node.props.children === "24"));
+  assert.ok(fields.some((node) => node.props.children === formatAssetAmount(2200)));
+  inputs[1].props.onChangeText("1,200.50");
+  assert.equal(composer.draft.assetLink.fee, "1200.50");
+  assert.equal(composer.draft.assetLink.principal, "200");
+  inputs[1].props.onChangeText("0");
   cashMenu.props.onChange("cash1");
   assert.equal(composer.draft.assetLink.loanAssetId, "loan2");
   assert.equal(composer.draft.assetLink.cashAssetId, "cash1");

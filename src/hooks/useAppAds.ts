@@ -3,7 +3,6 @@ import { AppState } from "react-native";
 import { applyAdTrackingPermissionToAdRequests } from "../lib/ads/adRequestOptions";
 import { preloadInterstitialAd } from "../lib/ads/interstitialAd";
 import { ensureMobileAdsInitialized } from "../lib/ads/mobileAds";
-import { preloadRewardedInterstitialAd } from "../lib/ads/rewardedInterstitialAd";
 import {
   type AdTrackingPermissionState,
   isAdTrackingPermissionSupported,
@@ -91,7 +90,6 @@ export function useAppAds(shouldServeAdMobAds: boolean, isSubscriptionLoading: b
         if (isMounted) {
           setIsMobileAdsReady(true);
           preloadInterstitialAd();
-          preloadRewardedInterstitialAd();
         }
       })
       .catch((error) => {

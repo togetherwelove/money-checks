@@ -13,7 +13,7 @@ import {
 } from "../constants/categoryCustomizer";
 import { CATEGORY_GRID_GAP, CATEGORY_PICKER_MIN_CELL_SIZE } from "../constants/categorySelector";
 import { getAppColors } from "../constants/colors";
-import { getFormLabelTextStyle } from "../constants/uiStyles";
+import { getEntryDetailLabelStyle } from "../constants/entryDetailStyles";
 import { useCustomCategories } from "../hooks/useCustomCategories";
 import {
   resolveCategoryGridHeight,
@@ -369,7 +369,7 @@ const getStyles = createThemeValue(() =>
     container: {
       gap: 6,
     },
-    title: getFormLabelTextStyle(),
+    title: getEntryDetailLabelStyle(),
     options: {
       position: "relative",
       width: "100%",

@@ -1,46 +1,42 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { hooks, modules } = require("./annualReportHelpers.cjs");
+const { modules } = require("./annualReportHelpers.cjs");
 const jsx = (type, props) => ({ type, props });
 
-test("content and overlays use the actual native safe area across rotation and top-mounted iPad tabs", () => {
-  const h = hooks();
-  let focused = true;
+test("floating actions respect the home indicator and reserve scroll space only where shown", () => {
+  let bottom = 0,
+    measured = null;
   const load = modules({
-    react: { ...h.react, useLayoutEffect: h.react.useEffect },
+    react: { useContext: () => measured },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "@react-navigation/native": { useIsFocused: () => focused },
-    "react-native": { View: "View", StyleSheet: { create: (styles) => styles, absoluteFill: {} } },
-    "react-native-screens/experimental": { SafeAreaView: "NativeSafeArea" },
+    "react-native": {
+      View: "View",
+      Pressable: "Button",
+      Text: "Text",
+      StyleSheet: { create: (styles) => styles },
+    },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom }) },
+    "../contexts/BottomContentInsetContext": { BottomContentInsetContext: "Inset" },
+    "./HeaderGlass": { HeaderGlass: "Glass" },
+    "./AppFooterTabBar": { AppFooterTabBar: "Actions" },
   });
-  const { NativeTabScene } = load("src/app/NativeTabScene.tsx");
-  const changes = [],
-    report = (value) => changes.push(value);
-  const render = () =>
-    h.render(() => NativeTabScene({ children: "Stack", onBottomInsetChange: report }));
-  const measure = (node, height) => node.props.onLayout({ nativeEvent: { layout: { height } } });
-  let tree = render();
-  assert.equal(tree.props.children[0], "Stack");
-  const probe = tree.props.children[1];
-  assert.equal(probe.props.pointerEvents, "none");
-  assert.equal(probe.props.edges.bottom, true);
-  for (const [height, safeHeight, bottom] of [
-    [800, 717, 83],
-    [400, 351, 49],
-    [1000, 980, 20],
-    [800, 800, 0],
-  ]) {
-    measure(tree, height);
-    measure(probe.props.children, safeHeight);
-    tree = render();
-    assert.equal(changes.at(-1), bottom);
+  const { AppBottomNavigation } = load("src/components/AppBottomNavigation.tsx");
+  const { AppFooterContentInset } = load("src/components/AppFooterContentInset.tsx");
+  const { FooterTabBarUi: ui } = load("src/constants/menu.ts");
+  const contentHeight = () => AppFooterContentInset().props.style[1].height;
+  for (bottom of [34, 21, 0]) {
+    measured = null;
+    const controls = AppBottomNavigation({ activeScreen: "calendar" });
+    const [position, inset] = controls.props.style;
+    assert.equal(position.position, "absolute");
+    assert.equal(position.bottom, 0);
+    assert.equal(position.backgroundColor, undefined);
+    assert.equal(inset.paddingBottom, Math.max(bottom, ui.bottomGap));
+    assert.equal(contentHeight(), inset.paddingBottom + ui.buttonSize + ui.contentBottomGap);
+    const nested = AppBottomNavigation({ activeScreen: null });
+    assert.equal(nested.props.children, null);
+    assert.equal(nested.props.style[1].paddingBottom, bottom);
+    measured = bottom + ui.contentBottomGap;
+    assert.equal(contentHeight(), measured);
   }
-  focused = false;
-  measure(tree, 800);
-  measure(probe.props.children, 700);
-  render();
-  assert.equal(changes.at(-1), 0);
-  focused = true;
-  render();
-  assert.equal(changes.at(-1), 100);
 });

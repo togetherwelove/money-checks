@@ -9,6 +9,7 @@ import { getAppColors } from "../constants/colors";
 import { resolveAdMobAdUnitId } from "../lib/ads/adUnitId";
 import { logAdMobLoadError } from "../lib/ads/adMobLoadError";
 import { getAdRequestOptions } from "../lib/ads/adRequestOptions";
+import { logDevelopmentTrace } from "../lib/performanceTrace";
 
 type AppBannerAdProps = {
   variant?: "default" | "embedded";
@@ -31,10 +32,7 @@ export function AppBannerAd({ variant = "default" }: AppBannerAdProps) {
           <BannerAd
             onAdLoaded={() => {
               setLoadedUnitId(adUnitId);
-              console.log("[AdMob] Banner ad loaded", {
-                platform: Platform.OS,
-                unitId: adUnitId,
-              });
+              logDevelopmentTrace?.("AdMob", "banner_loaded");
             }}
             onAdFailedToLoad={(error) => {
               setLoadedUnitId(null);

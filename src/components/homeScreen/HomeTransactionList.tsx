@@ -1,12 +1,5 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
-import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  View,
-  type ScrollViewInstance,
-} from "react-native";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import type { ReactNode } from "react";
 
 import { getAppColors } from "../../constants/colors";
@@ -51,7 +44,7 @@ export function HomeTransactionList({
   useAppTheme();
   const scope = `${activeBookId}:${selectedDate}`;
   const { isPullRefreshing, onPullRefresh } = usePullToRefresh(onRefresh, scope);
-  const scroll = useEntryAppendScroll<ScrollViewInstance>(scope, isLoading, entries.length);
+  const scroll = useEntryAppendScroll(scope, isLoading, entries.length);
   return (
     <ScrollView
       {...RefreshableScrollBehavior}
@@ -95,7 +88,7 @@ export function HomeTransactionList({
         />
       ) : null}
       {entryAppend}
-      <AppFooterContentInset />
+      <AppFooterContentInset reserveHomeActions />
     </ScrollView>
   );
 }

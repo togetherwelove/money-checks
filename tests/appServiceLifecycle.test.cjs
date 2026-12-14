@@ -31,9 +31,6 @@ function ads() {
     "../lib/ads/adRequestOptions": { applyAdTrackingPermissionToAdRequests() {} },
     "../lib/ads/mobileAds": { ensureMobileAdsInitialized: async () => {} },
     "../lib/ads/interstitialAd": { preloadInterstitialAd: () => preloads.push("interstitial") },
-    "../lib/ads/rewardedInterstitialAd": {
-      preloadRewardedInterstitialAd: () => preloads.push("rewarded"),
-    },
     "../lib/logAppError": { logAppError: (...args) => errors.push(args) },
   });
   const { useAppAds } = load("src/hooks/useAppAds.ts");
@@ -48,7 +45,7 @@ function ads() {
   };
 }
 
-test("ads wait for permission and initialization, then preload both formats and release foreground listener", async () => {
+test("ads wait for permission and initialization, then preload only a regular interstitial and release the foreground listener", async () => {
   const ui = ads();
   assert.equal(ui.render().isMobileAdsReady, false);
   assert.equal(ui.preloads.length, 0);
@@ -58,7 +55,7 @@ test("ads wait for permission and initialization, then preload both formats and 
   assert.equal(state.showsAdMobAds, true);
   assert.equal(state.showAdTrackingPermissionCard, true);
   assert.equal(state.hasSettledInitialAdTrackingPermission, true);
-  assert.deepEqual(ui.preloads, ["interstitial", "rewarded"]);
+  assert.deepEqual(ui.preloads, ["interstitial"]);
   ui.h.unmount();
   assert.equal(ui.listeners.size, 0);
 });

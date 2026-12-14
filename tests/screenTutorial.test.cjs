@@ -1,0 +1,266 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { modules, hooks } = require("./annualReportHelpers.cjs");
+
+const jsx = (type, props) => ({ type, props });
+const frame = { x: 0, y: 0, width: 390, height: 844 };
+const insets = { top: 47, bottom: 34, left: 0, right: 0 };
+
+function mount(screen, storage = new Map(), options = {}) {
+  const ui = hooks();
+  const load = modules({
+    react: ui.react,
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": {
+      Modal: "Modal",
+      ScrollView: "ScrollView",
+      Pressable: "Pressable",
+      Text: "Text",
+      View: "View",
+      StyleSheet: { create: (styles) => styles },
+    },
+    "../ActionButton": { ActionButton: "Action" },
+    "./TutorialSpotlight": { TutorialSpotlight: "Spotlight" },
+    "src/lib/appStorage.ts": {
+      appStorage: {
+        getItem: (key) => storage.get(key),
+        setItem: (key, value) => storage.set(key, value),
+      },
+    },
+  });
+  const { ScreenTutorial } = load("src/components/tutorial/ScreenTutorial.tsx");
+  function render() {
+    const nodes = [];
+    function visit(node) {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (!node?.props) return;
+      nodes.push(node);
+      visit(node.props.children);
+    }
+    visit(ui.render(() => ScreenTutorial({ screen, ...options })));
+    return nodes;
+  }
+  return {
+    get target() {
+      return render().find((node) => node.type === "Spotlight")?.props.target;
+    },
+    get description() {
+      return render().find((node) => node.props.accessible)?.props.accessibilityLabel;
+    },
+    get modal() {
+      return render().find((node) => node.type === "Modal");
+    },
+    press(label) {
+      const button = render().find(
+        ({ props }) =>
+          props.onPress && (props.label === label || props.children?.props?.children === label),
+      );
+      assert.ok(button, label);
+      button.props.onPress();
+    },
+  };
+}
+
+test("each screen teaches its own controls once", () => {
+  const routes = {
+    calendar: ["calendar", "append", "tabs"],
+    "all-entries": ["search", "filter"],
+    charts: ["chart"],
+    assets: ["assets"],
+    "all-menu": ["sharing", "categories"],
+    entry: ["entryType", "entryFields", "save"],
+    share: ["copy", "join"],
+  };
+  const { isTutorialRoute } = modules()("src/lib/screenTutorial.ts");
+  for (const name of ["entry", "entry-sheet", "account", "subscription", "login", "toString"]) {
+    assert.equal(isTutorialRoute(name), false);
+  }
+  const storage = new Map();
+  for (const [screen, targets] of Object.entries(routes)) {
+    assert.equal(isTutorialRoute(screen), screen !== "entry");
+    const guide = mount(screen, storage);
+    assert.equal(Boolean(guide.modal), screen !== "entry");
+    for (const [index, target] of targets.entries()) {
+      assert.equal(guide.target, target);
+      assert.match(guide.description, new RegExp(`${index + 1}단계`));
+      guide.press(index === targets.length - 1 ? "확인" : "다음");
+    }
+    assert.equal(guide.target, undefined);
+    assert.equal(mount(screen, storage).target, undefined);
+  }
+  assert.equal(storage.size, Object.keys(routes).length);
+});
+
+test("guest completion, skipping and system back only consume the current screen", () => {
+  const storage = new Map([["ad-notice", "true"]]);
+  const home = mount("calendar", storage, { guest: true });
+  home.press("다음");
+  assert.match(home.description, /로그인/);
+  home.press("이전");
+  assert.equal(home.target, "calendar");
+  assert.equal(storage.size, 1);
+  home.press("건너뛰기");
+  assert.equal(mount("calendar", storage).target, undefined);
+  const all = mount("all-entries", storage);
+  assert.equal(all.target, "search");
+  all.modal.props.onRequestClose();
+  assert.equal(mount("all-entries", storage).target, undefined);
+  assert.equal(mount("charts", storage).target, "chart");
+  assert.equal(storage.get("ad-notice"), "true");
+});
+
+test("only available features are explained, including when access changes mid-tour", () => {
+  const access = { canCopy: true };
+  const share = mount("share", undefined, access);
+  share.press("다음");
+  access.canCopy = false;
+  assert.equal(share.target, "join");
+  assert.match(share.description, /1단계 중 1단계/);
+  assert.equal(mount("share", undefined, access).target, "join");
+  const home = mount("calendar", undefined, { canAdd: false });
+  home.press("다음");
+  assert.equal(home.target, "tabs");
+  assert.match(home.description, /오늘.*분석과 자산/);
+  const menu = mount("all-menu", undefined, { canAdd: false });
+  assert.match(menu.description, /1단계 중 1단계/);
+  const clipboard = mount("calendar", undefined, { clipboard: true });
+  clipboard.press("다음");
+  assert.match(clipboard.description, /복사한/);
+  assert.doesNotMatch(mount("charts", undefined, { allPeriods: true }).description, /좌우/);
+});
+
+test("storage errors still allow dismissal and prevent repeats during the current run", () => {
+  const fail = () => {
+    throw Error("storage unavailable");
+  };
+  const errors = [];
+  const load = modules({
+    "./appStorage": { appStorage: { getItem: fail, setItem: fail } },
+    "./logAppError": { logAppError: (_scope, _error, context) => errors.push(context.step) },
+  });
+  const { hasSeenTutorial, finishTutorial } = load("src/lib/screenTutorial.ts");
+  assert.equal(hasSeenTutorial("share"), false);
+  finishTutorial("share");
+  assert.equal(hasSeenTutorial("share"), true);
+  assert.deepEqual(errors, ["read", "save"]);
+});
+
+test("a sheet origin, safe area and bottom tabs bound the hole without covering it", () => {
+  const load = modules();
+  const { tutorialLayout } = load("src/lib/screenTutorial.ts");
+  const { TutorialUi: ui } = load("src/constants/screenTutorial.ts");
+  const sheet = { ...frame, x: 150, y: 100, height: 640 };
+  const save = { x: 480, y: 160, width: 44, height: 44 };
+  const { area, hole } = tutorialLayout(sheet, save, insets, 0);
+  assert.equal(hole.x, save.x - sheet.x - ui.highlightPadding);
+  assert.equal(hole.y, save.y - sheet.y - ui.highlightPadding);
+  assert.ok(hole.y + hole.height + ui.gap <= area.top);
+  const footer = 83;
+  const append = { x: 8, y: 710, width: 374, height: 70 };
+  const bottom = tutorialLayout(frame, append, insets, footer);
+  assert.equal(bottom.hole.y + bottom.hole.height, frame.height - footer);
+  assert.ok(bottom.area.top + bottom.area.height + ui.gap <= bottom.hole.y);
+  for (const missing of [null, { ...append, y: 900 }, { ...append, width: 0 }]) {
+    assert.equal(tutorialLayout(frame, missing, insets, footer).hole, null);
+  }
+});
+
+test("rotations, large calendars and small screens keep the explanation clear of the cutout", () => {
+  const { tutorialLayout } = modules()("src/lib/screenTutorial.ts");
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+    [768, 1024],
+  ]) {
+    for (const y of [48, 120, 250, height - 104]) {
+      for (const h of [44, 96, 332, 1000]) {
+        const { area, hole } = tutorialLayout(
+          { ...frame, width, height },
+          { x: 8, y, width: width - 16, height: h },
+          insets,
+          0,
+        );
+        assert.ok(area.top >= insets.top);
+        assert.ok(area.top + area.height <= height - insets.bottom);
+        if (!hole) continue;
+        assert.ok(hole.height > 0 && hole.width > 0);
+        assert.ok(hole.y >= insets.top && hole.y + hole.height <= height - insets.bottom);
+        assert.ok(area.top + area.height <= hole.y || area.top >= hole.y + hole.height);
+      }
+    }
+  }
+});
+
+test("a short landscape sheet keeps side controls fully visible and clears both notches", () => {
+  const load = modules();
+  const { tutorialLayout } = load("src/lib/screenTutorial.ts");
+  const { TutorialUi: ui } = load("src/constants/screenTutorial.ts");
+  const landscape = { ...frame, width: 844, height: 390 };
+  const safe = { top: 0, left: 47, right: 47, bottom: 21 };
+  for (const x of [68, 732]) {
+    const button = { x, y: 160, width: 44, height: 44 };
+    const { hole, area } = tutorialLayout(landscape, button, safe, 0);
+    assert.equal(hole.height, button.height + ui.highlightPadding * 2);
+    assert.ok(area.left >= safe.left && area.right >= safe.right);
+    assert.equal(landscape.width - area.left - area.right, ui.cardWidth);
+    assert.ok(
+      area.left >= hole.x + hole.width + ui.gap || landscape.width - area.right <= hole.x - ui.gap,
+    );
+  }
+  const small = { ...frame, width: 320, height: 568 };
+  const calendar = { x: 8, y: 104, width: 304, height: 320 };
+  const { area, hole } = tutorialLayout(small, calendar, insets, 0);
+  assert.equal(area.height, ui.preferredCardHeight);
+  assert.ok(hole.height >= ui.actionHeight);
+});
+
+test("measurements wait for movement, ignore late replies, and stop polling on unmount", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ui = hooks();
+  const load = modules({
+    react: { ...ui.react, useLayoutEffect: ui.react.useEffect },
+    "react-native": { useWindowDimensions: () => ({ fontScale: 1 }) },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => insets },
+  });
+  const { useTutorialTarget } = load("src/hooks/useTutorialTarget.ts");
+  const { tutorialTargets: targets } = load("src/lib/tutorialTargets.ts");
+  const { TutorialUi: config } = load("src/constants/screenTutorial.ts");
+  const footer = 83;
+  const render = (target) => ui.render(() => useTutorialTarget(target, footer));
+  let y = 50;
+  targets.calendar.ref.current = { measureInWindow: (callback) => callback(10, y, 300, 300) };
+  const first = render("calendar");
+  first.root.current = { measureInWindow: (callback) => callback(0, 0, frame.width, frame.height) };
+  first.onLayout({ nativeEvent: { layout: frame } });
+  assert.equal(render("calendar").layout, null);
+  y = 95;
+  t.mock.timers.tick(config.measureIntervalMs);
+  assert.equal(render("calendar").layout, null);
+  t.mock.timers.tick(config.measureIntervalMs);
+  assert.equal(render("calendar").layout.hole.y, y - config.highlightPadding);
+  let late;
+  targets.append.ref.current = {
+    measureInWindow: (callback) => {
+      late = callback;
+    },
+  };
+  assert.equal(render("append").layout, null);
+  const tabs = render("tabs").layout;
+  late(0, 100, 300, 40);
+  assert.equal(render("tabs").layout.hole.y, frame.height - footer - config.highlightPadding);
+  assert.ok(tabs.area.top + tabs.area.height < tabs.hole.y);
+  render("search");
+  t.mock.timers.tick(config.measureTimeoutMs);
+  assert.equal(render("search").layout.hole, null);
+  let polls = 0;
+  targets.filter.ref.current = {
+    measureInWindow: () => {
+      polls++;
+    },
+  };
+  render("filter");
+  ui.unmount();
+  t.mock.timers.tick(config.measureTimeoutMs);
+  assert.equal(polls, 1);
+});

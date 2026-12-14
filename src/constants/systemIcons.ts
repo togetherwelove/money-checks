@@ -50,6 +50,8 @@ export const SystemIcons = {
   plus: "plus",
   minus: "minus",
   search: "magnifyingglass",
+  "zoom-in": "plus.magnifyingglass",
+  "zoom-out": "minus.magnifyingglass",
   "edit-2": "pencil",
   edit: "square.and.pencil",
   trash: "trash",

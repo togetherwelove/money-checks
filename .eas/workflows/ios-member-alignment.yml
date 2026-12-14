@@ -1,0 +1,43 @@
+name: iOS member selector alignment
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        type: string
+        description: Reuse a member-alignment build when only JavaScript or tests changed
+        required: false
+
+jobs:
+  build_ios:
+    if: ${{ !inputs.build_id }}
+    type: build
+    params:
+      platform: ios
+      profile: member-alignment
+  check_alignment:
+    after: [build_ios]
+    if: ${{ after.build_ios.status == 'success' || after.build_ios.status == 'skipped' }}
+    runs_on: macos-medium
+    image: sdk-58
+    environment: preview
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+        if: ${{ !!inputs.build_id }}
+      - uses: eas/download_build
+        id: app
+        with:
+          build_id: ${{ inputs.build_id || after.build_ios.outputs.build_id }}
+          extensions: [app]
+      - name: Refresh the reused simulator app with this checkout
+        if: ${{ !!inputs.build_id }}
+        run: node maestro/refresh-ios.cjs "${{ steps.app.outputs.artifact_path }}"
+      - name: Run Maestro on an iPhone simulator
+        run: bash maestro/run-ios.sh "${{ steps.app.outputs.artifact_path }}"
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: member-alignment
+          path: maestro/results/**/*.png

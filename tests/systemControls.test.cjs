@@ -17,6 +17,7 @@ const controls = Object.fromEntries(
     "Picker",
     "Toggle",
     "Text",
+    "Image",
     "Button",
     "RNHostView",
     "VStack",
@@ -39,6 +40,7 @@ const controlMocks = {
   "src/components/AppIcons.tsx": { Feather: "Icon" },
   "react/jsx-runtime": { jsx, jsxs: jsx },
   "react-native": {
+    Animated: { Text: "RNText", View: "View" },
     StyleSheet: { create: (value) => value },
     Text: "RNText",
     Pressable: "Pressable",
@@ -60,6 +62,7 @@ const controlMocks = {
       "accessibilityLabel",
       "accessibilityValue",
       "buttonStyle",
+      "contentShape",
       "labelsHidden",
       "background",
       "listStyle",
@@ -91,6 +94,7 @@ const controlMocks = {
     useExpenseTextColor: () => ({ mode: "default", updateMode() {} }),
   },
 };
+controlMocks["@expo/ui/swift-ui/modifiers"].shapes = { rectangle: () => "rectangle" };
 const load = modules(controlMocks);
 
 test("system symbols cover every selectable category icon without changing stored icon identifiers", () => {
@@ -184,10 +188,29 @@ test("native notification detail preserves grouped preference actions after leav
   assert.deepEqual(calls, [[events, false]]);
 });
 
-test("the report shows expense and income together and compares spending with the prior period", () => {
+test("reports start with the trend or the expense breakdown without a totals card", () => {
+  const { MonthlyInsightsSection } = load("src/components/MonthlyInsightsSection.tsx");
+  const { MonthlyCashflowSummary } = load(
+    "src/components/monthlyInsights/MonthlyCashflowSummary.tsx",
+  );
+  const insights = {
+    comparisonBasis: "month",
+    expenseComparison: { currentAmount: 100 },
+    incomeComparison: { currentAmount: 400 },
+  };
+  const sections = (scope) =>
+    nodes(MonthlyInsightsSection({ insights, scope }))
+      .filter(({ type }) => type && type !== "View")
+      .map(({ type, props }) => props.entryType ?? type);
+
+  assert.deepEqual(sections("periodic"), ["Trend", MonthlyCashflowSummary, "expense", "income"]);
+  assert.deepEqual(sections("all"), ["expense", "income"]);
+});
+
+test("the report compares spending with the prior period", () => {
   const state = hooks();
   const loadSummary = modules({ ...controlMocks, react: state.react });
-  const { MonthlyCashflowSummary, MonthlyCashflowTotals } = loadSummary(
+  const { MonthlyCashflowSummary } = loadSummary(
     "src/components/monthlyInsights/MonthlyCashflowSummary.tsx",
   );
   const summary = (props) => state.render(() => MonthlyCashflowSummary(props));
@@ -209,14 +232,15 @@ test("the report shows expense and income together and compares spending with th
     deltaAmount: 60,
     direction: "decrease",
   };
-  const totals = MonthlyCashflowTotals({ expense: 100, income: 400 }).props.children;
-  const comparison = render(decreased, "지난달").props.children;
-  assert.equal(totals.props.style.flexDirection, "row");
-  assert.deepEqual(Array.from(totals.props.children, readText), ["지출100원", "수입400원"]);
+  const staticCard = render(decreased, "지난달");
+  assert.equal(staticCard.type, "View");
+  const [comparison, footer] = staticCard.props.children.props.children;
   assert.equal(readText(comparison), "지난달보다\n60원 덜 썼어요.");
   assert.equal(comparison.props.style.flexDirection, "row");
   const [copy, graph] = comparison.props.children;
-  const [sentence, legend] = copy.props.children;
+  const sentence = copy.props.children;
+  const [legend, hint] = footer.props.children;
+  assert.equal(hint, null);
   assert.equal(sentence.props.style.textAlign, "left");
   assert.equal(legend.props.previousPeriod, "지난달");
   assert.equal(graph.props.comparison, dailyComparison);
@@ -224,17 +248,17 @@ test("the report shows expense and income together and compares spending with th
     readText(render({ ...decreased, currentAmount: 220, direction: "increase" }, "이전 기간")),
     /이전 기간보다\n60원 더 썼어요/,
   );
-  assert.match(
+  assert.equal(
     readText(
       render({ ...decreased, currentAmount: 160, deltaAmount: 0, direction: "same" }, "지난달"),
     ),
-    /지난달과 같은 금액을 썼어요/,
+    "지난달과 같아요.",
   );
-  assert.match(
+  assert.equal(
     readText(render({ ...decreased, previousAmount: 0, direction: "increase" }, "지난달")),
-    /지난달 지출 기록이 없어요/,
+    "지난달 지출이 없어요.",
   );
-  assert.equal(render(decreased).props.children, null);
+  assert.equal(render(decreased), null);
   const future = summary({
     expense: decreased,
     previousPeriod: "지난달",
@@ -243,7 +267,7 @@ test("the report shows expense and income together and compares spending with th
       previous: [{ date: "2099-01-31", amount: 160 }],
     },
   });
-  assert.equal(readText(future), "선택한 기간이 시작되면 지출을 비교할 수 있어요.");
+  assert.equal(readText(future), "기간이 시작되면 비교해요.");
   const { addDays, toIsoDate } = load("src/utils/calendar.ts");
   const today = new Date();
   const inProgress = (previousPeriod, previousAmount) =>
@@ -258,15 +282,9 @@ test("the report shows expense and income together and compares spending with th
         previous: [{ date: toIsoDate(addDays(today, -1)), amount: previousAmount }],
       },
     });
-  assert.equal(
-    readText(inProgress("지난달", 160)),
-    "오늘까지 100원\n지난달 총지출보다\n60원 덜 썼어요.",
-  );
-  assert.equal(
-    readText(inProgress("이전 기간", 100)),
-    "오늘까지 100원\n이전 기간 총지출과 같은 금액을 썼어요.",
-  );
-  assert.equal(readText(inProgress("지난달", 0)), "오늘까지 100원\n지난달 지출 기록이 없어요.");
+  assert.equal(readText(inProgress("지난달", 160)), "지난달보다\n60원 덜 썼어요.");
+  assert.equal(readText(inProgress("이전 기간", 100)), "이전 기간과 같아요.");
+  assert.equal(readText(inProgress("지난달", 0)), "지난달 지출이 없어요.");
   state.unmount();
 });
 
@@ -574,19 +592,47 @@ test("all footer destination icons have native symbol equivalents", () => {
   }
 });
 
-test("additional info menu trigger contains only the selected value and leaves its label outside", () => {
-  const { NativeEntryDetailMenu } = load("src/components/entryComposer/NativeEntryDetailMenu.tsx");
+test("additional info menus keep the value and chevron at the trailing edge outside the label", () => {
+  const loadWithLargeText = modules({
+    ...controlMocks,
+    "react-native": {
+      ...controlMocks["react-native"],
+      useWindowDimensions: () => ({ fontScale: 2 }),
+    },
+  });
+  const { NativeEntryDetailMenu } = loadWithLargeText(
+    "src/components/entryComposer/NativeEntryDetailMenu.tsx",
+  );
   const option = { type: "Button", props: { label: "Option" } };
-  const tree = NativeEntryDetailMenu({ label: "Payment", value: "Selected", children: option });
+  const value = "공동 가계부에서 사용하는 긴 구성원 이름";
+  const tree = NativeEntryDetailMenu({ label: "대상 구성원", value, children: option });
   assert.equal(tree.props.children[0].type, "RNText");
-  assert.equal(tree.props.children[0].props.children, "Payment");
+  assert.equal(tree.props.children[0].props.children, "대상 구성원");
+  assert.equal(tree.props.children[0].props.style.flexShrink, 0);
   const host = tree.props.children[1];
-  assert.equal(host.props.matchContents.horizontal, true);
+  assert.equal(host.props.style.flex, 1);
+  assert.equal(host.props.alignment, "trailing");
+  assert.equal(host.props.matchContents, undefined);
   const menu = nodes(host).find((node) => node.type === "Menu");
-  const triggerText = nodes(menu.props.label)
-    .filter((node) => node.type === "RNText")
-    .map((node) => node.props.children);
-  assert.deepEqual(triggerText, ["Selected"]);
+  assert.equal(menu.props.testID, "대상 구성원");
+  const trigger = menu.props.label;
+  assert.equal(trigger.type, "HStack");
+  const frame = trigger.props.modifiers.find((modifier) => modifier.name === "frame").value;
+  assert.equal(frame.maxWidth, Infinity);
+  assert.equal(frame.alignment, "trailing");
+  const [text, icon] = trigger.props.children;
+  assert.equal(text.type, "Text");
+  assert.equal(text.props.children, value);
+  assert.equal(text.props.modifiers.find((item) => item.name === "lineLimit").value, 1);
+  const { MenuDesign } = load("src/constants/menuDesign.ts");
+  assert.equal(
+    text.props.modifiers.find((item) => item.name === "font").value.size,
+    MenuDesign.titleFontSize * tree.props.children[0].props.maxFontSizeMultiplier,
+  );
+  assert.equal(icon.type, "Image");
+  assert.equal(icon.props.systemName, "chevron.down");
+  const { AppSettingsUi } = load("src/constants/appSettings.ts");
+  assert.equal(icon.props.size, AppSettingsUi.selectionChevronIconSize);
   assert.equal(menu.props.children, option);
 });
 

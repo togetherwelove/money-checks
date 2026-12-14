@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { AppMessages } from "../../constants/messages";
 import { fetchLedgerEntries } from "../../lib/ledgerEntries";
@@ -28,21 +28,21 @@ export function useSelectedDateEntries(
   const [isLoadingSelectedDateEntries, setIsLoadingSelectedDateEntries] = useState(false);
   const [selectedEntriesError, setSelectedEntriesError] = useState<string | null>(null);
   const [signatureByDate, setSignatureByDate] = useState<Record<string, string>>({});
-  const cachedBookIdRef = useRef<string | null>(activeBookId);
+  const [cachedBookId, setCachedBookId] = useState(activeBookId);
+  const isCurrentBook = cachedBookId === activeBookId;
 
   useEffect(() => {
-    if (cachedBookIdRef.current === activeBookId) {
-      return;
-    }
+    if (isCurrentBook) return;
 
-    cachedBookIdRef.current = activeBookId;
+    setCachedBookId(activeBookId);
     setEntriesByDate({});
     setIsLoadingSelectedDateEntries(false);
     setSelectedEntriesError(null);
     setSignatureByDate({});
-  }, [activeBookId]);
+  }, [activeBookId, isCurrentBook]);
 
   useEffect(() => {
+    if (!isCurrentBook) return;
     let isMounted = true;
     if (!activeBookId) {
       setIsLoadingSelectedDateEntries(false);
@@ -131,7 +131,14 @@ export function useSelectedDateEntries(
     return () => {
       isMounted = false;
     };
-  }, [activeBookId, entriesByDate, selectedDate, selectedDateEntrySignature, signatureByDate]);
+  }, [
+    activeBookId,
+    entriesByDate,
+    isCurrentBook,
+    selectedDate,
+    selectedDateEntrySignature,
+    signatureByDate,
+  ]);
 
   const removeSelectedDateEntries = useCallback(
     (entryIds: readonly string[]) => {
@@ -193,7 +200,7 @@ export function useSelectedDateEntries(
         setIsLoadingSelectedDateEntries(false);
       }
     },
-    selectedEntries: entriesByDate[selectedDate] ?? [],
+    selectedEntries: isCurrentBook ? (entriesByDate[selectedDate] ?? []) : [],
     selectedEntriesError,
   };
 }

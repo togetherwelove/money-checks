@@ -31,6 +31,20 @@
       "extends": "base",
       "distribution": "internal"
     },
+    "member-alignment": {
+      "extends": "base",
+      "environment": "preview",
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "APP_VARIANT": "development",
+        "EXPO_PUBLIC_APP_VARIANT": "development",
+        "ENTRY_FILE": "maestro/memberAlignment.tsx",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://money-checks.invalid",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "offline-test"
+      }
+    },
     "production": {
       "extends": "base",
       "autoIncrement": true

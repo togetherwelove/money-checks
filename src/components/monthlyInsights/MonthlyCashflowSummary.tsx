@@ -1,23 +1,27 @@
-import { useMemo, useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
-import { getCashflowTotalStyles } from "../../constants/cashflowTotalStyles";
+import { useIsFocused } from "@react-navigation/native";
+import { type ReactNode, useMemo } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
 import {
   MonthlyComparisonLayout as Ui,
+  ExpenseComparisonMotion as Motion,
   MonthlyInsightChartCopy as Copy,
 } from "../../constants/monthlyInsightCharts";
-import { OneLineTextFitProps } from "../../constants/textLayout";
-import { getSwitchAppearance } from "../../constants/switchAppearance";
-import { AppFontSize, AppLineHeight } from "../../constants/typography";
 import { useAppTheme } from "../../hooks/useAppTheme";
+import {
+  type ExpenseComparisonZoom,
+  useExpenseComparisonMotion,
+} from "../../hooks/useExpenseComparisonMotion";
 import { createThemeValue } from "../../lib/appTheme";
 import type { MonthlyComparisonMetric } from "../../types/ledger";
 import type { DailyExpenseComparison } from "../../types/expenseComparison";
-import { formatCurrency, formatEntryMetaDate, toIsoDate } from "../../utils/calendar";
+import { toIsoDate } from "../../utils/calendar";
 import { getExpenseComparisonThroughDate } from "../../utils/expenseComparisonChart";
+import { type ExpenseCaption, getExpenseCaption } from "../../utils/expenseComparisonCaption";
+import { ExpenseComparisonCaption, renderExpenseCaption } from "./ExpenseComparisonCaption";
 import { ExpenseComparisonMountain } from "./ExpenseComparisonMountain";
-import { ExpenseComparisonLegend } from "./ExpenseComparisonLegend";
+import { ExpenseComparisonLegend, ExpenseZoomHint } from "./ExpenseComparisonLegend";
 
 export function MonthlyCashflowSummary({
   expense,
@@ -32,159 +36,162 @@ export function MonthlyCashflowSummary({
 }) {
   useAppTheme();
   const styles = getStyles();
-  const [matchElapsedDays, setMatchElapsedDays] = useState(false);
   const today = toIsoDate(new Date());
-  const dailyComparison = useMemo(
+  const fullPeriod = useMemo(
     () =>
       dailyExpenseComparison?.current.length
-        ? getExpenseComparisonThroughDate(dailyExpenseComparison, today, matchElapsedDays)
+        ? getExpenseComparisonThroughDate(dailyExpenseComparison, today)
         : undefined,
-    [dailyExpenseComparison, today, matchElapsedDays],
+    [dailyExpenseComparison, today],
   );
-  const comparison = dailyComparison ?? expense;
-  const series = dailyComparison?.series ?? dailyExpenseComparison;
-  const isFuturePeriod = dailyComparison?.current.length === 0;
-  const inProgress =
-    dailyComparison &&
-    !isFuturePeriod &&
-    dailyComparison.current.length !== dailyExpenseComparison?.current.length;
-  const compareWithTotal = inProgress && !dailyComparison.matchedDays;
-  const comparisonLabel = dailyComparison?.matchedDays
-    ? previousPeriod === Copy.previousMonth
-      ? Copy.matchedMonth
-      : Copy.matchedPeriod(dailyComparison.current.length)
-    : previousPeriod;
-  const matchLabel = dailyComparison?.canMatchDays
-    ? Copy.matchDaysLabel(
-        formatEntryMetaDate(dailyComparison.series.previous[0].date),
-        formatEntryMetaDate(
-          dailyComparison.series.previous[dailyComparison.current.length - 1].date,
-        ),
-      )
-    : undefined;
-  const colors = getAppColors();
-  const currentColor = comparison.direction === "decrease" ? colors.income : colors.expense;
+  const matchedPeriod = useMemo(
+    () =>
+      fullPeriod?.canMatchDays
+        ? getExpenseComparisonThroughDate(fullPeriod.series, today, true)
+        : undefined,
+    [fullPeriod, today],
+  );
 
-  return (
-    <View style={styles.section}>
-      {previousPeriod && comparisonLabel ? (
+  if (!previousPeriod) return null;
+
+  const comparison = fullPeriod ?? expense;
+  const series = fullPeriod?.series ?? dailyExpenseComparison;
+  const full = getExpenseCaption(
+    comparison,
+    previousPeriod,
+    false,
+    fullPeriod?.current.length === 0,
+  );
+  const matched = matchedPeriod && getExpenseCaption(matchedPeriod, previousPeriod, true);
+  const colors = getAppColors();
+  const colorFor = (metric: MonthlyComparisonMetric) =>
+    metric.direction === "decrease" ? colors.income : colors.expense;
+  const fullColor = colorFor(comparison);
+  const matchedColor = matchedPeriod ? colorFor(matchedPeriod) : fullColor;
+
+  const renderComparison = (zoom?: ExpenseComparisonZoom) => {
+    const currentColor =
+      zoom && matchedColor !== fullColor
+        ? zoom.progress.interpolate({
+            inputRange: [Motion.full, Motion.matched],
+            outputRange: [fullColor, matchedColor],
+          })
+        : fullColor;
+
+    return (
+      <View
+        style={styles.content}
+        pointerEvents={zoom ? "none" : "auto"}
+        accessibilityElementsHidden={!!zoom}
+        importantForAccessibility={zoom ? "no-hide-descendants" : "auto"}
+      >
         <View style={styles.comparison}>
           <View style={styles.comparisonCopy}>
-            <Text style={styles.comparisonText}>
-              {inProgress
-                ? Copy.expenseThroughToday(formatCurrency(comparison.currentAmount))
-                : null}
-              {isFuturePeriod ? (
-                Copy.futureExpenseComparison
-              ) : comparison.previousAmount === 0 ? (
-                Copy.noPreviousExpense(comparisonLabel)
-              ) : comparison.direction === "same" ? (
-                Copy.sameExpense(comparisonLabel, compareWithTotal)
-              ) : (
-                <>
-                  {`${Copy.expenseComparisonPrefix(comparisonLabel, compareWithTotal)}\n`}
-                  <Text style={[styles.difference, { color: currentColor }]}>
-                    {formatCurrency(comparison.deltaAmount)}
-                  </Text>
-                  {comparison.direction === "decrease" ? Copy.lowerExpense : Copy.higherExpense}
-                </>
-              )}
-            </Text>
-            {series ? (
-              <ExpenseComparisonLegend
-                currentColor={currentColor}
-                previousPeriod={previousPeriod}
-                comparison={series}
+            {zoom && matched ? (
+              <ExpenseComparisonCaption
+                full={full}
+                matched={matched}
+                progress={zoom.progress}
+                fullColor={fullColor}
+                matchedColor={matchedColor}
               />
-            ) : null}
+            ) : (
+              renderExpenseCaption(full, fullColor)
+            )}
           </View>
           {series ? (
             <ExpenseComparisonMountain
               comparison={series}
               isActive={isActive}
               currentColor={currentColor}
+              zoom={zoom?.progress}
             />
           ) : null}
-          {matchLabel ? (
-            <View style={styles.matchDays}>
-              <Text style={styles.matchLabel}>{matchLabel}</Text>
-              <Switch
-                {...getSwitchAppearance()}
-                accessibilityLabel={matchLabel}
-                accessibilityHint={Copy.matchDaysHint}
-                value={matchElapsedDays}
-                onValueChange={setMatchElapsedDays}
-              />
-            </View>
-          ) : null}
         </View>
-      ) : null}
-    </View>
+        {series ? (
+          <View style={styles.footer}>
+            <ExpenseComparisonLegend
+              currentColor={currentColor}
+              previousPeriod={previousPeriod}
+              comparison={series}
+            />
+            {zoom ? <ExpenseZoomHint expanded={zoom.expanded} /> : null}
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+
+  if (!matchedPeriod || !matched) return <View style={styles.card}>{renderComparison()}</View>;
+  return (
+    <ZoomableComparison
+      key={matchedPeriod.current[0].date}
+      isActive={isActive}
+      full={full}
+      matched={matched}
+    >
+      {renderComparison}
+    </ZoomableComparison>
   );
 }
 
-export function MonthlyCashflowTotals({ expense, income }: { expense: number; income: number }) {
-  useAppTheme();
-  const styles = getCashflowTotalStyles();
-  const colors = getAppColors();
+function ZoomableComparison({
+  isActive,
+  full,
+  matched,
+  children,
+}: {
+  isActive: boolean;
+  full: ExpenseCaption;
+  matched: ExpenseCaption;
+  children: (zoom: ExpenseComparisonZoom) => ReactNode;
+}) {
+  const styles = getStyles();
+  const isFocused = useIsFocused();
+  const active = isActive && isFocused;
+  const zoom = useExpenseComparisonMotion(active);
+  const { prefix, amount, suffix } = zoom.expanded ? matched : full;
+  const period = zoom.expanded ? Copy.matchDaysLabel : Copy.fullPeriodLabel;
   return (
-    <View style={styles.totalsCard}>
-      <View style={styles.totalRow}>
-        <View style={styles.totalColumn}>
-          <Text style={styles.totalLabel}>{Copy.expenseLabel}</Text>
-          <Text {...OneLineTextFitProps} style={[styles.totalAmount, { color: colors.expense }]}>
-            {formatCurrency(expense)}
-          </Text>
-        </View>
-        <View style={styles.totalColumn}>
-          <Text style={styles.totalLabel}>{Copy.incomeLabel}</Text>
-          <Text {...OneLineTextFitProps} style={[styles.totalAmount, { color: colors.income }]}>
-            {formatCurrency(income)}
-          </Text>
-        </View>
-      </View>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={Copy.comparisonGraph}
+      accessibilityValue={{ text: `${period}, ${prefix.trimEnd()} ${amount}${suffix}`.trimEnd() }}
+      accessibilityState={{ expanded: zoom.expanded, disabled: !active }}
+      accessibilityHint={zoom.expanded ? Copy.fullPeriodHint : Copy.matchDaysHint}
+      disabled={!active}
+      onPress={zoom.toggleZoom}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+    >
+      {children(zoom)}
+    </Pressable>
   );
 }
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    section: { gap: AppLayout.cardGap },
+    card: {
+      borderRadius: AppLayout.cardRadius,
+      backgroundColor: getAppColors().surfaceMuted,
+      overflow: "hidden",
+    },
+    pressed: { backgroundColor: getAppColors().surfaceStrong },
+    content: { padding: AppLayout.cardContentPadding, gap: AppLayout.compactGap },
     comparison: {
       flexDirection: "row",
       alignItems: "center",
       flexWrap: "wrap",
       gap: AppLayout.cardGap,
-      padding: AppLayout.cardContentPadding,
-      borderRadius: AppLayout.cardRadius,
-      backgroundColor: getAppColors().surfaceMuted,
     },
     comparisonCopy: {
       flex: 1,
       minWidth: Ui.chartMinWidth,
-      gap: AppLayout.cardGap,
     },
-    matchDays: {
-      width: "100%",
+    footer: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       gap: AppLayout.cardGap,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: getAppColors().border,
-      paddingTop: AppLayout.cardGap,
     },
-    matchLabel: {
-      flexShrink: 1,
-      fontSize: AppFontSize.body,
-      color: getAppColors().text,
-    },
-    comparisonText: {
-      textAlign: "left",
-      color: getAppColors().text,
-      fontSize: AppFontSize.label,
-      lineHeight: AppLineHeight.label,
-    },
-    difference: { fontWeight: "800" },
   }),
 );

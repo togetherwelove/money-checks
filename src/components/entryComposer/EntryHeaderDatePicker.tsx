@@ -13,7 +13,6 @@ export type EntryHeaderDatePickerProps = {
   selectedDate: string;
   onSelectDate: (date: string) => void;
   disabled?: boolean;
-  variant?: "default" | "navigation";
 };
 
 export function EntryHeaderDatePicker({

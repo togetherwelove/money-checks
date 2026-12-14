@@ -159,6 +159,18 @@ test("new drafts and existing edits keep their distinct identity and reset behav
   assert.equal(ui.selected.length, 1);
 });
 
+test("a duplicate saved from chart details does not move the home date", async () => {
+  const ui = ledger();
+  const draft = { ...ui.draft, date: "2027-01-03" };
+  const saved = await ui
+    .actions()
+    .handleSaveEntry(draft, undefined, { preserveCalendarDate: true });
+  assert.equal(saved.length, 1);
+  assert.equal(ui.saved.length, 1);
+  assert.deepEqual(ui.reset, []);
+  assert.deepEqual(ui.selected, []);
+});
+
 test("failed saves retain draft and edit state without publishing cache changes", async () => {
   const ui = ledger();
   ui.failSave();

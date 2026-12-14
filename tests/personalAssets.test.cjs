@@ -158,7 +158,7 @@ function editor(save, props = {}) {
       View: "View",
     },
     "src/constants/assetStyles.ts": { getAssetStyles: () => ({}) },
-    "src/components/NativeSelectionSheet.tsx": { NativeSelectionSheet: "Sheet" },
+    "./AssetEditorFrame": { AssetEditorFrame: "EditorFrame" },
     "src/components/KeyboardAwareScrollView.tsx": { KeyboardAwareScrollView: "Scroll" },
     "src/components/assets/AssetDraftFields.tsx": { AssetDraftFields: "Fields" },
     "src/lib/personalAssets.ts": {
@@ -235,6 +235,7 @@ test("asset sheet confirms dirty dismissal, locks duplicate saves and retains in
   ui.fields().update("name", "급여 통장");
   ui.fields().update("amount", "1000");
   let tree = ui.render();
+  assert.equal(tree.type, "EditorFrame");
   assert.equal(tree.props.requiresCloseConfirmation, true);
   tree.props.onClose();
   assert.equal(ui.alerts.length, 1);
