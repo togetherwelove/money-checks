@@ -112,7 +112,16 @@ for (const platform of ["ios", "android"]) {
       };
     }
     const dateControl = jsx("DateSelector", { selectedDate: "2026-11-09" });
-    const withDate = actions({ centerContent: dateControl }).all;
+    const actionRef = { current: null };
+    const withDate = actions({ centerContent: dateControl, actionRef }).all;
+    const saveTarget = withDate.find((node) => node.props.ref === actionRef);
+    assert.equal(saveTarget?.type, "View");
+    assert.equal(saveTarget.props.collapsable, false);
+    assert.ok(
+      nodes(saveTarget).some(
+        (node) => node.type === (platform === "ios" ? "Button" : "FilledIconButton"),
+      ),
+    );
     assert.ok(withDate.includes(dateControl));
     assert.equal(
       withDate.some(

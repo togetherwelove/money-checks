@@ -21,6 +21,7 @@ function setup() {
       StyleSheet: { create: (value) => value },
     },
     "@expo/vector-icons": { Feather: "Icon" },
+    "@expo/vector-icons/MaterialCommunityIcons": "ExcelIcon",
   });
   const { HelpFaqSection } = load("src/components/HelpFaqSection.tsx");
   const { HelpFaqGroups } = load("src/constants/helpFaq.ts");
@@ -61,14 +62,13 @@ test("opening another question closes the previously expanded answer", () => {
 });
 
 test("two queued presses toggle twice using the latest state", () => {
-  const { render } = setup();
-  const button = nodes(render()).find((node) => node.type === "Pressable");
+  const { render, items } = setup();
+  const question = () =>
+    nodes(render()).find((node) => node.props?.accessibilityLabel === items[0].question);
+  const button = question();
   button.props.onPress();
   button.props.onPress();
-  assert.equal(
-    nodes(render()).find((node) => node.type === "Pressable").props.accessibilityState.expanded,
-    false,
-  );
+  assert.equal(question().props.accessibilityState.expanded, false);
 });
 
 test("the second question can be opened first and repeatedly switched with the first", () => {

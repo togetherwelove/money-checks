@@ -1,9 +1,8 @@
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { AppState } from "react-native";
 
-import { LedgerRealtimeConfig } from "../constants/ledgerQueries";
+import { LedgerQueryConfig, LedgerRealtimeConfig } from "../constants/ledgerQueries";
 import type { LedgerEntryRow } from "../types/supabase";
-import { supabase } from "./supabase";
+import { subscribeInForeground } from "./foregroundChannel";
 
 export type LedgerEntryRealtimePayload = RealtimePostgresChangesPayload<Record<string, unknown>>;
 
@@ -11,6 +10,7 @@ type LedgerEntryRealtimeSubscriptionParams = {
   bookId: string;
   channelScope: string;
   onChange: (payload: LedgerEntryRealtimePayload) => void;
+  onPause?: () => void;
   onResync?: () => void;
 };
 
@@ -18,42 +18,41 @@ export function subscribeToLedgerEntryChanges({
   bookId,
   channelScope,
   onChange,
+  onPause,
   onResync,
 }: LedgerEntryRealtimeSubscriptionParams): () => void {
-  let isDisposed = false;
-  let previousAppState = AppState.currentState;
-  const appStateSubscription = AppState.addEventListener("change", (nextState) => {
-    const resumes = nextState === "active" && previousAppState !== "active";
-    previousAppState = nextState;
-    if (resumes && !isDisposed) {
-      onResync?.();
-    }
+  const topic = `${LedgerRealtimeConfig.ledgerEntriesChannelPrefix}-${channelScope}-${bookId}`;
+  return subscribeInForeground(topic, (channel, isCurrent, resumed) => {
+    // A prompt join covers the resume gap. Still refresh if Realtime is unavailable.
+    const fallback =
+      resumed && onResync ? setTimeout(onResync, LedgerQueryConfig.realtimeRefreshDelayMs) : null;
+    const cancelFallback = () => {
+      if (fallback !== null) clearTimeout(fallback);
+    };
+    channel
+      .on(
+        LedgerRealtimeConfig.postgresChangesEvent,
+        {
+          event: LedgerRealtimeConfig.ledgerEntriesAllEvents,
+          schema: LedgerRealtimeConfig.publicSchema,
+          table: LedgerRealtimeConfig.ledgerEntriesTable,
+          filter: `${LedgerRealtimeConfig.ledgerEntriesBookIdFilterColumn}=eq.${bookId}`,
+        },
+        (payload) => {
+          if (isCurrent()) onChange(payload as LedgerEntryRealtimePayload);
+        },
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED" && isCurrent()) {
+          cancelFallback();
+          onResync?.();
+        }
+      });
+    return () => {
+      cancelFallback();
+      onPause?.();
+    };
   });
-  const channel = supabase
-    .channel(`${LedgerRealtimeConfig.ledgerEntriesChannelPrefix}-${channelScope}-${bookId}`)
-    .on(
-      LedgerRealtimeConfig.postgresChangesEvent,
-      {
-        event: LedgerRealtimeConfig.ledgerEntriesAllEvents,
-        schema: LedgerRealtimeConfig.publicSchema,
-        table: LedgerRealtimeConfig.ledgerEntriesTable,
-        filter: `${LedgerRealtimeConfig.ledgerEntriesBookIdFilterColumn}=eq.${bookId}`,
-      },
-      (payload) => {
-        onChange(payload as LedgerEntryRealtimePayload);
-      },
-    )
-    .subscribe((status) => {
-      if (status === "SUBSCRIBED" && !isDisposed) {
-        onResync?.();
-      }
-    });
-
-  return () => {
-    isDisposed = true;
-    appStateSubscription.remove();
-    void supabase.removeChannel(channel);
-  };
 }
 
 export function resolveDeletedLedgerEntryId(payload: LedgerEntryRealtimePayload): string | null {

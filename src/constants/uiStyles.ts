@@ -44,16 +44,6 @@ export const getListGroupStyle = createThemeValue(
   }),
 );
 
-export const getListGroupRowStyle = createThemeValue(
-  (): ViewStyle => ({
-    borderBottomColor: getAppColors().border,
-    borderBottomWidth: AppLayout.dividerWidth,
-    backgroundColor: getAppColors().screenBackground,
-    paddingHorizontal: CARD_PADDING,
-    paddingVertical: CARD_PADDING,
-  }),
-);
-
 export const getActionSurfaceStyle = createThemeValue(
   (): ViewStyle => ({
     borderWidth: AppLayout.dividerWidth,

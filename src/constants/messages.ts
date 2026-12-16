@@ -29,6 +29,7 @@ export const AppMessages = {
   authSessionError: "로그인을 확인하지 못했어요. 다시 시도해 주세요.",
   authSignOut: "로그아웃",
   authSignOutConfirmMessage: "정말 로그아웃할까요?",
+  authSignOutCancel: "취소",
   authSignOutConfirmTitle: "로그아웃",
   ledgerError: "데이터를 불러오지 못했어요. 다시 시도해 주세요.",
   shareTitle: "가계부 공유",
@@ -53,6 +54,9 @@ export const AppMessages = {
   accountRoleViewer: "조회자",
   accountShareCodeHint:
     "함께 가계부를 사용하려면 코드를 복사해 다른 사람에게 보내 주세요. 복사 전 영상 광고가 표시될 수 있어요.",
+  accountPlanReadOnly:
+    "현재 플랜 한도를 초과해 조회만 가능해요. 가계부를 줄이거나 알뜰 Plus를 다시 구독해 주세요.",
+  accountJoinCodeRequired: "공유 코드를 입력해 주세요.",
   accountJoinTitle: "가계부 참여",
   accountJoinSubtitle: "소유자가 요청을 허락하면 함께 가계부를 관리할 수 있어요.",
   accountJoinPlaceholder: "공유 코드 입력",

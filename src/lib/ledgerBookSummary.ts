@@ -11,19 +11,20 @@ type LedgerBookTotalSummaryRpcRow = {
 type LedgerBookTotalSummaryFilter = {
   dateFrom?: string | null;
   dateTo?: string | null;
+  signal?: AbortSignal;
 };
 
 export async function fetchLedgerBookTotalSummary(
   bookId: string,
   filter: LedgerBookTotalSummaryFilter = {},
 ): Promise<LedgerTotalSummary> {
-  const { data, error } = await supabase
-    .rpc(GET_LEDGER_BOOK_TOTAL_SUMMARY_FUNCTION, {
-      p_book_id: bookId,
-      p_date_from: filter.dateFrom ?? null,
-      p_date_to: filter.dateTo ?? null,
-    })
-    .maybeSingle<LedgerBookTotalSummaryRpcRow>();
+  const query = supabase.rpc(GET_LEDGER_BOOK_TOTAL_SUMMARY_FUNCTION, {
+    p_book_id: bookId,
+    p_date_from: filter.dateFrom ?? null,
+    p_date_to: filter.dateTo ?? null,
+  });
+  if (filter.signal) query.abortSignal(filter.signal);
+  const { data, error } = await query.maybeSingle<LedgerBookTotalSummaryRpcRow>();
 
   if (error) {
     throw error;

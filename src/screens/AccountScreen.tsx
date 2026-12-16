@@ -1,23 +1,20 @@
-import { AppFontSize, AppLineHeight } from "../constants/typography";
-import { Feather } from "../components/AppIcons";
+import { SettingsEmailRow } from "../components/accountScreen/SettingsEmailRow";
+import { SettingsActionRow } from "../components/appSettings/SettingsActionRow";
+import { SettingsPage } from "../components/appSettings/SettingsPage";
 import { TextLinkButton } from "../components/TextLinkButton";
 import { IconActionButton } from "../components/IconActionButton";
 import { AccountDeletionMessages } from "../constants/accountDeletion";
 import { SettingsGroup } from "../components/appSettings/SettingsGroup";
 import { SettingsRow } from "../components/appSettings/SettingsRow";
 import { getSettingsGroupStyles, SettingsGroupDesign } from "../constants/settingsGroupStyles";
-import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { type ReactNode, useEffect, useState } from "react";
-import { Alert, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { AppScrollBehavior } from "../constants/scroll";
+import { Alert, Keyboard, StyleSheet, Text, View } from "react-native";
 
-import { AppFooterContentInset } from "../components/AppFooterContentInset";
 import { AdTrackingPermissionCard } from "../components/accountScreen/AdTrackingPermissionCard";
 import { DeleteAccountModal } from "../components/accountScreen/DeleteAccountModal";
 import { showDeleteSubscriptionWarning } from "../components/accountScreen/showDeleteSubscriptionWarning";
-import { getAppColors } from "../constants/colors";
-import { KeyboardLayout } from "../constants/keyboard";
+import { SettingsInput } from "../components/appSettings/SettingsInput";
 import { AppMessages } from "../constants/messages";
 import {
   SubscriptionMessages,
@@ -64,8 +61,8 @@ export function AccountScreen({
   trackBlockingTask,
   userId,
 }: AccountScreenProps) {
-  const styles = getStyles();
   useAppTheme();
+  const group = getSettingsGroupStyles();
   const [displayName, setDisplayName] = useState(fallbackDisplayName);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isSavingDisplayName, setIsSavingDisplayName] = useState(false);
@@ -128,7 +125,7 @@ export function AccountScreen({
     Alert.alert(AppMessages.authSignOutConfirmTitle, AppMessages.authSignOutConfirmMessage, [
       {
         style: "cancel",
-        text: "취소",
+        text: AppMessages.authSignOutCancel,
       },
       {
         onPress: () => {
@@ -161,220 +158,90 @@ export function AccountScreen({
 
   return (
     <>
-      <ScrollView
-        {...AppScrollBehavior}
-        contentContainerStyle={styles.content}
-        keyboardDismissMode={KeyboardLayout.dismissMode}
-        keyboardShouldPersistTaps={KeyboardLayout.persistTaps}
-        style={styles.screen}
-      >
-        {screenTitle}
-        <View style={styles.sections}>
-          <SettingsGroup>
-            <AccountEmailRow email={email} />
-            <InfoRow label={AppMessages.accountProvider} value={accountProviderLabel} />
-            <InfoRow
-              action={
-                <IconActionButton
-                  accessibilityLabel={SubscriptionMessages.restoreAction}
-                  icon="refresh-cw"
-                  onPress={handleRestorePurchases}
-                  size="compact"
-                />
-              }
-              label={SubscriptionMessages.statusLabel}
-              value={
-                subscriptionTier === SubscriptionTiers.plus ? (
-                  <Text style={styles.value}>
-                    <Text style={styles.plusLabelText}>plus</Text> 활성화
-                  </Text>
-                ) : (
-                  SubscriptionMessages.freePlanLabel
-                )
-              }
-            />
-            {subscriptionTier === SubscriptionTiers.plus ? (
-              <SettingsRow
-                label={SubscriptionMessages.manageAction}
-                onPress={handleOpenSubscriptionManagement}
+      <SettingsPage screenTitle={screenTitle}>
+        <SettingsGroup>
+          <SettingsEmailRow
+            label={AppMessages.accountEmail}
+            email={email}
+            badge={
+              isApplePrivateRelayEmail(email)
+                ? AppMessages.accountEmailApplePrivateRelayLabel
+                : undefined
+            }
+          />
+          <SettingsRow label={AppMessages.accountProvider} trailing={accountProviderLabel} />
+          <SettingsRow
+            labelAccessory={
+              <IconActionButton
+                accessibilityLabel={SubscriptionMessages.restoreAction}
+                icon="refresh-cw"
+                onPress={handleRestorePurchases}
+                size="compact"
               />
-            ) : null}
-          </SettingsGroup>
-          <SettingsGroup title={AppMessages.accountNicknameTitle}>
-            <View style={getSettingsGroupStyles().singleLineField}>
-              <View>
-                <TextInput
-                  autoCapitalize="words"
-                  autoComplete="nickname"
-                  autoCorrect={false}
-                  editable={!isSavingDisplayName}
-                  importantForAutofill="no"
-                  onChangeText={(value) => {
-                    setDisplayName(value);
-                  }}
-                  onSubmitEditing={handlePressSaveDisplayName}
-                  placeholder={fallbackDisplayName || AppMessages.accountNicknamePlaceholder}
-                  placeholderTextColor={getAppColors().mutedText}
-                  returnKeyType="done"
-                  style={getSettingsGroupStyles().singleLineInput}
-                  submitBehavior="blurAndSubmit"
-                  textContentType="none"
-                  value={displayName}
-                />
-                <View
-                  pointerEvents="none"
-                  accessible={false}
-                  style={getSettingsGroupStyles().inputUnderline}
-                />
-              </View>
-            </View>
-          </SettingsGroup>
-          {showAdTrackingPermissionCard ? (
-            <AdTrackingPermissionCard
-              onOpenSettings={onOpenAdTrackingSettings}
-              onRequestPermission={onRequestAdTrackingPermission}
-              permissionState={adTrackingPermissionState}
+            }
+            label={SubscriptionMessages.statusLabel}
+            trailing={
+              subscriptionTier === SubscriptionTiers.plus ? (
+                <Text style={group.value}>
+                  <Text style={getBrandPlusTextStyle()}>{SubscriptionMessages.heroBrandPlus}</Text>{" "}
+                  {SubscriptionMessages.activePlanLabel}
+                </Text>
+              ) : (
+                SubscriptionMessages.freePlanLabel
+              )
+            }
+          />
+          {subscriptionTier === SubscriptionTiers.plus ? (
+            <SettingsRow
+              label={SubscriptionMessages.manageAction}
+              onPress={handleOpenSubscriptionManagement}
             />
           ) : null}
-          <View style={styles.accountActions}>
-            <SettingsGroup>
-              <SettingsRow
-                label={AppMessages.authSignOut}
-                leading={
-                  <Feather
-                    name="log-out"
-                    size={SettingsGroupDesign.iconSize}
-                    color={getAppColors().text}
-                  />
-                }
-                onPress={handleConfirmSignOut}
-              />
-            </SettingsGroup>
-            <View style={styles.deleteAction}>
-              <TextLinkButton
-                label={AccountDeletionMessages.deleteAction}
-                onPress={handleOpenDeleteFlow}
-                tone="destructive"
-              />
-            </View>
+        </SettingsGroup>
+        <SettingsInput
+          title={AppMessages.accountNicknameTitle}
+          autoCapitalize="words"
+          autoComplete="nickname"
+          editable={!isSavingDisplayName}
+          onChangeText={setDisplayName}
+          onSubmitEditing={handlePressSaveDisplayName}
+          placeholder={fallbackDisplayName || AppMessages.accountNicknamePlaceholder}
+          value={displayName}
+        />
+        {showAdTrackingPermissionCard ? (
+          <AdTrackingPermissionCard
+            onOpenSettings={onOpenAdTrackingSettings}
+            onRequestPermission={onRequestAdTrackingPermission}
+            permissionState={adTrackingPermissionState}
+          />
+        ) : null}
+        <View style={styles.accountActions}>
+          <SettingsGroup>
+            <SettingsActionRow
+              label={AppMessages.authSignOut}
+              leadingIcon="log-out"
+              trailingIcon={null}
+              onPress={handleConfirmSignOut}
+            />
+          </SettingsGroup>
+          <View style={styles.deleteAction}>
+            <TextLinkButton
+              label={AccountDeletionMessages.deleteAction}
+              onPress={handleOpenDeleteFlow}
+              tone="destructive"
+            />
           </View>
-          <AppFooterContentInset />
         </View>
-      </ScrollView>
+      </SettingsPage>
       <DeleteAccountModal isOpen={isDeleteModalOpen} onClose={() => setIsDeleteModalOpen(false)} />
     </>
   );
 }
 
-function AccountEmailRow({ email }: { email: string }) {
-  const styles = getStyles();
-  useAppTheme();
-  const isPrivateRelayEmail = isApplePrivateRelayEmail(email);
-
-  return (
-    <View style={getSettingsGroupStyles().row}>
-      <Text style={getSettingsGroupStyles().label}>{AppMessages.accountEmail}</Text>
-      <View style={styles.emailValueRow}>
-        <Text
-          selectable
-          numberOfLines={1}
-          ellipsizeMode="middle"
-          accessibilityLabel={email}
-          style={styles.email}
-        >
-          {email}
-        </Text>
-        {isPrivateRelayEmail ? (
-          <View style={styles.privateRelayBadge}>
-            <Text style={styles.privateRelayBadgeText}>
-              {AppMessages.accountEmailApplePrivateRelayLabel}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-function InfoRow({
-  label,
-  value,
-  action,
-}: {
-  label: string;
-  value: ReactNode;
-  action?: ReactNode;
-}) {
-  const styles = getStyles();
-  useAppTheme();
-  return (
-    <SettingsRow
-      label={label}
-      labelAccessory={action}
-      trailing={
-        <View style={styles.valueRow}>
-          {typeof value === "string" ? <Text style={styles.value}>{value}</Text> : value}
-        </View>
-      }
-    />
-  );
-}
-
-const getStyles = createThemeValue(() =>
-  StyleSheet.create({
-    sections: {
-      gap: getSettingsGroupStyles().sections.gap,
-    },
-    screen: {
-      flex: 1,
-      backgroundColor: getAppColors().screenBackground,
-    },
-    content: {
-      ...getSettingsGroupStyles().page,
-    },
-    accountActions: { gap: SettingsGroupDesign.titleGap },
-    deleteAction: {
-      alignSelf: "flex-end",
-      paddingHorizontal: SettingsGroupDesign.horizontalPadding,
-    },
-    emailValueRow: {
-      flex: 1,
-      minWidth: 0,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "flex-end",
-      gap: SettingsGroupDesign.textGap,
-    },
-    email: {
-      ...getSettingsGroupStyles().value,
-      fontSize: SettingsGroupDesign.compactValueFontSize,
-      minWidth: 0,
-      flexShrink: 1,
-    },
-    value: getSettingsGroupStyles().value,
-    plusLabelText: {
-      ...getBrandPlusTextStyle(),
-    },
-    privateRelayBadge: {
-      backgroundColor: getAppColors().surfaceStrong,
-      borderColor: getAppColors().border,
-      borderRadius: 8,
-      borderWidth: 1,
-      paddingHorizontal: 7,
-      paddingVertical: 3,
-    },
-    privateRelayBadgeText: {
-      color: getAppColors().primary,
-      fontSize: AppFontSize.caption,
-      fontWeight: "800",
-      lineHeight: AppLineHeight.caption,
-    },
-    valueRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      flexWrap: "wrap",
-      justifyContent: "flex-end",
-      gap: 8,
-    },
-  }),
-);
+const styles = StyleSheet.create({
+  accountActions: { gap: SettingsGroupDesign.titleGap },
+  deleteAction: {
+    alignSelf: "flex-end",
+    paddingHorizontal: SettingsGroupDesign.horizontalPadding,
+  },
+});

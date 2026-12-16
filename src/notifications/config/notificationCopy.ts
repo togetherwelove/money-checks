@@ -14,7 +14,7 @@ type NotificationEventDefinition = {
   title: string;
 };
 
-const NotificationUiLocalizedCopy = {
+export const NotificationUiCopy = {
   entryTypeLabels: {
     expense: "지출",
     income: "수입",
@@ -30,28 +30,17 @@ const NotificationUiLocalizedCopy = {
   menuDescription: "권한과 알림 기준을 관리합니다.",
   noteSegmentPrefix: " / 메모 ",
   noteSentencePrefix: " 메모: ",
-  permissionBlocked:
-    "알림 권한이 차단되어 있습니다. iPhone 설정 또는 Safari 설정에서 다시 허용해 주세요.",
   permissionGranted: "허용됨",
   permissionPrompt: "아직 선택 안 함",
   permissionSectionTitle: "기기 알림",
   permissionUnsupported: "이 환경에서는 알림을 지원하지 않습니다.",
   periodFieldLabel: "기간",
+  thresholdAmountLabel: "알림 기준 금액",
+  thresholdToggleLabel: "지출 금액 초과 알림",
   thresholdPeriodPickerTitle: "기준 선택",
   screenSubtitle: "알림 종류를 기능별로 나누어 켜고 끌 수 있습니다.",
   screenTitle: "푸시 알림 설정",
-  unsupportedStatus: "현재는 추가 설정 없이 지원 브라우저에서만 기기 알림을 사용할 수 있습니다.",
   zeroAmountLabel: "0원",
-} as const;
-
-export const NotificationUiCopy = {
-  ...NotificationUiLocalizedCopy,
-  badgePath: "/apple-touch-icon.png",
-  iconPath: "/logo192.png",
-} as const;
-
-export const NotificationSettingsUi = {
-  permissionChevronIconSize: 16,
 } as const;
 
 export const NotificationGroupCopy: Record<NotificationPreferenceGroupId, { title: string }> = {

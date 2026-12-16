@@ -1,27 +1,7 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
 const { test } = require("node:test");
-const ts = require("typescript");
-
-function load(file, mocks) {
-  const exports = {};
-  const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  vm.runInNewContext(source, {
-    exports,
-    require: (name) => {
-      if (name in mocks) return mocks[name];
-      if (name.endsWith("constants/notificationBadges")) {
-        return load("src/constants/notificationBadges.ts", {});
-      }
-      throw new Error(`Unexpected dependency: ${name}`);
-    },
-  });
-  return exports;
-}
+const { modules, hooks } = require("./annualReportHelpers.cjs");
+const load = (file, overrides) => modules(overrides)(file);
 
 test("push read target uses payload book and entry and rejects other notifications", () => {
   const { resolveEntryNotificationReadTarget: resolve } = load(
@@ -74,22 +54,26 @@ test("dismissing selected entries preserves other entries, books, and join reque
   assert.deepEqual(dismissed, ["seen", "unseen"]);
 });
 
-function mount({ screen = "calendar", appState = "active", state = {}, fails = false } = {}) {
+function mount({
+  screen = "calendar",
+  appState = "active",
+  state = {},
+  fails = false,
+  ready = true,
+} = {}) {
+  const h = hooks();
   const calls = [],
-    effects = [],
-    cleanups = [];
-  const { useEntryNotificationReads } = load("src/hooks/useEntryNotificationReads.ts", {
-    react: {
-      useCallback: (callback) => callback,
-      useRef: (current) => ({ current }),
-      useEffect: (effect) => effects.push(effect),
+    listeners = new Set();
+  const app = {
+    currentState: appState,
+    addEventListener: (_, callback) => {
+      listeners.add(callback);
+      return { remove: () => listeners.delete(callback) };
     },
-    "react-native": {
-      AppState: {
-        currentState: appState,
-        addEventListener: () => ({ remove: () => cleanups.push(true) }),
-      },
-    },
+  };
+  const loadModule = modules({
+    react: { ...h.react, useLayoutEffect: h.react.useEffect },
+    "react-native": { AppState: app },
     "../lib/logAppError": { logAppError: () => calls.push("error") },
     "../lib/notifications/entryNotificationReads": {
       markEntryNotificationsRead: async (book, ids) => {
@@ -102,35 +86,100 @@ function mount({ screen = "calendar", appState = "active", state = {}, fails = f
         calls.push(["dismiss", book, scope, ...ids]),
     },
   });
-  const read = useEntryNotificationReads(
-    screen === "calendar",
-    {
-      activeBook: { id: "book" },
-      selectedDate: "2026-10-03",
-      isLoadingSelectedDateEntries: false,
-      errorMessage: null,
-      selectedEntries: [
-        { id: "seen", date: "2026-10-03" },
-        { id: "other", date: "2026-10-02" },
-      ],
-      ...state,
-    },
-    async () => calls.push("refresh"),
+  const { useEntryNotificationReads, useLedgerNotificationScreen } = loadModule(
+    "src/hooks/useEntryNotificationReads.ts",
   );
-  return { read, calls, effects, cleanups };
+  const { useSheetTransition } = loadModule("src/hooks/useSheetTransition.ts");
+  const ledger = {
+    activeBook: { id: "book" },
+    selectedDate: "2026-10-03",
+    isLoadingSelectedDateEntries: false,
+    errorMessage: null,
+    selectedEntries: [
+      { id: "seen", date: "2026-10-03" },
+      { id: "other", date: "2026-10-02" },
+    ],
+    ...state,
+  };
+  const refresh = async () => calls.push("refresh");
+  const ui = {
+    calls,
+    listeners,
+    ledger,
+    ready,
+    screen,
+    unmount: h.unmount,
+    render: () =>
+      h.render(() => {
+        ui.composer = useSheetTransition();
+        ui.management = useSheetTransition();
+        const visible = useLedgerNotificationScreen(
+          ui.ready,
+          ui.screen,
+          ui.composer,
+          ui.management,
+        );
+        ui.read = useEntryNotificationReads(visible === "calendar", ledger, refresh);
+        return visible;
+      }),
+    changeState: (next) => {
+      app.currentState = next;
+      for (const listener of listeners) listener(next);
+      return ui.render();
+    },
+  };
+  ui.render();
+  return ui;
 }
 
 test("calendar reads only displayed date after loading and releases listener", async () => {
   const instance = mount();
-  const cleanup = instance.effects[0]();
   await new Promise(setImmediate);
   assert.deepEqual(instance.calls, [
     ["book", "seen"],
     "refresh",
     ["dismiss", "book", "ledger-entries", "seen"],
   ]);
-  cleanup();
-  assert.equal(instance.cleanups.length, 1);
+  instance.unmount();
+  assert.equal(instance.listeners.size, 0);
+});
+
+test("foreground and data updates cannot read behind open or closing sheets", async () => {
+  for (const kind of ["composer", "management"]) {
+    const ui = mount({ ready: false });
+    ui[kind].setOpen(true);
+    ui.ready = true;
+    assert.equal(ui.render(), kind === "management" ? "share" : null);
+    assert.equal(ui.changeState("background"), null);
+    ui.ledger.selectedEntries = [{ id: "arrived", date: ui.ledger.selectedDate }];
+    ui.changeState("active");
+    ui[kind].setOpen(false);
+    assert.equal(ui.render(), null);
+    ui.changeState("background");
+    assert.equal(ui.changeState("active"), null);
+    assert.deepEqual(ui.calls, []);
+    ui[kind].onDismiss();
+    assert.equal(ui.render(), "calendar");
+    await new Promise(setImmediate);
+    assert.deepEqual(ui.calls[0], ["book", "arrived"]);
+    ui.unmount();
+  }
+});
+
+test("reopening the composer during dismissal keeps the all-entries view hidden", () => {
+  const ui = mount({ screen: "all-entries" });
+  ui.composer.setOpen(true);
+  assert.equal(ui.render(), null);
+  ui.composer.setOpen(false);
+  assert.equal(ui.render(), null);
+  ui.composer.setOpen(true);
+  ui.composer.onDismiss();
+  assert.equal(ui.render(), null);
+  ui.composer.setOpen(false);
+  ui.render();
+  ui.composer.onDismiss();
+  assert.equal(ui.render(), "all-entries");
+  ui.unmount();
 });
 
 test("hidden, loading, failed, empty and background lists do not mark entries read", async () => {
@@ -143,9 +192,9 @@ test("hidden, loading, failed, empty and background lists do not mark entries re
     { state: { activeBook: null } },
   ]) {
     const instance = mount(options);
-    instance.effects[0]();
     await new Promise(setImmediate);
     assert.deepEqual(instance.calls, []);
+    instance.unmount();
   }
 });
 
@@ -160,11 +209,13 @@ test("push reads work independently of current screen and deduplicate in-flight 
     "refresh",
     ["dismiss", "push-book", "ledger-entries", "push-entry"],
   ]);
+  instance.unmount();
 });
 
 test("failed persistence keeps notifications and permits retry", async () => {
-  const instance = mount({ fails: true });
+  const instance = mount({ fails: true, ready: false });
   await instance.read("book", ["seen"]);
   await instance.read("book", ["seen"]);
   assert.deepEqual(instance.calls, [["book", "seen"], "error", ["book", "seen"], "error"]);
+  instance.unmount();
 });

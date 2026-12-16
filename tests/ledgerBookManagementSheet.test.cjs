@@ -309,3 +309,91 @@ test("book-list name editing preserves failed input and closes only after a succ
   );
   h.unmount();
 });
+
+test("member rows share inner dividers, keep five visible rows and limit owner controls", () => {
+  const { loadSettings, native, renderTree } = require("./settingsViews.cjs");
+  const h = hooks();
+  const load = loadSettings({
+    react: { ...require("react"), ...h.react },
+    "react-native": { ...native, ScrollView: "Scroll" },
+  });
+  const { LedgerBookMembers } = load("src/components/LedgerBookMembers.tsx");
+  const { getSettingsGroupStyles } = load("src/constants/settingsGroupStyles.ts");
+  const { LedgerBookMembersUi } = load("src/constants/ledgerBookMembers.ts");
+  const { maxVisibleMembers: max } = LedgerBookMembersUi;
+  const styles = getSettingsGroupStyles();
+  const members = Array.from({ length: max + 1 }, (_, i) => ({
+    userId: String(i),
+    displayName: "멤버 " + i,
+    role: i === 0 ? "owner" : "editor",
+  }));
+  const read = (extra) =>
+    nodes(
+      h.render(() =>
+        renderTree(LedgerBookMembers({ members, currentUserId: "0", memberLimit: 8, ...extra })),
+      ),
+    );
+  const all = read();
+  assert.equal(all.filter((n) => n.props.style === styles.innerDivider).length, members.length - 1);
+  assert.equal(all.filter((n) => n.props.style === styles.inlineRow).length, members.length);
+  assert.equal(
+    all.find((n) => n.type === "Scroll").props.style.maxHeight,
+    max * styles.row.minHeight + (max - 1) * styles.innerDivider.height,
+  );
+  assert.equal(all.filter((n) => n.type === "Pressable").length, 2 * (members.length - 1));
+  assert.equal(read({ currentUserId: "1" }).filter((n) => n.type === "Pressable").length, 0);
+  assert.equal(
+    read({ isManagementDisabled: true }).filter((n) => n.type === "Pressable").length,
+    0,
+  );
+  assert.equal(
+    read({ members: members.slice(0, max) }).some((n) => n.type === "Scroll"),
+    false,
+  );
+  h.unmount();
+});
+
+test("join requests separate visible items and keep blocked requests reject-only", () => {
+  const { loadSettings, renderTree } = require("./settingsViews.cjs");
+  const load = loadSettings({ "src/components/ActionButton.tsx": { ActionButton: "Action" } });
+  const { LedgerBookJoinRequests } = load("src/components/LedgerBookJoinRequests.tsx");
+  const { getSettingsGroupStyles } = load("src/constants/settingsGroupStyles.ts");
+  const { AppMessages } = load("src/constants/messages.ts");
+  const requests = [
+    "can_approve",
+    "blocked_target_member_limit",
+    "can_approve_with_personal_book_discard",
+  ].map((approvalStatus, index) => ({
+    id: String(index),
+    approvalStatus,
+    requesterDisplayName: "참여 멤버",
+    requestedAt: "2026-04-01T00:00:00Z",
+  }));
+  const calls = [];
+  const render = (disabled) =>
+    nodes(
+      renderTree(
+        LedgerBookJoinRequests({
+          requests,
+          disabled,
+          onApproveRequest: (id) => calls.push("approve" + id),
+          onRejectRequest: (id) => calls.push("reject" + id),
+        }),
+      ),
+    );
+  assert.equal(LedgerBookJoinRequests({ requests: [] }), null);
+  const all = render(false);
+  assert.equal(all.filter((n) => n.props.style === getSettingsGroupStyles().divider).length, 2);
+  const actions = all.filter((n) => n.type === "Action");
+  assert.equal(
+    actions.filter((n) => n.props.label === AppMessages.accountJoinApproveAction).length,
+    2,
+  );
+  actions.forEach((n) => n.props.onPress());
+  assert.deepEqual(calls, ["reject0", "approve0", "reject1", "reject2", "approve2"]);
+  assert.ok(
+    render(true)
+      .filter((n) => n.type === "Action")
+      .every((n) => n.props.disabled),
+  );
+});

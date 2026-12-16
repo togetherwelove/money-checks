@@ -66,25 +66,25 @@ export function tutorialLayout(
   const verticalSpace = Math.max(above, below);
   const before = x - sides.left - Ui.gap;
   const after = frame.width - sides.right - right - Ui.gap;
-  // On a short landscape screen keep small controls fully visible beside the card.
-  if (verticalSpace < Ui.preferredCardHeight && Math.max(before, after) >= Ui.cardWidth) {
+  // Large targets may yield space, but leave at least one full tap target visible.
+  const maxHeight = verticalSpace + Math.max(0, end - y - Ui.actionHeight);
+  const trim = Math.max(0, Ui.cardWidth - Math.max(before, after));
+  const width = right - x - trim;
+  // Only shorten a wide highlight when a collapsed sheet has no room above or below.
+  if (
+    verticalSpace < Ui.preferredCardHeight &&
+    (trim === 0 || (maxHeight < Ui.minimumCardHeight && width >= Ui.actionHeight))
+  ) {
+    const placeLeft = before > after;
+    const startX = placeLeft ? x + trim : x;
+    const left = placeLeft ? startX - Ui.gap - Ui.cardWidth : startX + width + Ui.gap;
     return {
-      hole: { x, y, width: right - x, height: end - y },
-      area: {
-        ...fallback.area,
-        left: before > after ? x - Ui.gap - Ui.cardWidth : right + Ui.gap,
-        right:
-          before > after ? frame.width - x + Ui.gap : frame.width - right - Ui.gap - Ui.cardWidth,
-      },
+      hole: { x: startX, y, width, height: end - y },
+      area: { ...fallback.area, left, right: frame.width - left - Ui.cardWidth },
     };
   }
-  // A large calendar can yield space to the explanation. Leave at least a full tap target.
-  const extraSpace = Math.max(0, end - y - Ui.actionHeight);
-  const height = Math.min(
-    verticalSpace + extraSpace,
-    Math.max(verticalSpace, Ui.preferredCardHeight),
-  );
-  if (height < Ui.minimumCardHeight) return fallback;
+  if (maxHeight < Ui.minimumCardHeight) return fallback;
+  const height = Math.min(maxHeight, Math.max(verticalSpace, Ui.preferredCardHeight));
   const placeAbove = above > below;
   const startY = placeAbove ? top + height + Ui.gap : y;
   const endY = placeAbove ? end : bottom - height - Ui.gap;

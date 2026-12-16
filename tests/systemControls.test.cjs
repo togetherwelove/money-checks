@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules, currencyMock, hooks } = require("./annualReportHelpers.cjs");
+const { renderTree } = require("./settingsViews.cjs");
 const jsx = (type, props) => ({ type, props });
 const nodes = (node) =>
   Array.isArray(node)
@@ -12,6 +13,7 @@ const controls = Object.fromEntries(
   [
     "Host",
     "List",
+    "Divider",
     "Form",
     "Section",
     "Picker",
@@ -96,6 +98,15 @@ const controlMocks = {
 };
 controlMocks["@expo/ui/swift-ui/modifiers"].shapes = { rectangle: () => "rectangle" };
 const load = modules(controlMocks);
+const iosLoad = modules(
+  {
+    ...controlMocks,
+    react: { ...require("react"), ...chartState.react },
+    "react/jsx-runtime": require("react/jsx-runtime"),
+  },
+  {},
+  "ios",
+);
 
 test("system symbols cover every selectable category icon without changing stored icon identifiers", () => {
   const { CATEGORY_ICON_PICKER_OPTIONS } = load("src/constants/categories.ts");
@@ -105,33 +116,19 @@ test("system symbols cover every selectable category icon without changing store
 });
 
 test("native display settings preserve summary, base day and paid feature gating", () => {
-  const { AppSettingsScreen } = load("src/screens/AppSettingsScreen.ios.tsx");
+  const { AppSettingsScreen } = iosLoad("src/screens/AppSettingsScreen.tsx");
   const { AppSettingsCopy } = load("src/constants/appSettings.ts");
   const { CalendarSummaryModes } = load("src/constants/calendarSummary.ts");
   const calls = [];
-  const events = ["member-added", "entry-added"];
   const props = {
-    activeBookId: "book",
-    activeBookName: "Book",
     calendarSummaryMode: CalendarSummaryModes.selectedMonth,
     calendarSummaryBaseDay: 15,
     isPlusActive: false,
     isCalendarHeatmapEnabled: true,
-    notificationPermissionState: "granted",
-    notificationPermissionLabel: "Granted",
-    showNotificationSettings: true,
-    notificationPreferenceGroups: [
-      {
-        id: "group",
-        title: "Group",
-        items: [{ type: "grouped", eventTypes: events, enabled: true, label: "Notify" }],
-      },
-    ],
-    onChangeCalendarSummaryMode: (mode) => calls.push(["mode", mode]),
     onChangeCalendarSummaryBaseDay: (day) => calls.push(["day", day]),
-    onToggleNotificationPreference: (types, enabled) => calls.push(["notify", types, enabled]),
   };
-  const all = nodes(AppSettingsScreen(props));
+  const render = () => nodes(renderTree(AppSettingsScreen(props)));
+  const all = render();
   for (const node of all) {
     if (node.type === "Text" || node.type === "RNText") continue;
     const children = [node.props.children].flat(Infinity);
@@ -147,13 +144,15 @@ test("native display settings preserve summary, base day and paid feature gating
     all[1].props.modifiers.find((m) => m.name === "scrollContentBackground").value,
     "hidden",
   );
-  all
-    .find(
-      (node) =>
-        node.type === "Picker" &&
-        node.props.label?.props?.children === AppSettingsCopy.summaryBaseDayTitle,
-    )
-    .props.onSelectionChange(31);
+  const isDay = (node) =>
+    node.type === "Picker" && node.props.label === AppSettingsCopy.summaryBaseDayTitle;
+  const day = all.find(isDay);
+  assert.equal(day.props.selection, 15);
+  day.props.onSelectionChange(0);
+  day.props.onSelectionChange(32);
+  day.props.onSelectionChange(31);
+  props.calendarSummaryMode = CalendarSummaryModes.monthly;
+  assert.equal(render().some(isDay), false);
   const heatmap = all.find((node) => node.type === "Heatmap");
   assert.equal(heatmap.props.isPlusActive, false);
   assert.equal(heatmap.props.isEnabled, true);
@@ -165,24 +164,26 @@ test("native display settings preserve summary, base day and paid feature gating
 });
 
 test("native notification detail preserves grouped preference actions after leaving display settings", () => {
-  const { NotificationSettingsScreen } = load("src/screens/NotificationSettingsScreen.ios.tsx");
+  const { NotificationSettingsScreen } = iosLoad("src/screens/NotificationSettingsScreen.tsx");
   const events = ["member-added", "entry-added"],
     calls = [];
   const all = nodes(
-    NotificationSettingsScreen({
-      screenTitle: null,
-      showNotificationSettings: true,
-      notificationPermissionState: "granted",
-      notificationPermissionLabel: "Granted",
-      notificationPreferenceGroups: [
-        {
-          id: "group",
-          title: "Group",
-          items: [{ type: "grouped", eventTypes: events, enabled: true, label: "Notify" }],
-        },
-      ],
-      onToggleNotificationPreference: (types, enabled) => calls.push([types, enabled]),
-    }),
+    renderTree(
+      NotificationSettingsScreen({
+        screenTitle: null,
+        showNotificationSettings: true,
+        notificationPermissionState: "granted",
+        notificationPermissionLabel: "Granted",
+        notificationPreferenceGroups: [
+          {
+            id: "group",
+            title: "Group",
+            items: [{ type: "grouped", eventTypes: events, enabled: true, label: "Notify" }],
+          },
+        ],
+        onToggleNotificationPreference: (types, enabled) => calls.push([types, enabled]),
+      }),
+    ),
   );
   all.find((node) => node.type === "Toggle").props.onIsOnChange(false);
   assert.deepEqual(calls, [[events, false]]);

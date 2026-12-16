@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AppMessages } from "../../constants/messages";
 import { fetchLedgerEntries } from "../../lib/ledgerEntries";
 import { logAppError } from "../../lib/logAppError";
 import { createPerformanceTrace } from "../../lib/performanceTrace";
 import type { LedgerEntry } from "../../types/ledger";
-import { buildLedgerEntryListSignature } from "../../utils/ledgerEntrySignature";
+import { LedgerQueryConfig } from "../../constants/ledgerQueries";
 
 type SelectedDateEntriesState = {
   isLoadingSelectedDateEntries: boolean;
@@ -15,192 +15,130 @@ type SelectedDateEntriesState = {
   selectedEntriesError: string | null;
 };
 
-function fetchSelectedDateEntries(bookId: string, date: string) {
-  return fetchLedgerEntries(bookId, date, date, { orderBy: "created_at", ascending: true });
-}
+type CachedDay = { signature: string; entries: LedgerEntry[] };
+type DateCache = { bookId: string | null; days: Map<string, CachedDay> };
+const emptyEntries: LedgerEntry[] = [];
 
 export function useSelectedDateEntries(
   activeBookId: string | null,
   selectedDate: string,
   selectedDateEntrySignature: string,
 ): SelectedDateEntriesState {
-  const [entriesByDate, setEntriesByDate] = useState<Record<string, LedgerEntry[]>>({});
+  const [cache, setCache] = useState<DateCache>(() => ({ bookId: activeBookId, days: new Map() }));
   const [isLoadingSelectedDateEntries, setIsLoadingSelectedDateEntries] = useState(false);
   const [selectedEntriesError, setSelectedEntriesError] = useState<string | null>(null);
-  const [signatureByDate, setSignatureByDate] = useState<Record<string, string>>({});
-  const [cachedBookId, setCachedBookId] = useState(activeBookId);
-  const isCurrentBook = cachedBookId === activeBookId;
+  const pending = useRef<AbortController | null>(null);
+  const cached = cache.bookId === activeBookId ? cache.days.get(selectedDate) : undefined;
+  const hasCachedDay = cached !== undefined;
 
-  useEffect(() => {
-    if (isCurrentBook) return;
-
-    setCachedBookId(activeBookId);
-    setEntriesByDate({});
-    setIsLoadingSelectedDateEntries(false);
-    setSelectedEntriesError(null);
-    setSignatureByDate({});
-  }, [activeBookId, isCurrentBook]);
-
-  useEffect(() => {
-    if (!isCurrentBook) return;
-    let isMounted = true;
-    if (!activeBookId) {
-      setIsLoadingSelectedDateEntries(false);
+  const loadDay = useCallback(
+    async (refresh: boolean) => {
+      if (!activeBookId) return;
+      pending.current?.abort();
+      const controller = new AbortController();
+      pending.current = controller;
+      setIsLoadingSelectedDateEntries(refresh || !hasCachedDay);
       setSelectedEntriesError(null);
-      return () => {
-        isMounted = false;
-      };
-    }
-
-    const hasCachedSelectedEntries = selectedDate in entriesByDate;
-    const cachedSignature = signatureByDate[selectedDate] ?? null;
-
-    if (!selectedDateEntrySignature) {
-      setEntriesByDate((currentEntriesByDate) =>
-        selectedDate in currentEntriesByDate
-          ? currentEntriesByDate
-          : {
-              ...currentEntriesByDate,
-              [selectedDate]: [],
-            },
-      );
-      setSignatureByDate((currentSignatureByDate) =>
-        currentSignatureByDate[selectedDate] === selectedDateEntrySignature
-          ? currentSignatureByDate
-          : {
-              ...currentSignatureByDate,
-              [selectedDate]: selectedDateEntrySignature,
-            },
-      );
-      setIsLoadingSelectedDateEntries(false);
-      setSelectedEntriesError(null);
-      return () => {
-        isMounted = false;
-      };
-    }
-
-    if (hasCachedSelectedEntries && cachedSignature === selectedDateEntrySignature) {
-      setIsLoadingSelectedDateEntries(false);
-      setSelectedEntriesError(null);
-      return () => {
-        isMounted = false;
-      };
-    }
-
-    setIsLoadingSelectedDateEntries(!hasCachedSelectedEntries);
-    setSelectedEntriesError(null);
-
-    const trace = createPerformanceTrace("SelectedDateEntries", {
-      activeBookId,
-      selectedDate,
-      step: "load_selected_date_entries",
-    });
-
-    void fetchSelectedDateEntries(activeBookId, selectedDate)
-      .then((nextEntries) => {
-        trace("loaded_selected_date_entries", { entryCount: nextEntries.length });
-        if (!isMounted) {
-          return;
-        }
-
-        setEntriesByDate((currentEntriesByDate) => ({
-          ...currentEntriesByDate,
-          [selectedDate]: nextEntries,
-        }));
-        setSignatureByDate((currentSignatureByDate) => ({
-          ...currentSignatureByDate,
-          [selectedDate]: buildLedgerEntryListSignature(nextEntries),
-        }));
-      })
-      .catch((error) => {
-        logAppError("SelectedDateEntries", error, {
+      const step = refresh ? "refresh_selected_date_entries" : "load_selected_date_entries";
+      try {
+        const trace = createPerformanceTrace("SelectedDateEntries", {
           activeBookId,
           selectedDate,
-          step: "load_selected_date_entries",
+          step,
         });
-        if (isMounted) {
-          setSelectedEntriesError(AppMessages.ledgerError);
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
+        const entries = await fetchLedgerEntries(activeBookId, selectedDate, selectedDate, {
+          orderBy: "created_at",
+          ascending: true,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        trace(refresh ? "refreshed_selected_date_entries" : "loaded_selected_date_entries", {
+          entryCount: entries.length,
+        });
+        setCache((current) => {
+          const days = new Map(current.bookId === activeBookId ? current.days : undefined);
+          days.delete(selectedDate);
+          // Detail reads can be newer than the calendar. Only a new summary should trigger another read.
+          days.set(selectedDate, { entries, signature: selectedDateEntrySignature });
+          if (days.size > LedgerQueryConfig.selectedDateCacheSize) {
+            const oldest = days.keys().next().value;
+            if (oldest !== undefined) days.delete(oldest);
+          }
+          return { bookId: activeBookId, days };
+        });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        logAppError("SelectedDateEntries", error, { activeBookId, selectedDate, step });
+        setSelectedEntriesError(AppMessages.ledgerError);
+      } finally {
+        if (pending.current === controller) {
+          pending.current = null;
           setIsLoadingSelectedDateEntries(false);
         }
-      });
+      }
+    },
+    [activeBookId, hasCachedDay, selectedDate, selectedDateEntrySignature],
+  );
 
+  useEffect(() => {
+    if (cache.bookId !== activeBookId) {
+      setCache({ bookId: activeBookId, days: new Map() });
+      setIsLoadingSelectedDateEntries(false);
+      setSelectedEntriesError(null);
+      return;
+    }
+    if (
+      activeBookId &&
+      selectedDateEntrySignature &&
+      cached?.signature !== selectedDateEntrySignature
+    ) {
+      void loadDay(false);
+    } else {
+      setIsLoadingSelectedDateEntries(false);
+      setSelectedEntriesError(null);
+      if (!selectedDateEntrySignature && cached?.signature) {
+        setCache((current) => {
+          const days = new Map(current.days);
+          days.delete(selectedDate);
+          return { ...current, days };
+        });
+      }
+    }
     return () => {
-      isMounted = false;
+      pending.current?.abort();
+      pending.current = null;
     };
   }, [
     activeBookId,
-    entriesByDate,
-    isCurrentBook,
+    cache.bookId,
+    cached?.signature,
+    loadDay,
     selectedDate,
     selectedDateEntrySignature,
-    signatureByDate,
   ]);
 
   const removeSelectedDateEntries = useCallback(
     (entryIds: readonly string[]) => {
-      if (entryIds.length === 0) {
-        return;
-      }
-
-      const deletedEntryIds = new Set(entryIds);
-      setEntriesByDate((currentEntriesByDate) => {
-        const currentEntries = currentEntriesByDate[selectedDate] ?? [];
-        const nextEntries = currentEntries.filter((entry) => !deletedEntryIds.has(entry.id));
-        if (nextEntries.length === currentEntries.length) {
-          return currentEntriesByDate;
-        }
-
-        return {
-          ...currentEntriesByDate,
-          [selectedDate]: nextEntries,
-        };
+      if (!entryIds.length) return;
+      const removed = new Set(entryIds);
+      setCache((current) => {
+        const day = current.days.get(selectedDate);
+        if (!day || current.bookId !== activeBookId) return current;
+        const entries = day.entries.filter((entry) => !removed.has(entry.id));
+        if (entries.length === day.entries.length) return current;
+        const days = new Map(current.days);
+        days.set(selectedDate, { ...day, entries });
+        return { ...current, days };
       });
     },
-    [selectedDate],
+    [activeBookId, selectedDate],
   );
 
   return {
     isLoadingSelectedDateEntries,
     removeSelectedDateEntries,
-    refreshSelectedDateEntries: async () => {
-      if (!activeBookId) {
-        return;
-      }
-
-      setIsLoadingSelectedDateEntries(true);
-      setSelectedEntriesError(null);
-      try {
-        const trace = createPerformanceTrace("SelectedDateEntries", {
-          activeBookId,
-          selectedDate,
-          step: "refresh_selected_date_entries",
-        });
-        const nextEntries = await fetchSelectedDateEntries(activeBookId, selectedDate);
-        trace("refreshed_selected_date_entries", { entryCount: nextEntries.length });
-        setEntriesByDate((currentEntriesByDate) => ({
-          ...currentEntriesByDate,
-          [selectedDate]: nextEntries,
-        }));
-        setSignatureByDate((currentSignatureByDate) => ({
-          ...currentSignatureByDate,
-          [selectedDate]: buildLedgerEntryListSignature(nextEntries),
-        }));
-      } catch (error) {
-        logAppError("SelectedDateEntries", error, {
-          activeBookId,
-          selectedDate,
-          step: "refresh_selected_date_entries",
-        });
-        setSelectedEntriesError(AppMessages.ledgerError);
-      } finally {
-        setIsLoadingSelectedDateEntries(false);
-      }
-    },
-    selectedEntries: isCurrentBook ? (entriesByDate[selectedDate] ?? []) : [],
+    refreshSelectedDateEntries: () => loadDay(true),
+    selectedEntries: cached?.entries ?? emptyEntries,
     selectedEntriesError,
   };
 }

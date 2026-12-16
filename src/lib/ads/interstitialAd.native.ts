@@ -16,21 +16,21 @@ let interstitialAdDisposers: Array<() => void> = [];
 let isInterstitialLoaded = false;
 let isInterstitialShowing = false;
 let isPresentationPending = false;
+let finishPresentation: ((closed: boolean) => void) | null = null;
 let loadRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function preloadInterstitialAd() {
-  const adUnitId = resolveInterstitialAdUnitId();
-  if (!adUnitId) {
-    return;
+  if (interstitialAd) return;
+  try {
+    const adUnitId = resolveInterstitialAdUnitId();
+    if (!adUnitId) return;
+    clearInterstitialLoadRetry();
+    interstitialAd = createInterstitialAd(adUnitId);
+    interstitialAd.load();
+  } catch (error) {
+    cleanupInterstitialAd();
+    logAppError("AdMob", error, { step: "preload_interstitial_ad" });
   }
-
-  if (interstitialAd) {
-    return;
-  }
-
-  clearInterstitialLoadRetry();
-  interstitialAd = createInterstitialAd(adUnitId);
-  interstitialAd.load();
 }
 
 export async function showInterstitialAd(
@@ -52,86 +52,70 @@ export async function showInterstitialAd(
       });
       return false;
     }
-    const dismissal = waitForInterstitialDismissal(interstitialAd);
-    try {
-      await interstitialAd.show();
-      return await dismissal.promise;
-    } finally {
-      dismissal.cancel();
-    }
+    const ad = interstitialAd;
+    // Native events can arrive before show() resolves, or its promise may never settle.
+    return await new Promise<boolean>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        // Once an ad is visible, dismissal remains under the SDK's control.
+        if (isInterstitialShowing) return;
+        logAppWarning("AdMob", "Interstitial ad did not open", { placement });
+        scheduleInterstitialAdRebuild();
+      }, InterstitialAdTiming.openTimeoutMs);
+      finishPresentation = (closed) => {
+        clearTimeout(timeout);
+        finishPresentation = null;
+        resolve(closed);
+      };
+      void ad.show().catch(reject);
+    });
   } catch (error) {
     logAppError("AdMob", error, {
       placement,
       step: "show_interstitial_ad",
     });
-    rebuildInterstitialAd();
+    cleanupInterstitialAd();
     return false;
   } finally {
     isPresentationPending = false;
   }
 }
 
-function waitForInterstitialDismissal(currentInterstitialAd: InterstitialAd) {
-  let finish: (closed: boolean) => void = () => {};
-  const promise = new Promise<boolean>((resolve) => {
-    finish = (closed) => {
-      closeDisposer();
-      errorDisposer();
-      resolve(closed);
-    };
-    const closeDisposer = currentInterstitialAd.addAdEventListener(AdEventType.CLOSED, () =>
-      finish(true),
-    );
-    const errorDisposer = currentInterstitialAd.addAdEventListener(AdEventType.ERROR, () =>
-      finish(false),
-    );
-  });
-  return { promise, cancel: () => finish(false) };
-}
-
 function createInterstitialAd(adUnitId: string) {
   const nextInterstitialAd = InterstitialAd.createForAdRequest(adUnitId, getAdRequestOptions());
 
-  interstitialAdDisposers = [
-    nextInterstitialAd.addAdEventListener(AdEventType.LOADED, () => {
+  const listen = nextInterstitialAd.addAdEventListener.bind(nextInterstitialAd);
+  interstitialAdDisposers.push(
+    listen(AdEventType.LOADED, () => {
       isInterstitialLoaded = true;
       clearInterstitialLoadRetry();
     }),
-    nextInterstitialAd.addAdEventListener(AdEventType.OPENED, () => {
+  );
+  interstitialAdDisposers.push(
+    listen(AdEventType.OPENED, () => {
       isInterstitialShowing = true;
     }),
-    nextInterstitialAd.addAdEventListener(AdEventType.CLOSED, () => {
-      isInterstitialLoaded = false;
-      isInterstitialShowing = false;
-      rebuildInterstitialAd();
+  );
+  interstitialAdDisposers.push(
+    listen(AdEventType.CLOSED, () => {
+      cleanupInterstitialAd(true);
+      preloadInterstitialAd();
     }),
-    nextInterstitialAd.addAdEventListener(AdEventType.ERROR, (error) => {
-      isInterstitialLoaded = false;
-      isInterstitialShowing = false;
+  );
+  interstitialAdDisposers.push(
+    listen(AdEventType.ERROR, (error) => {
       logAdMobLoadError("AdMob", error, {
         step: "load_interstitial_ad",
         unitId: adUnitId,
       });
       scheduleInterstitialAdRebuild();
     }),
-  ];
+  );
 
   return nextInterstitialAd;
 }
 
-function rebuildInterstitialAd() {
-  cleanupInterstitialAd();
-
-  const adUnitId = resolveInterstitialAdUnitId();
-  if (!adUnitId) {
-    return;
-  }
-
-  interstitialAd = createInterstitialAd(adUnitId);
-  interstitialAd.load();
-}
-
-function cleanupInterstitialAd() {
+function cleanupInterstitialAd(closed = false) {
+  finishPresentation?.(closed);
   for (const dispose of interstitialAdDisposers) {
     dispose();
   }

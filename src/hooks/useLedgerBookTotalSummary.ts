@@ -12,7 +12,7 @@ type LedgerBookTotalSummaryState = {
 export function useLedgerBookTotalSummary(
   bookId: string | null,
   isEnabled: boolean,
-  refreshKey: string,
+  refreshKey: number,
   dateFrom?: string | null,
   dateTo?: string | null,
 ): LedgerBookTotalSummaryState {
@@ -26,19 +26,18 @@ export function useLedgerBookTotalSummary(
       return;
     }
 
-    let isMounted = true;
+    const controller = new AbortController();
     setIsLoadingTotalSummary(true);
 
-    void fetchLedgerBookTotalSummary(bookId, { dateFrom, dateTo })
+    void fetchLedgerBookTotalSummary(bookId, { dateFrom, dateTo, signal: controller.signal })
       .then((nextSummary) => {
-        if (isMounted) {
+        if (!controller.signal.aborted) {
           setTotalLedgerSummary(nextSummary);
         }
       })
       .catch((error) => {
-        if (isMounted) {
-          setTotalLedgerSummary(null);
-        }
+        if (controller.signal.aborted) return;
+        setTotalLedgerSummary(null);
 
         logAppError("LedgerBookTotalSummary", error, {
           bookId,
@@ -48,14 +47,12 @@ export function useLedgerBookTotalSummary(
         });
       })
       .finally(() => {
-        if (isMounted) {
+        if (!controller.signal.aborted) {
           setIsLoadingTotalSummary(false);
         }
       });
 
-    return () => {
-      isMounted = false;
-    };
+    return () => controller.abort();
   }, [bookId, dateFrom, dateTo, isEnabled, refreshKey]);
 
   return {

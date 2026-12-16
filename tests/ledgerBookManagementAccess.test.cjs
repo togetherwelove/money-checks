@@ -18,14 +18,10 @@ function setup() {
     },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": { Text: "Text", View: "View", StyleSheet: { create: (x) => x } },
-    "src/components/ActionButton.tsx": { ActionButton: "Button" },
-    "src/components/AppIcons.tsx": { Feather: "Icon" },
+    "src/components/appSettings/SettingsIconButton.tsx": { SettingsIconButton: "Button" },
     "src/components/BlockingOverlay.tsx": { BlockingOverlay: "Busy" },
     "src/components/KeyboardAwareScrollView.tsx": { KeyboardAwareScrollView: "Scroll" },
     "src/components/NativeSelectionSheet.tsx": { NativeSelectionSheet: "Sheet" },
-    "src/components/sharedLedgerPanel/sharedLedgerPanelStyles.ts": {
-      getSharedLedgerPanelStyles: () => ({}),
-    },
   });
   return {
     h,

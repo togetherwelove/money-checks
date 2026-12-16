@@ -1,4 +1,3 @@
-import { AppFontSize } from "./typography";
 import { createThemeValue } from "../lib/appTheme";
 import { getAppColors } from "./colors";
 
@@ -63,13 +62,7 @@ export const SupportMessages = {
 } as const;
 
 export const SupportUi = {
-  actionIconSize: 14,
-  contentGap: 16,
   iconContainerRadius: 8,
   iconContainerSize: 40,
   iconSize: 24,
-  priceLabelFontSize: AppFontSize.body,
-  rowGap: 12,
-  subtitleFontSize: AppFontSize.caption,
-  titleFontSize: AppFontSize.label,
 } as const;

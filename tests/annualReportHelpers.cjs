@@ -4,7 +4,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function modules(overrides = {}) {
+function modules(overrides = {}, globals = {}, platform) {
   overrides = {
     "decimal.js": require("decimal.js"),
     "src/hooks/useAppTheme.ts": appThemeHookMock,
@@ -50,13 +50,17 @@ function modules(overrides = {}) {
         setTimeout,
         clearTimeout,
         AbortController,
+        ...globals,
         require(request) {
           if (request in overrides) return overrides[request];
           if (!request.startsWith(".")) throw Error(`Unexpected dependency: ${request}`);
           const base = path.resolve(path.dirname(file), request);
-          const target = [base, `${base}.ts`, `${base}.tsx`].find(
-            (candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile(),
-          );
+          const target = [
+            base,
+            ...(platform ? [`${base}.${platform}.ts`, `${base}.${platform}.tsx`] : []),
+            `${base}.ts`,
+            `${base}.tsx`,
+          ].find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
           return load(target);
         },
       },

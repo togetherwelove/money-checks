@@ -14,14 +14,12 @@ import { Feather } from "../AppIcons";
 
 import { resolveDisplayCurrency } from "../../lib/currencyPreference";
 import {
+  NotificationDefaultThresholdPeriods,
   NotificationThresholdAmountCopy,
   NotificationUiCopy,
 } from "../../notifications/config/notificationCopy";
 import { NotificationThresholdAmountInput } from "../../notifications/config/notificationThresholdLimits";
-import type {
-  NotificationThresholdKey,
-  NotificationThresholdPeriod,
-} from "../../notifications/domain/notificationEvents";
+import type { NotificationThresholdPeriod } from "../../notifications/domain/notificationEvents";
 import type { NotificationThresholdSettings } from "../../notifications/preferences/notificationPreferences";
 import { formatAmountInput } from "../../utils/amount";
 
@@ -30,21 +28,13 @@ type NotificationThresholdFieldProps = {
   onChangeValue: (value: string) => void;
   onToggleEnabled: (enabled: boolean) => void;
   settings: NotificationThresholdSettings;
-  embeddedInNativeRow?: boolean;
 };
-
-const ThresholdPeriodByKey = {
-  expenseAmountDay: "day",
-  expenseAmountWeek: "week",
-  expenseAmountMonth: "month",
-} as const satisfies Record<NotificationThresholdKey, NotificationThresholdPeriod>;
 
 export function NotificationThresholdField({
   onChangePeriod,
   onChangeValue,
   onToggleEnabled,
   settings,
-  embeddedInNativeRow = false,
 }: NotificationThresholdFieldProps) {
   const styles = getStyles();
   useAppTheme();
@@ -65,61 +55,60 @@ export function NotificationThresholdField({
   const amountInputWidth = resolveAmountInputWidth(formattedAmountValue);
 
   return (
-    <View style={[styles.field, embeddedInNativeRow && styles.embeddedField]}>
-      <View style={styles.amountField}>
-        <View style={styles.amountControl}>
-          <MenuView
-            actions={periodActions}
-            title={NotificationUiCopy.thresholdPeriodPickerTitle}
-            onOpenMenu={() => Keyboard.dismiss()}
-            onPressAction={({ nativeEvent }) => {
-              const option = settings.periodOptions.find((item) => item.key === nativeEvent.event);
-              if (option) onChangePeriod(ThresholdPeriodByKey[option.key]);
-            }}
+    <View style={styles.amountField}>
+      <View style={styles.amountControl}>
+        <MenuView
+          actions={periodActions}
+          title={NotificationUiCopy.thresholdPeriodPickerTitle}
+          onOpenMenu={() => Keyboard.dismiss()}
+          onPressAction={({ nativeEvent }) => {
+            const option = settings.periodOptions.find((item) => item.key === nativeEvent.event);
+            if (option) onChangePeriod(NotificationDefaultThresholdPeriods[option.key]);
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={NotificationUiCopy.thresholdPeriodPickerTitle}
+            accessibilityValue={{ text: selectedPeriodOption?.label }}
+            style={({ pressed }) => [
+              styles.periodButton,
+              pressed ? styles.periodButtonPressed : null,
+            ]}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={NotificationUiCopy.thresholdPeriodPickerTitle}
-              accessibilityValue={{ text: selectedPeriodOption?.label }}
-              style={({ pressed }) => [
-                styles.periodButton,
-                pressed ? styles.periodButtonPressed : null,
-              ]}
-            >
-              <Text style={styles.periodText}>{selectedPeriodOption?.label}</Text>
-              <Feather
-                color={getAppColors().mutedStrongText}
-                name="chevron-down"
-                size={AppSettingsUi.selectionChevronIconSize}
-              />
-            </Pressable>
-          </MenuView>
-          <View style={styles.amountRow}>
-            <TextInput
-              inputMode="numeric"
-              keyboardType="numeric"
-              maxLength={NotificationThresholdAmountInput.maxFormattedLength}
-              onChangeText={onChangeValue}
-              placeholder={NotificationThresholdAmountCopy.placeholder}
-              returnKeyType="done"
-              style={[styles.amountInput, { width: amountInputWidth }]}
-              value={formattedAmountValue}
+            <Text style={styles.periodText}>{selectedPeriodOption?.label}</Text>
+            <Feather
+              color={getAppColors().mutedStrongText}
+              name="chevron-down"
+              size={AppSettingsUi.selectionChevronIconSize}
             />
-            <Text {...AppTextBreakProps} style={styles.currency}>
-              {currencyUnitLabel}
-            </Text>
-            <Text {...AppTextBreakProps} style={styles.amountSuffix}>
-              {NotificationThresholdAmountCopy.exceededLabel}
-            </Text>
-          </View>
+          </Pressable>
+        </MenuView>
+        <View style={styles.amountRow}>
+          <TextInput
+            accessibilityLabel={NotificationUiCopy.thresholdAmountLabel}
+            inputMode="numeric"
+            keyboardType="numeric"
+            maxLength={NotificationThresholdAmountInput.maxFormattedLength}
+            onChangeText={onChangeValue}
+            placeholder={NotificationThresholdAmountCopy.placeholder}
+            returnKeyType="done"
+            style={[styles.amountInput, { width: amountInputWidth }]}
+            value={formattedAmountValue}
+          />
+          <Text {...AppTextBreakProps} style={styles.currency}>
+            {currencyUnitLabel}
+          </Text>
+          <Text {...AppTextBreakProps} style={styles.amountSuffix}>
+            {NotificationThresholdAmountCopy.exceededLabel}
+          </Text>
         </View>
-        <Switch
-          accessibilityLabel={NotificationUiCopy.thresholdPeriodPickerTitle}
-          onValueChange={onToggleEnabled}
-          {...getSwitchAppearance()}
-          value={settings.enabled}
-        />
       </View>
+      <Switch
+        accessibilityLabel={NotificationUiCopy.thresholdToggleLabel}
+        onValueChange={onToggleEnabled}
+        {...getSwitchAppearance()}
+        value={settings.enabled}
+      />
     </View>
   );
 }
@@ -138,7 +127,6 @@ function resolveAmountInputWidth(value: string): number {
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    embeddedField: { minHeight: 0, paddingVertical: 0 },
     amountInput: {
       backgroundColor: "transparent",
       borderBottomColor: getAppColors().border,
@@ -148,23 +136,23 @@ const getStyles = createThemeValue(() =>
       color: getAppColors().text,
       fontSize: AppFontSize.body,
       fontWeight: "600",
-      minHeight: 36,
+      minHeight: SettingsGroupDesign.fieldMinHeight,
       paddingHorizontal: NotificationThresholdAmountInput.horizontalPadding,
-      paddingVertical: 4,
+      paddingVertical: SettingsGroupDesign.textGap,
     },
     amountControl: {
       alignItems: "center",
       flexDirection: "row",
       flexShrink: 1,
       flexWrap: "wrap",
-      gap: 12,
+      gap: SettingsGroupDesign.contentGap,
       minWidth: 0,
     },
     amountRow: {
       alignItems: "center",
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 4,
+      gap: SettingsGroupDesign.textGap,
     },
     amountSuffix: {
       color: getAppColors().text,
@@ -175,25 +163,20 @@ const getStyles = createThemeValue(() =>
       color: getAppColors().mutedText,
       fontSize: AppFontSize.caption,
       fontWeight: "600",
-      paddingEnd: 4,
-    },
-    field: {
-      gap: 10,
-      minHeight: SettingsGroupDesign.fieldMinHeight,
-      paddingVertical: 0,
+      paddingEnd: SettingsGroupDesign.textGap,
     },
     amountField: {
       alignItems: "center",
       flexDirection: "row",
       justifyContent: "space-between",
-      gap: 12,
+      gap: SettingsGroupDesign.contentGap,
     },
     periodButton: {
       alignItems: "center",
       alignSelf: "flex-start",
       flexDirection: "row",
       gap: 2,
-      minHeight: 36,
+      minHeight: SettingsGroupDesign.fieldMinHeight,
       paddingHorizontal: 0,
     },
     periodText: getSettingsGroupStyles().label,

@@ -84,12 +84,7 @@ export function createEntrySaveSideEffects({
       loadWidget: async () =>
         activeBook ? resolveCurrentLedgerWidgetPushSummary(activeBook.id) : undefined,
       notifyMember: notifySharedLedgerEntryChange,
-      onError: (error, step) =>
-        logAppError("App", error, {
-          changeType,
-          entryCount: savedEntries.length,
-          step,
-        }),
+      onError: (_, step) => logAppError("EntrySaveNotifications", { changeType, step }),
     });
   }
 

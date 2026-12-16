@@ -14,15 +14,19 @@ import {
 } from "../../lib/customCategories";
 import type { CategoryDefinition, CategoryIconName } from "../../types/category";
 import type { LedgerEntryType } from "../../types/ledger";
-import { CategoryCreateModal } from "../categorySelector/CategoryCreateModal";
+import { CategoryCreateModal } from "./CategoryCreateModal";
 
-export function SettingsCategoryCreateModal({
+export function CategoryEditor({
   categories,
   entryType,
   category,
+  baseCategories = CATEGORY_OPTIONS[entryType],
+  onSaved,
   onClose,
 }: {
   category?: CategoryDefinition;
+  baseCategories?: readonly CategoryDefinition[];
+  onSaved?: (category: CategoryDefinition) => void;
   categories: ReturnType<typeof useCustomCategories>;
   entryType: LedgerEntryType;
   onClose: () => void;
@@ -39,42 +43,50 @@ export function SettingsCategoryCreateModal({
       label: normalizeCustomCategoryLabel(label),
       iconName,
     };
-    const nextCategories = category
-      ? categories.customCategories.map((item) => (item.id === category.id ? nextCategory : item))
-      : [...categories.customCategories, nextCategory];
-    const baseCategories = CATEGORY_OPTIONS[entryType].map((category) => ({
-      ...category,
-      label: categories.systemCategoryLabelOverrides[category.id] ?? category.label,
+    const editingSystem = category?.source === "system";
+    const nextCategories = !category
+      ? [...categories.customCategories, nextCategory]
+      : editingSystem
+        ? categories.customCategories
+        : categories.customCategories.map((item) =>
+            item.id === category.id ? nextCategory : item,
+          );
+    const systemCategories = baseCategories.map((item) => ({
+      ...item,
+      label: categories.systemCategoryLabelOverrides[item.id] ?? item.label,
     }));
-    const validationError = resolveCustomCategoryError(
-      category?.source === "system"
-        ? baseCategories.map((item) => (item.id === category.id ? nextCategory : item))
-        : baseCategories,
-      nextCategories,
-    );
+    const validationError = editingSystem
+      ? resolveCustomCategoryError(
+          systemCategories.filter(
+            (item) =>
+              item.id !== category.id && !categories.hiddenSystemCategoryIds.includes(item.id),
+          ),
+          [...nextCategories, nextCategory],
+        )
+      : resolveCustomCategoryError(systemCategories, nextCategories);
     if (validationError) {
       setError(validationError);
       return;
     }
-    if (category?.source === "system") {
-      categories.saveSystemCategoryCustomizations({
-        hiddenSystemCategoryIds: categories.hiddenSystemCategoryIds,
-        systemCategoryLabelOverrides: {
-          ...categories.systemCategoryLabelOverrides,
-          [category.id]: nextCategory.label,
-        },
-        systemCategoryIconOverrides: {
-          ...categories.systemCategoryIconOverrides,
-          [category.id]: iconName,
-        },
-      });
-      onClose();
-      return;
-    }
-    if (!(await categories.saveCustomCategories(nextCategories))) {
+    setError(null);
+    const saved = editingSystem
+      ? await categories.saveSystemCategoryCustomizations({
+          hiddenSystemCategoryIds: categories.hiddenSystemCategoryIds,
+          systemCategoryLabelOverrides: {
+            ...categories.systemCategoryLabelOverrides,
+            [category.id]: nextCategory.label,
+          },
+          systemCategoryIconOverrides: {
+            ...categories.systemCategoryIconOverrides,
+            [category.id]: iconName,
+          },
+        })
+      : await categories.saveCustomCategories(nextCategories);
+    if (!saved) {
       setError(CategoryCustomizerCopy.saveError);
       return;
     }
+    onSaved?.(nextCategory);
     onClose();
   }
   return (

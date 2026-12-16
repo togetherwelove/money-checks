@@ -55,6 +55,7 @@ export function useLedgerEntries(
     entries: LedgerEntry[];
     month: Date;
   } | null,
+  invalidateSummary: () => void,
 ): LedgerEntriesState {
   const [entryCacheByBookId, setEntryCacheByBookId] = useState<Record<string, LedgerEntryCache>>(
     {},
@@ -335,7 +336,12 @@ export function useLedgerEntries(
     visibleMonth,
   ]);
 
-  useLedgerEntryRealtimeCache(activeBookId, setEntryCacheByBookId, refreshLedgerRef);
+  useLedgerEntryRealtimeCache(
+    activeBookId,
+    setEntryCacheByBookId,
+    refreshLedgerRef,
+    invalidateSummary,
+  );
 
   const refreshLedger = async (invalidateCachedMonths = false) => {
     if (!activeBookId) {
@@ -353,6 +359,7 @@ export function useLedgerEntries(
       });
       const nextEntriesByMonth = await loadLedgerMonthsEntries(activeBookId, refreshMonths);
       if (revision !== cacheRevisionRef.current) return;
+      invalidateSummary();
       trace("refreshed_visible_window_entries", {
         entryCount: countLedgerEntriesByMonth(nextEntriesByMonth),
       });

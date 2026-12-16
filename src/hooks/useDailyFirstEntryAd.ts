@@ -56,26 +56,24 @@ export function useDailyFirstEntryAd(context: Context) {
     const date = toIsoDate(new Date());
     if (firstSave.current?.userId === userId && firstSave.current.date === date) return;
 
-    // Use today's opportunity on the first successful save, even if no ad is available.
+    // Count the save even when an ad is unavailable. Never retry on a later entry.
     const save = { userId, bookId, date, pending: false };
     firstSave.current = save;
-    try {
-      if (hasRecordedFirstEntrySave(userId, date)) return;
-      save.pending = current.current.isEntryOpen && canPresent(save);
-      recordFirstEntrySave(userId, date);
-    } catch (error) {
-      logAppError("AdMob", error, { step: "record_first_entry_save" });
-    }
+    if (hasRecordedFirstEntrySave(userId, date)) return;
+    recordFirstEntrySave(userId, date);
+    save.pending = current.current.isEntryOpen && canPresent(save);
   };
 
-  const showEntryAdAfterDismiss = () => {
+  const showEntryAdAfterDismiss = async () => {
     const save = firstSave.current;
     if (!save?.pending) return;
     save.pending = false;
-    if (!canPresent(save) || save.date !== toIsoDate(new Date())) return;
-    void showInterstitialAd(AdInterstitialPlacement.dailyFirstEntrySave).catch((error) => {
+    try {
+      if (!canPresent(save) || save.date !== toIsoDate(new Date())) return;
+      await showInterstitialAd(AdInterstitialPlacement.dailyFirstEntrySave);
+    } catch (error) {
       logAppError("AdMob", error, { step: "show_first_entry_ad" });
-    });
+    }
   };
 
   return { recordEntrySaved, showEntryAdAfterDismiss };

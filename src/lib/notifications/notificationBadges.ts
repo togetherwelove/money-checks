@@ -33,8 +33,12 @@ export function createEmptyNotificationBadgeSnapshot(): NotificationBadgeSnapsho
   };
 }
 
-export async function fetchNotificationBadgeSnapshot(): Promise<NotificationBadgeSnapshot> {
-  const { data, error } = await supabase.rpc(GET_NOTIFICATION_BADGE_STATE_FUNCTION);
+export async function fetchNotificationBadgeSnapshot(
+  signal: AbortSignal,
+): Promise<NotificationBadgeSnapshot> {
+  const { data, error } = await supabase
+    .rpc(GET_NOTIFICATION_BADGE_STATE_FUNCTION)
+    .abortSignal(signal);
   if (error) {
     throw error;
   }

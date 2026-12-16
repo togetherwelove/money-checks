@@ -1,11 +1,13 @@
-import { useAppTheme } from "../../hooks/useAppTheme";
-import { SettingsGroup } from "./SettingsGroup";
-import { getAppMenuItemId, groupAppMenuItems } from "../../lib/menuItems";
+import { CompactTextProps } from "../../constants/textLayout";
+import {
+  type AppMenuItem,
+  type AppMenuSection,
+  getAppMenuItemId,
+  groupAppMenuItems,
+} from "../../lib/menuItems";
 import { menuTutorialRef } from "../../lib/tutorialTargets";
 import { SettingsActionRow } from "./SettingsActionRow";
-import { View } from "react-native";
-import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
-import type { AppMenuItem, AppMenuSection } from "../../lib/menuItems";
+import { SettingsGroup } from "./SettingsGroup";
 
 export type SettingsMenuLinksProps = {
   sections: AppMenuSection[];
@@ -13,31 +15,28 @@ export type SettingsMenuLinksProps = {
 };
 
 export function SettingsMenuLinks({ sections, onSelect }: SettingsMenuLinksProps) {
-  useAppTheme();
-  return (
-    <View style={getSettingsGroupStyles().sections}>
-      {sections.flatMap((section) =>
-        groupAppMenuItems(section.items, section.keepTogether).map((group) => (
-          <SettingsGroup key={group.key} description={group.description} hasLeadingIcons>
-            {group.items.map((item, index) => (
-              <SettingsActionRow
-                key={getAppMenuItemId(item)}
-                tutorialRef={menuTutorialRef(getAppMenuItemId(item))}
-                grouped
-                label={item.label}
-                leadingIcon={item.icon}
-                trailingIcon={"targetScreen" in item ? undefined : null}
-                disabled={item.disabled}
-                hasBadge={item.hasBadge}
-                isLast={index === group.items.length - 1}
-                onPress={() => {
-                  if (!item.disabled) onSelect(item);
-                }}
-              />
-            ))}
-          </SettingsGroup>
-        )),
-      )}
-    </View>
+  return sections.flatMap((section) =>
+    groupAppMenuItems(section.items, section.keepTogether).map((group) => (
+      <SettingsGroup key={group.key} description={group.description}>
+        {group.items.map((item) => {
+          const id = getAppMenuItemId(item);
+          return (
+            <SettingsActionRow
+              key={id}
+              ref={menuTutorialRef(id)}
+              label={item.label}
+              labelProps={CompactTextProps}
+              leadingIcon={item.icon}
+              trailingIcon={"targetScreen" in item ? "chevron-right" : null}
+              disabled={item.disabled}
+              hasBadge={item.hasBadge}
+              onPress={() => {
+                if (!item.disabled) onSelect(item);
+              }}
+            />
+          );
+        })}
+      </SettingsGroup>
+    )),
   );
 }

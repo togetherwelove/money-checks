@@ -3,8 +3,6 @@ import type { AllEntriesDateRange } from "../../constants/allEntries";
 import type {
   LedgerEntry,
   LedgerEntryDraft,
-  LedgerEntryPhotoAttachment,
-  LedgerEntryType,
   LedgerTotalSummary,
   MonthlyInsights,
   MonthlyLedgerSummary,
@@ -39,8 +37,6 @@ export type LedgerScreenState = {
   activeBook: LedgerBook | null;
   accessibleBooks: AccessibleLedgerBook[];
   currentChartMonth: ChartMonthData;
-  draft: LedgerEntryDraft;
-  editingEntryId: string | null;
   errorMessage: string | null;
   currentMonthPage: MonthPage;
   entries: LedgerEntry[];
@@ -87,9 +83,8 @@ export type LedgerScreenState = {
   switchLedgerBook: (bookId: string) => Promise<boolean>;
   visibleMonth: Date;
   handleDeleteEntry: (entry: LedgerEntry, scope: LedgerEntryDeleteScope) => Promise<LedgerEntry[]>;
-  handleEditEntry: (entry: LedgerEntry) => void;
   handleSaveEntry: (
-    newDraft?: LedgerEntryDraft,
+    draft: LedgerEntryDraft,
     sourceEntry?: LedgerEntry,
     options?: { preserveCalendarDate?: boolean },
   ) => Promise<LedgerEntry[]>;
@@ -102,10 +97,4 @@ export type LedgerScreenState = {
     prepaymentDate: string,
   ) => Promise<InstallmentPrepaymentPreview | null>;
   handleSelectDate: (isoDate: string) => void;
-  prepareDraftEntry: (draft: LedgerEntryDraft) => void;
-  resetEditor: (isoDate: string) => void;
-  updateDraftField: (field: keyof LedgerEntryDraft, value: string) => void;
-  updateDraftInstallmentMonths: (installmentMonths: number) => void;
-  updateDraftPhotoAttachments: (nextPhotoAttachments: LedgerEntryPhotoAttachment[]) => void;
-  updateDraftType: (type: LedgerEntryType) => void;
 };

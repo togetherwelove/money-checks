@@ -5,9 +5,11 @@ const vm = require("node:vm");
 const test = require("node:test");
 const ts = require("typescript");
 
-function loadAdConfig(androidAppId) {
-  const env = { EXPO_PUBLIC_ADMOB_IOS_APP_ID: "ca-app-pub-1234567890123456~1234567890" };
-  if (androidAppId !== undefined) env.EXPO_PUBLIC_ADMOB_ANDROID_APP_ID = androidAppId;
+function loadAppConfig(overrides = {}) {
+  const env = {
+    EXPO_PUBLIC_ADMOB_IOS_APP_ID: "ca-app-pub-1234567890123456~1234567890",
+    ...overrides,
+  };
   const exports = {};
   const source = ts.transpileModule(
     fs.readFileSync(path.join(__dirname, "../app.config.ts"), "utf8"),
@@ -31,14 +33,39 @@ function loadAdConfig(androidAppId) {
         };
       if (name === "@expo/env") return { loadProjectEnv() {} };
       if (name === "./app-brand.json") return {};
+      if (name === "./src/notifications/config/androidChannel.json")
+        return require("../src/notifications/config/androidChannel.json");
+      if (name === "./password-recovery.json") return require("../password-recovery.json");
       if (name === "./eas-project.json") return { projectId: "test" };
       throw Error(`Unexpected config dependency: ${name}`);
     },
   });
-  return exports.default.plugins.find(
+  return exports.default;
+}
+
+function loadAdConfig(androidAppId) {
+  return loadAppConfig({ EXPO_PUBLIC_ADMOB_ANDROID_APP_ID: androidAppId }).plugins.find(
     (plugin) => Array.isArray(plugin) && plugin[0] === "react-native-google-mobile-ads",
   )[1];
 }
+
+test("Android Firebase config is scoped to the app variant and uses the runtime notification channel", () => {
+  const channel = require("../src/notifications/config/androidChannel.json");
+  const env = { GOOGLE_SERVICES_JSON: "/store/google-services.json" };
+  const production = loadAppConfig(env);
+  assert.equal(production.android.googleServicesFile, env.GOOGLE_SERVICES_JSON);
+  assert.equal(
+    production.plugins.find((plugin) => plugin[0] === "expo-notifications")[1].defaultChannel,
+    channel.id,
+  );
+  const dev = { ...env, APP_VARIANT: "development" };
+  assert.equal(loadAppConfig(dev).android.googleServicesFile, undefined);
+  assert.equal(
+    loadAppConfig({ ...dev, GOOGLE_SERVICES_JSON_DEV: "/dev/google-services.json" }).android
+      .googleServicesFile,
+    "/dev/google-services.json",
+  );
+});
 
 test("local Expo config always passes the Android test App ID to the AdMob plugin", () => {
   const config = loadAdConfig();

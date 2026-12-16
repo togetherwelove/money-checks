@@ -15,8 +15,7 @@ import type { useLedgerNotifications } from "./useLedgerNotifications";
 import type { useNotificationBadges } from "./useNotificationBadges";
 
 type Options = {
-  currentScreen: LedgerAppScreen;
-  isLedgerManagementOpen: boolean;
+  visibleScreen: LedgerAppScreen | null;
   ledgerState: Pick<LedgerScreenState, "activeBook">;
   notificationBadges: ReturnType<typeof useNotificationBadges>;
   notifications: Pick<ReturnType<typeof useLedgerNotifications>, "registerActionCategories">;
@@ -27,8 +26,7 @@ type Options = {
 };
 
 export function useAppNotificationRouting({
-  currentScreen,
-  isLedgerManagementOpen,
+  visibleScreen,
   ledgerState,
   notificationBadges,
   notifications,
@@ -59,9 +57,9 @@ export function useAppNotificationRouting({
   useEffect(() => {
     const activeBook = ledgerState.activeBook;
     const targetScope =
-      isLedgerManagementOpen || currentScreen === "share"
+      visibleScreen === "share"
         ? NotificationBadgeScopes.joinRequests
-        : currentScreen === "all-entries"
+        : visibleScreen === "all-entries"
           ? NotificationBadgeScopes.ledgerEntries
           : null;
     const canMarkRead =
@@ -91,8 +89,7 @@ export function useAppNotificationRouting({
       }
     });
   }, [
-    currentScreen,
-    isLedgerManagementOpen,
+    visibleScreen,
     ledgerState.activeBook?.id,
     ledgerState.activeBook?.ownerId,
     notificationBadges.markRead,

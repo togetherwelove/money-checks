@@ -1,5 +1,6 @@
 import { AppFontSize } from "../constants/typography";
-import { getSettingsGroupStyles } from "../constants/settingsGroupStyles";
+import { SettingsGroup } from "./appSettings/SettingsGroup";
+import { getSettingsGroupStyles, SettingsGroupDesign } from "../constants/settingsGroupStyles";
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { StyleSheet, Text, View } from "react-native";
@@ -36,49 +37,46 @@ export function LedgerBookJoinRequests({
   }
 
   return (
-    <View style={styles.section}>
-      <Text style={styles.title}>{AppMessages.accountJoinRequestsTitle}</Text>
-      <View style={styles.list}>
-        {requests.map((request) => (
-          <View key={request.id} style={styles.requestCard}>
-            <JoinRequestStatusText approvalStatus={request.approvalStatus} />
-            <View style={styles.requestHeader}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>
-                  {getRequesterInitial(request.requesterDisplayName)}
-                </Text>
-              </View>
-              <View style={styles.requestMeta}>
-                <Text numberOfLines={1} style={styles.name}>
-                  {request.requesterDisplayName}
-                </Text>
-                <Text style={styles.requestedAt}>{formatRelativeTime(request.requestedAt)}</Text>
-              </View>
+    <SettingsGroup title={AppMessages.accountJoinRequestsTitle}>
+      {requests.map((request) => (
+        <View key={request.id} style={styles.requestCard}>
+          <View style={styles.requestHeader}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>
+                {getRequesterInitial(request.requesterDisplayName)}
+              </Text>
             </View>
-            <View style={styles.cardFooter}>
-              <View style={styles.actions}>
-                <ActionButton
-                  disabled={disabled}
-                  label={AppMessages.accountJoinRejectAction}
-                  onPress={() => onRejectRequest(request.id)}
-                  size="inline"
-                  variant="secondary"
-                />
-                {canApproveJoinRequest(request.approvalStatus) ? (
-                  <ActionButton
-                    disabled={disabled}
-                    label={AppMessages.accountJoinApproveAction}
-                    onPress={() => onApproveRequest(request.id)}
-                    size="inline"
-                    variant="primary"
-                  />
-                ) : null}
-              </View>
+            <View style={styles.requestMeta}>
+              <Text numberOfLines={1} style={styles.name}>
+                {request.requesterDisplayName}
+              </Text>
+              <Text style={styles.requestedAt}>{formatRelativeTime(request.requestedAt)}</Text>
             </View>
           </View>
-        ))}
-      </View>
-    </View>
+          <View style={styles.cardFooter}>
+            <View style={styles.actions}>
+              <ActionButton
+                disabled={disabled}
+                label={AppMessages.accountJoinRejectAction}
+                onPress={() => onRejectRequest(request.id)}
+                size="inline"
+                variant="secondary"
+              />
+              {canApproveJoinRequest(request.approvalStatus) ? (
+                <ActionButton
+                  disabled={disabled}
+                  label={AppMessages.accountJoinApproveAction}
+                  onPress={() => onApproveRequest(request.id)}
+                  size="inline"
+                  variant="primary"
+                />
+              ) : null}
+            </View>
+            <JoinRequestStatusText approvalStatus={request.approvalStatus} />
+          </View>
+        </View>
+      ))}
+    </SettingsGroup>
   );
 }
 
@@ -94,20 +92,11 @@ function JoinRequestStatusText({
     return null;
   }
 
-  const tone = resolveApprovalStatusTone(approvalStatus);
-
+  const isWarning = approvalStatus === "can_approve_with_personal_book_discard";
   return (
-    <View style={styles.statusBadgeSlot}>
-      <Text
-        style={[
-          styles.status,
-          tone === "warning" ? styles.warningStatusText : null,
-          tone === "blocked" ? styles.blockedStatusText : null,
-        ]}
-      >
-        {message}
-      </Text>
-    </View>
+    <Text style={[styles.status, isWarning ? styles.warningStatusText : styles.blockedStatusText]}>
+      {message}
+    </Text>
   );
 }
 
@@ -141,16 +130,6 @@ function resolveApprovalStatusMessage(approvalStatus: LedgerBookJoinApprovalStat
   return SharedLedgerJoinPreviewCopy.accessibleLimit;
 }
 
-function resolveApprovalStatusTone(
-  approvalStatus: LedgerBookJoinApprovalStatus,
-): "blocked" | "warning" {
-  if (approvalStatus === "can_approve_with_personal_book_discard") {
-    return "warning";
-  }
-
-  return "blocked";
-}
-
 function getRequesterInitial(displayName: string): string {
   return (
     displayName.trim().charAt(0).toUpperCase() || SharedLedgerJoinRequestUi.requesterFallbackInitial
@@ -159,29 +138,15 @@ function getRequesterInitial(displayName: string): string {
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    section: {
-      gap: 8,
-    },
-    title: {
-      ...getSettingsGroupStyles().label,
-      paddingTop: 2,
-    },
-    list: {
-      gap: 0,
-    },
     requestCard: {
       gap: SharedLedgerPanelUi.joinRequestCardGap,
-      paddingHorizontal: SharedLedgerPanelUi.joinRequestCardPaddingHorizontal,
+      paddingHorizontal: SettingsGroupDesign.horizontalPadding,
       paddingVertical: SharedLedgerPanelUi.joinRequestCardPaddingVertical,
-      borderWidth: 0,
-      borderBottomWidth: 1,
-      borderBottomColor: getAppColors().border,
-      borderRadius: 0,
-      backgroundColor: getAppColors().screenBackground,
     },
     cardFooter: {
       flexDirection: "row",
-      alignItems: "flex-end",
+      alignItems: "center",
+      flexWrap: "wrap",
       justifyContent: "space-between",
       gap: SharedLedgerPanelUi.joinRequestActionGap,
     },
@@ -193,7 +158,7 @@ const getStyles = createThemeValue(() =>
     avatar: {
       width: SharedLedgerPanelUi.joinRequestAvatarSize,
       height: SharedLedgerPanelUi.joinRequestAvatarSize,
-      borderRadius: SharedLedgerPanelUi.joinRequestAvatarSize,
+      borderRadius: SharedLedgerPanelUi.joinRequestAvatarSize / 2,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: getAppColors().surfaceStrong,
@@ -214,19 +179,12 @@ const getStyles = createThemeValue(() =>
       fontSize: AppFontSize.caption,
       fontWeight: "600",
     },
-    statusBadgeSlot: {
-      alignItems: "flex-end",
-      bottom: SharedLedgerPanelUi.joinRequestStatusBottom,
-      left: SharedLedgerPanelUi.joinRequestCardPaddingHorizontal,
-      position: "absolute",
-      right: SharedLedgerPanelUi.joinRequestCardPaddingHorizontal,
-    },
     status: {
-      color: getAppColors().mutedStrongText,
+      flexShrink: 1,
       fontSize: AppFontSize.caption,
       fontWeight: "700",
       lineHeight: SharedLedgerPanelUi.joinRequestStatusTextLineHeight,
-      textAlign: "right",
+      textAlign: "left",
     },
     warningStatusText: {
       color: getAppColors().accent,
@@ -238,7 +196,6 @@ const getStyles = createThemeValue(() =>
       flexDirection: "row",
       flexWrap: "wrap",
       gap: SharedLedgerPanelUi.joinRequestActionGap,
-      paddingRight: SharedLedgerPanelUi.joinRequestStatusReservedWidth,
     },
   }),
 );

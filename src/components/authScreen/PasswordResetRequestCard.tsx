@@ -15,7 +15,9 @@ import { ActionButton } from "../ActionButton";
 
 type PasswordResetRequestCardProps = {
   email: string;
-  onBack: () => void;
+  disabled: boolean;
+  submitLabel: string;
+  submitting: boolean;
   onChangeEmail: (value: string) => void;
   onSubmit: () => void | Promise<void>;
   statusMessage: string | null;
@@ -23,7 +25,9 @@ type PasswordResetRequestCardProps = {
 
 export function PasswordResetRequestCard({
   email,
-  onBack,
+  disabled,
+  submitLabel,
+  submitting,
   onChangeEmail,
   onSubmit,
   statusMessage,
@@ -34,14 +38,14 @@ export function PasswordResetRequestCard({
 
   return (
     <View style={styles.card}>
-      <View style={styles.header}>
-        <Text style={styles.subtitle}>{EmailAuthCopy.passwordReset.requestSubtitle}</Text>
-      </View>
+      <Text style={styles.subtitle}>{EmailAuthCopy.passwordReset.requestSubtitle}</Text>
       <View style={styles.fieldGroup}>
         <Text style={styles.label}>{EmailAuthCopy.signIn.emailLabel}</Text>
         <TextInput
           autoCapitalize="none"
           autoComplete="email"
+          autoCorrect={false}
+          editable={!submitting}
           importantForAutofill="yes"
           keyboardType="email-address"
           onChangeText={onChangeEmail}
@@ -51,24 +55,20 @@ export function PasswordResetRequestCard({
           value={email}
         />
       </View>
-      <View style={styles.actionGroup}>
-        <ActionButton
-          disabled={!canSubmit}
-          fullWidth
-          label={EmailAuthCopy.passwordReset.requestAction}
-          onPress={onSubmit}
-          size="large"
-          variant="primary"
-        />
-        <ActionButton
-          fullWidth
-          label={EmailAuthCopy.passwordReset.backToSignInAction}
-          onPress={onBack}
-          size="large"
-          variant="secondary"
-        />
-      </View>
-      {statusMessage ? <Text style={styles.status}>{statusMessage}</Text> : null}
+      <ActionButton
+        disabled={!canSubmit || disabled}
+        fullWidth
+        label={submitLabel}
+        loading={submitting}
+        onPress={onSubmit}
+        size="large"
+        variant="primary"
+      />
+      {statusMessage ? (
+        <Text accessibilityLiveRegion="polite" style={styles.status}>
+          {statusMessage}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -78,9 +78,6 @@ const getStyles = createThemeValue(() =>
     card: {
       ...getActionSurfaceStyle(),
       gap: 12,
-    },
-    header: {
-      gap: 4,
     },
     subtitle: {
       color: getAppColors().mutedStrongText,
@@ -92,9 +89,6 @@ const getStyles = createThemeValue(() =>
     },
     label: getFormLabelTextStyle(),
     input: getFormInputTextStyle(),
-    actionGroup: {
-      gap: 8,
-    },
     status: {
       color: getAppColors().primary,
       ...StatusMessageTextStyle,

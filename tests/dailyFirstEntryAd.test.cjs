@@ -79,12 +79,13 @@ function setup(values = new Map()) {
     },
   };
   f.save = vm.runInNewContext(`${code}\nsave;`, {
+    currentScreen: "calendar",
     ledgerState: f.state,
     entrySaveInProgress: { current: false },
     canSubmitDraft: (draft) => !!draft.amount,
     recordEntrySaved: () => f.ad.recordEntrySaved(),
     runEntrySaveSideEffects: (_saved, _entries, action) => f.events.push(action),
-    logAppError() {},
+    logAppError: (_, __, context) => f.errors.push(context.step),
     showNativeToast: (text) => f.events.push(text),
     resolveLedgerSaveErrorMessage: () => "failure",
   });
@@ -92,16 +93,12 @@ function setup(values = new Map()) {
 }
 
 test("new entries commit and notify before the first ad, which waits for sheet dismissal", async () => {
-  assert.match(appSource, /onSaveEntry=\{handleSaveEntry\}/);
+  assert.doesNotMatch(appSource, /onSaveEntry=|onScreenAppear=|isEntrySheetOpen/);
   assert.match(appSource, /onSave=\{handleSaveEntry\}/);
   assert.match(appSource, /composerSheet\.closeAfterDismiss\(showEntryAdAfterDismiss\)/);
-  assert.match(
-    appSource,
-    /onScreenAppear=\{\s*isEntrySheetOpen \|\| composerSheet.isPresented\s*\? undefined\s*: showEntryAdAfterDismiss/,
-  );
   for (const fromClipboard of [false, true]) {
     const f = setup();
-    const incoming = fromClipboard ? { ...f.state.draft, content: "Clipboard" } : undefined;
+    const incoming = fromClipboard ? { ...f.state.draft, content: "Clipboard" } : f.state.draft;
     let finishWrite;
     f.write = () =>
       new Promise((resolve) => {
@@ -153,7 +150,7 @@ test("a save finishing after the entry screen closed cannot advertise on a later
     new Promise((resolve) => {
       finish = resolve;
     });
-  const saving = f.save();
+  const saving = f.save(f.state.draft);
   f.sheet.setOpen(false);
   f.render();
   f.sheet.onDismiss();
@@ -170,25 +167,22 @@ test("invalid, read-only, empty, failed and edited entries preserve the first ne
   const f = setup();
   assert.equal(await f.save({ amount: "" }), false);
   f.state.isReadOnlyDueToPlanLimit = true;
-  assert.equal(await f.save(), false);
+  assert.equal(await f.save(f.state.draft), false);
   f.state.isReadOnlyDueToPlanLimit = false;
   assert.deepEqual(f.events, []);
   f.write = async () => [];
-  assert.equal(await f.save(), false);
+  assert.equal(await f.save(f.state.draft), false);
   f.write = async () => {
     throw Error("offline");
   };
-  assert.equal(await f.save(), false);
+  assert.equal(await f.save(f.state.draft), false);
   f.write = async () => [{}];
-  f.state.editingEntryId = "existing";
-  assert.equal(await f.save(), true);
-  f.state.editingEntryId = null;
   assert.equal(await f.save(f.state.draft, { id: "existing" }), true);
   f.ad.showEntryAdAfterDismiss();
-  assert.equal(f.events.filter((event) => event === "update").length, 2);
+  assert.equal(f.events.filter((event) => event === "update").length, 1);
   assert.equal(f.values.size, 0);
   assert.equal(f.attempts.length, 0);
-  assert.equal(await f.save(), true);
+  assert.equal(await f.save(f.state.draft), true);
   f.ad.showEntryAdAfterDismiss();
   assert.equal(f.attempts.length, 1);
   f.unmount();
@@ -196,9 +190,9 @@ test("invalid, read-only, empty, failed and edited entries preserve the first ne
 
 test("the local save day is shared across books and restarts but scoped to each account", async () => {
   const f = setup();
-  await f.save();
+  await f.save(f.state.draft);
   f.ad.showEntryAdAfterDismiss();
-  await f.save();
+  await f.save(f.state.draft);
   f.ad.showEntryAdAfterDismiss();
   assert.equal(f.attempts.length, 1);
   f.props.bookId = "another";
@@ -209,7 +203,7 @@ test("the local save day is shared across books and restarts but scoped to each 
   f.unmount();
 
   const restart = setup(f.values);
-  assert.equal(await restart.save(), true);
+  assert.equal(await restart.save(restart.state.draft), true);
   restart.ad.showEntryAdAfterDismiss();
   assert.equal(restart.attempts.length, 0);
   restart.props.userId = "second";
@@ -228,7 +222,7 @@ test("an ad already completed before upgrading still counts for the day", async 
   const f = setup(
     new Map([["money-checks.ads.daily-first-entry-save.completed.v3.user", "2026-12-13"]]),
   );
-  assert.equal(await f.save(), true);
+  assert.equal(await f.save(f.state.draft), true);
   f.ad.showEntryAdAfterDismiss();
   assert.equal(f.attempts.length, 0);
   f.unmount();
@@ -245,14 +239,14 @@ test("Plus, background, no fill, SDK failures and initialization never block or 
       if (mode === "error") throw Error("SDK unavailable");
       return false;
     };
-    assert.equal(await f.save(), true);
+    assert.equal(await f.save(f.state.draft), true);
     f.appState.currentState = "active";
     f.props.isReady = true;
     f.render();
     f.ad.showEntryAdAfterDismiss();
     await new Promise(setImmediate);
     assert.equal(f.values.size, mode === "plus" ? 0 : 1);
-    assert.equal(await f.save(), true);
+    assert.equal(await f.save(f.state.draft), true);
     f.ad.showEntryAdAfterDismiss();
     assert.equal(f.events.filter((event) => event === "create").length, 2);
     assert.equal(f.attempts.length, ["error", "no-fill"].includes(mode) ? 1 : 0);
@@ -285,7 +279,7 @@ test("stale dismissals cannot present after switching account, book, tier, day o
   ]) {
     const f = setup();
     const dismiss = f.ad.showEntryAdAfterDismiss;
-    assert.equal(await f.save(), true);
+    assert.equal(await f.save(f.state.draft), true);
     change(f);
     f.render();
     dismiss();
@@ -301,12 +295,37 @@ test("local storage failures never turn a successful save into an error or cause
       throw Error("storage unavailable");
     };
     for (let count = 0; count < 2; count++) {
-      assert.equal(await f.save(), true);
+      assert.equal(await f.save(f.state.draft), true);
       f.ad.showEntryAdAfterDismiss();
     }
     assert.deepEqual(f.errors, ["record_first_entry_save"]);
-    assert.equal(f.attempts.length, operation === "getItem" ? 0 : 1);
+    assert.equal(f.attempts.length, 0);
     assert.equal(f.events.filter((event) => event === "create").length, 2);
+    f.unmount();
+  }
+});
+
+test("a synchronous ad error or missing response cannot block the next save", async () => {
+  for (const mode of ["throw", "silent"]) {
+    const f = setup();
+    f.present = () => {
+      if (mode === "throw") throw Error("native ad unavailable");
+      return new Promise(() => {});
+    };
+    assert.equal(await f.save(f.state.draft), true);
+    f.sheet.closeAfterDismiss(f.ad.showEntryAdAfterDismiss);
+    f.render();
+    f.sheet.onDismiss();
+    f.render();
+    assert.equal(f.sheet.isPresented, false);
+    f.sheet.setOpen(true);
+    f.render();
+    assert.equal(await f.save(f.state.draft), true);
+    f.sheet.closeAfterDismiss(f.ad.showEntryAdAfterDismiss);
+    f.sheet.onDismiss();
+    assert.equal(f.attempts.length, 1);
+    assert.deepEqual(f.events, ["write", "result", "create", "ad", "write", "result", "create"]);
+    assert.deepEqual(f.errors, mode === "throw" ? ["show_first_entry_ad"] : []);
     f.unmount();
   }
 });

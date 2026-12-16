@@ -14,6 +14,7 @@ function mount(loadMonths) {
   let stateIndex = 0,
     refIndex = 0,
     effects = [],
+    invalidations = 0,
     resync;
   const mocks = {
     react: {
@@ -77,15 +78,16 @@ function mount(loadMonths) {
     ]),
   );
   const exports = modules(overrides)("src/hooks/ledgerScreenState/useLedgerEntries.ts");
+  const invalidateSummary = () => invalidations++;
   const render = () => {
     stateIndex = 0;
     refIndex = 0;
     effects = [];
-    return exports.useLedgerEntries("book", october, null);
+    return exports.useLedgerEntries("book", october, null, invalidateSummary);
   };
   render();
   effects.at(-1)(); // Mount the actual realtime subscription effect.
-  return { render, resume: () => resync() };
+  return { render, resume: () => resync(), invalidations: () => invalidations };
 }
 
 test("resume invalidates old months and revisiting reloads changed/deleted entries", async () => {
@@ -102,6 +104,7 @@ test("resume invalidates old months and revisiting reloads changed/deleted entri
   await refreshed.preloadChartEntries(june);
   assert.equal(instance.render().entryCache["2026-06"][0].id, "fresh");
   assert.deepEqual(calls, ["2026-10", "2026-06"]);
+  assert.equal(instance.invalidations(), 1);
 });
 
 test("pre-resume chart request cannot restore stale cache after refresh", async () => {
@@ -139,6 +142,7 @@ test("concurrent chart preparations share the request and keep loading local unt
   await Promise.all([first, second]);
   assert.equal(instance.render().isLoadingChartEntries, false);
   assert.equal(instance.render().entryCache["2026-05"][0].id, "chart-data");
+  assert.equal(instance.invalidations(), 0);
 });
 
 test("overlapping resumes keep newest response and failed refresh remains retryable", async () => {
@@ -163,6 +167,7 @@ test("overlapping resumes keep newest response and failed refresh remains retrya
   finishFirst({ "2026-10": [{ id: "obsolete" }] });
   await flush();
   const result = instance.render();
+  assert.equal(instance.invalidations(), 1);
   assert.equal(result.entriesError, null);
   assert.equal(result.entryCache["2026-10"][0].id, "latest");
   assert.equal("2026-06" in result.entryCache, false);

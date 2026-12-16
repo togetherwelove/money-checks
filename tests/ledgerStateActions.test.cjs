@@ -8,7 +8,6 @@ function ledger() {
     removed = [],
     selectedRemoved = [],
     replaced = [],
-    reset = [],
     selected = [];
   let entries = [],
     chart = [],
@@ -54,14 +53,7 @@ function ledger() {
     session: { user: { id: "me", user_metadata: { display_name: "Me" } } },
     activeBook: { id: "book" },
     entries,
-    editor: {
-      draft,
-      editingEntryId: null,
-      editingEntrySnapshot: null,
-      selectedDate: draft.date,
-      resetEditor: (date) => reset.push(date),
-      handleSelectDate: (date) => selected.push(date),
-    },
+    handleSelectDate: (date) => selected.push(date),
     trackBusyTask: (task) => task(),
     blockReadOnlyEditIfNeeded: () => false,
     entryData: {
@@ -91,7 +83,6 @@ function ledger() {
     removed,
     selectedRemoved,
     replaced,
-    reset,
     selected,
     actions: () => createLedgerEntryActions(options),
     entries: () => entries,
@@ -102,48 +93,31 @@ function ledger() {
   };
 }
 
-test("editor retains draft within a book and resets edit identity on book changes", () => {
+test("date selection updates the visible month independently of the composer draft", () => {
   const ui = ledger();
-  const { useLedgerEditor } = ui.load("src/hooks/ledgerScreenState/useLedgerEditor.ts");
-  let month = new Date(2026, 9, 1);
-  const render = (book) =>
-    ui.h.render(() =>
-      useLedgerEditor("me", book, (update) => {
-        month = update(month);
-      }),
-    );
-  let state = render("a");
-  state.updateDraftField("amount", "8,500");
-  state.updateDraftField("content", "Draft");
-  state = render("a");
-  assert.equal(state.draft.amount, "8500");
-  assert.equal(state.draft.content, "Draft");
-  const original = entry("editing", {
-    date: "2026-02-05",
-    authorId: "other",
-    targetMemberId: "other",
-  });
-  state.handleEditEntry(original);
-  state = render("a");
-  assert.equal(state.editingEntrySnapshot, original);
-  assert.equal(state.draft.targetMemberId, "other");
-  state = render("b");
-  assert.equal(state.editingEntryId, null);
-  assert.equal(state.editingEntrySnapshot, null);
-  assert.equal(state.draft.content, "");
-  assert.equal(state.selectedDate, original.date);
-  state.handleSelectDate("2026-03-07");
-  assert.equal(month.getMonth(), 2);
-  assert.equal(render("b").draft.date, "2026-03-07");
+  const { useLedgerDateSelection } = ui.load(
+    "src/hooks/ledgerScreenState/useLedgerDateSelection.ts",
+  );
+  const initialMonth = new Date(2026, 9, 1);
+  let month = initialMonth;
+  const setMonth = (update) => {
+    month = update(month);
+  };
+  const render = () => ui.h.render(() => useLedgerDateSelection(setMonth));
+  render().handleSelectDate("2026-10-03");
+  assert.equal(month, initialMonth);
+  assert.equal(render().selectedDate, "2026-10-03");
+  render().handleSelectDate("2027-01-02");
+  assert.equal(month.getFullYear(), 2027);
+  assert.equal(month.getMonth(), 0);
+  assert.equal(render().selectedDate, "2027-01-02");
   ui.h.unmount();
 });
 
-test("new drafts and existing edits keep their distinct identity and reset behavior", async () => {
+test("composer drafts select the saved date while edits retain the original author and identity", async () => {
   const ui = ledger();
-  await ui.actions().handleSaveEntry();
-  assert.deepEqual(ui.reset, [ui.draft.date]);
-  assert.equal(ui.entries()[0].authorId, "me");
   await ui.actions().handleSaveEntry(ui.draft);
+  assert.equal(ui.entries()[0].authorId, "me");
   assert.deepEqual(ui.selected, [ui.draft.date]);
   const original = entry("existing", {
     authorId: "other",
@@ -151,11 +125,11 @@ test("new drafts and existing edits keep their distinct identity and reset behav
     authorHasBookAccess: false,
   });
   await ui.actions().handleSaveEntry(ui.draft, original);
-  assert.equal(ui.saved[2].editingEntryId, "existing");
-  assert.equal(ui.saved[2].entry.authorId, "other");
-  assert.equal(ui.saved[2].entry.authorHasBookAccess, false);
-  assert.equal(ui.saved[2].syncPhotoAttachments, false);
-  assert.equal(ui.reset.length, 1);
+  assert.equal(ui.revision(), 2);
+  assert.equal(ui.saved[1].editingEntryId, "existing");
+  assert.equal(ui.saved[1].entry.authorId, "other");
+  assert.equal(ui.saved[1].entry.authorHasBookAccess, false);
+  assert.equal(ui.saved[1].syncPhotoAttachments, false);
   assert.equal(ui.selected.length, 1);
 });
 
@@ -167,7 +141,6 @@ test("a duplicate saved from chart details does not move the home date", async (
     .handleSaveEntry(draft, undefined, { preserveCalendarDate: true });
   assert.equal(saved.length, 1);
   assert.equal(ui.saved.length, 1);
-  assert.deepEqual(ui.reset, []);
   assert.deepEqual(ui.selected, []);
 });
 
@@ -175,9 +148,9 @@ test("failed saves retain draft and edit state without publishing cache changes"
   const ui = ledger();
   ui.failSave();
   await assert.rejects(ui.actions().handleSaveEntry(ui.draft), /offline/);
+  assert.equal(ui.revision(), 0);
   assert.equal(ui.draft.content, "Coffee");
   assert.deepEqual(ui.entries(), []);
-  assert.deepEqual(ui.reset, []);
   assert.deepEqual(ui.selected, []);
 });
 
@@ -186,7 +159,7 @@ test("read-only actions reject saves, deletion and installment changes before pe
   ui.options.blockReadOnlyEditIfNeeded = () => true;
   const actions = ui.actions(),
     item = entry("first", { installmentGroupId: "group" });
-  assert.equal((await actions.handleSaveEntry()).length, 0);
+  assert.equal((await actions.handleSaveEntry(ui.draft)).length, 0);
   assert.equal((await actions.handleDeleteEntry(item, "single")).length, 0);
   assert.equal(await actions.previewInstallmentPrepayment(item, "2026-01-01"), null);
   assert.equal(await actions.prepayInstallmentEntry(item, "2026-01-01"), null);
@@ -195,9 +168,8 @@ test("read-only actions reject saves, deletion and installment changes before pe
   assert.equal(ui.revision(), 0);
 });
 
-test("group deletion updates both caches and clears an editor targeting a deleted entry", async () => {
+test("group deletion updates both caches without changing the calendar selection", async () => {
   const ui = ledger();
-  ui.options.editor.editingEntryId = "second";
   const { LedgerEntryDeleteScopes } = ui.load("src/types/ledgerEntryDeletion.ts");
   await ui
     .actions()
@@ -207,7 +179,7 @@ test("group deletion updates both caches and clears an editor targeting a delete
     );
   assert.deepEqual(ui.removed, ["first", "second"]);
   assert.deepEqual(ui.selectedRemoved, ["first", "second"]);
-  assert.deepEqual(ui.reset, [ui.draft.date]);
+  assert.deepEqual(ui.selected, []);
   assert.equal(ui.revision(), 1);
 });
 

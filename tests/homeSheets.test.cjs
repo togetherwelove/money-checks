@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { modules } = require("./annualReportHelpers.cjs");
+const { hooks, modules } = require("./annualReportHelpers.cjs");
 const jsx = (type, props) => ({ type, props });
 
 test("the sheet switches chart months across year boundaries without changing calendar state", () => {
@@ -33,40 +33,75 @@ test("the sheet switches chart months across year boundaries without changing ca
   assert.equal(render().type, "Title");
 });
 
-test("asset editing stays in the existing sheet and guards dirty drafts and in-progress saves", () => {
-  let guard,
-    closes = 0;
+test("the asset editor replaces only header actions and protects the latest draft", () => {
+  const state = hooks();
+  const options = { headerShown: true, headerRight: () => "close sheet" };
+  const calls = [];
+  let guard;
+  let updates = 0;
+  const navigation = {
+    setOptions(value) {
+      updates++;
+      Object.assign(options, value);
+    },
+  };
   const load = modules({
+    react: { ...state.react, useLayoutEffect: state.react.useEffect },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { StyleSheet: { create: (styles) => styles } },
+    "react-native": { ActivityIndicator: "Busy", StyleSheet: { create: (styles) => styles } },
     "react-native-safe-area-context": { SafeAreaView: "SafeArea" },
     "@react-navigation/native": {
+      useNavigation: () => navigation,
       usePreventRemove: (active, callback) => {
         guard = active ? callback : null;
       },
     },
-    "../entryComposer/EntryComposerHeader": { EntryComposerHeader: "Header" },
+    "src/components/IconActionButton.tsx": { IconActionButton: "Button" },
+    "src/components/AppNativeHeaderTitle.tsx": { AppNativeHeaderTitle: "Title" },
   });
   const { AssetEditorFrame } = load("src/components/assets/AssetEditorFrame.tsx");
-  const props = {
-    title: "자산 추가",
-    onClose: () => closes++,
-    children: "form",
-    dismissible: true,
-  };
-  const render = (changes) => AssetEditorFrame({ ...props, ...changes });
-  const clean = render({});
+  const render = (name, action, dirty = false) =>
+    state.render(() =>
+      AssetEditorFrame({
+        title: "자산 수정",
+        onClose: () => calls.push("close " + name),
+        children: "form",
+        dismissible: !action?.loading,
+        requiresCloseConfirmation: dirty,
+        action: action && { label: "저장", onPress: () => calls.push("save " + name), ...action },
+      }),
+    );
+  const clean = render("initial", {});
   assert.equal(clean.type, "SafeArea");
-  assert.equal(clean.props.children[1], "form");
+  assert.equal(clean.props.children, "form");
   assert.equal(guard, null);
-  render({ requiresCloseConfirmation: true });
+  assert.equal(options.headerShown, true);
+  assert.equal(options.headerTitle().props.title, "자산 수정");
+  assert.equal(options.gestureEnabled, false);
+  const close = options.unstable_headerLeftItems()[0].onPress;
+  const save = options.unstable_headerRightItems()[0].onPress;
+  render("changed", {}, true);
+  assert.equal(updates, 1);
   guard();
-  assert.equal(closes, 1);
-  const saving = render({ dismissible: false, action: { loading: true } });
-  assert.equal(saving.props.children[0].props.saving, true);
-  saving.props.children[0].props.onClose();
+  save();
+  assert.deepEqual(calls, ["close changed", "save changed"]);
+  render("invalid", { disabled: true }, true);
+  assert.equal(options.headerRight().props.disabled, true);
+  save();
+  render("saving", { loading: true }, true);
+  assert.equal(options.headerRight().type, "Busy");
+  assert.equal(options.unstable_headerLeftItems()[0].disabled, true);
+  close();
   guard();
-  assert.equal(closes, 1);
-  render({}).props.children[0].props.onClose();
-  assert.equal(closes, 2);
+  save();
+  assert.equal(calls.length, 2);
+  render("shared", undefined);
+  assert.equal(options.headerRight, undefined);
+  assert.equal(options.unstable_headerRightItems, undefined);
+  options.headerLeft().props.onPress();
+  assert.equal(calls.at(-1), "close shared");
+  state.unmount();
+  close();
+  save();
+  assert.equal(calls.length, 3);
 });

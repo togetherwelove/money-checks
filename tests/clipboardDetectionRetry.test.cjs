@@ -41,7 +41,6 @@ function setup() {
     AppState: { currentState: "active" },
     isSignedInInteractionReady: true,
     ledgerState: { isReadOnlyDueToPlanLimit: false },
-    navigationRef: { getCurrentRoute: () => ({ name: "calendar" }) },
     clipboardSuggestionDraft: null,
     clipboardScope: null,
     clipboardScopeRef: { current: null },
@@ -49,7 +48,7 @@ function setup() {
     pendingClipboardCheckRef: { current: true },
     clipboardReadInFlightRef: { current: false },
     lastHandledClipboardRef: { current: null },
-    composerVisibleRef: { current: false },
+    sheetPresentedRef: { current: false },
     entryComposerRef: { current: { isBusy: () => false } },
     readAvailableCardSmsClipboardDraft: () => new Promise((resolve) => requests.push(resolve)),
     setClipboardSuggestionDraft: (draft) => {
@@ -124,11 +123,11 @@ test("loading or ledger changes during a clipboard read retry after that read fi
 test("opening the composer defers an automatic clipboard check without consuming it", async () => {
   const ui = setup();
   ui.scope("book-a");
-  ui.context.composerVisibleRef.current = true;
+  ui.context.sheetPresentedRef.current = true;
   ui.check();
   assert.equal(ui.requests.length, 0);
   assert.equal(ui.context.pendingClipboardCheckRef.current, true);
-  ui.context.composerVisibleRef.current = false;
+  ui.context.sheetPresentedRef.current = false;
   ui.check();
   assert.equal(ui.requests.length, 1);
   ui.requests[0](null);

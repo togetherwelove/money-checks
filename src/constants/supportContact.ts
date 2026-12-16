@@ -1,4 +1,9 @@
 export const SupportContactCopy = {
+  emailLabel: "가입 이메일",
+  subjectLabel: "제목",
+  subjectPlaceholder: "문의 제목을 입력해 주세요",
+  bodyLabel: "내용",
+  bodyPlaceholder: "문제 상황이나 개선 요청을 자세히 적어 주세요",
   sendAction: "메일 전송하기",
   imageError: "사진을 불러오지 못했어요.",
   subjectRequired: "문의 제목을 입력해 주세요.",

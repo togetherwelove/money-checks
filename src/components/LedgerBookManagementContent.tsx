@@ -1,12 +1,6 @@
-import { getSettingsGroupStyles } from "../constants/settingsGroupStyles";
-import { createThemeValue } from "../lib/appTheme";
-import { useAppTheme } from "../hooks/useAppTheme";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
 
-import { getAppColors } from "../constants/colors";
-import { AppLayout } from "../constants/layout";
 import { DEFAULT_MEMBER_DISPLAY_NAME } from "../constants/ledgerDisplay";
 import type { SubscriptionTier } from "../constants/subscription";
 import {
@@ -29,8 +23,7 @@ import type {
 } from "../types/ledgerBookJoinRequest";
 import type { LedgerBookMember } from "../types/ledgerBookMember";
 import type { LedgerBookMemberRow } from "../types/supabase";
-import { AppFooterContentInset } from "./AppFooterContentInset";
-import { KeyboardAwareScrollView } from "./KeyboardAwareScrollView";
+import { SettingsPage } from "./appSettings/SettingsPage";
 import { SharedLedgerPanel } from "./SharedLedgerPanel";
 
 let shareMembersRealtimeChannelSequence = 0;
@@ -111,8 +104,6 @@ export function LedgerBookManagementContent({
   subscriptionTier,
   userId,
 }: LedgerBookManagementContentProps) {
-  const styles = getStyles();
-  useAppTheme();
   const [members, setMembers] = useState<LedgerBookMember[]>([]);
   const activeBookId = activeBook?.id ?? null;
   const membersBookId = useRef(activeBookId);
@@ -220,42 +211,38 @@ export function LedgerBookManagementContent({
   };
 
   return (
-    <KeyboardAwareScrollView contentContainerStyle={styles.content} style={styles.screen}>
-      {screenTitle}
-      <View style={styles.sections}>
-        <SharedLedgerPanel
-          managementInline={managementInline}
-          isBusy={isBusy}
-          badgedBookIds={badgedBookIds}
-          accessibleBooks={accessibleBooks}
-          activeBook={activeBook}
-          currentUserId={userId}
-          isReadOnlyDueToPlanLimit={isActiveBookReadOnlyDueToPlanLimit}
-          members={membersBookId.current === activeBookId ? members : EMPTY_MEMBERS}
-          onCreateLedgerBook={onCreateLedgerBook}
-          onDeleteActiveLedgerBook={onDeleteActiveLedgerBook}
-          onOpenSubscription={onOpenSubscription}
-          onApproveJoinRequest={onApproveJoinRequest}
-          onBeforeCopyShareCode={onBeforeCopyShareCode}
-          onBeforeSendJoinRequest={onBeforeSendJoinRequest}
-          onKickMember={handleKickMember}
-          onLeaveSharedLedgerBook={onLeaveSharedLedgerBook}
-          onJoinSharedLedgerBook={onJoinSharedLedgerBook}
-          onPreviewJoinSharedLedgerBook={onPreviewJoinSharedLedgerBook}
-          onRejectJoinRequest={onRejectJoinRequest}
-          onRenameActiveLedgerBook={onRenameActiveLedgerBook}
-          onSwitchLedgerBook={onSwitchLedgerBook}
-          onTransferOwnership={handleTransferOwnership}
-          onSendPendingJoinRequestNotification={onSendPendingJoinRequestNotification}
-          onSendPushNotificationToBookMembers={onSendPushNotificationToBookMembers}
-          onSendPushNotificationToUsers={onSendPushNotificationToUsers}
-          pendingJoinRequestCountsByBookId={pendingJoinRequestCountsByBookId}
-          pendingJoinRequests={pendingJoinRequests}
-          subscriptionTier={subscriptionTier}
-        />
-        <AppFooterContentInset />
-      </View>
-    </KeyboardAwareScrollView>
+    <SettingsPage screenTitle={screenTitle}>
+      <SharedLedgerPanel
+        managementInline={managementInline}
+        isBusy={isBusy}
+        badgedBookIds={badgedBookIds}
+        accessibleBooks={accessibleBooks}
+        activeBook={activeBook}
+        currentUserId={userId}
+        isReadOnlyDueToPlanLimit={isActiveBookReadOnlyDueToPlanLimit}
+        members={membersBookId.current === activeBookId ? members : EMPTY_MEMBERS}
+        onCreateLedgerBook={onCreateLedgerBook}
+        onDeleteActiveLedgerBook={onDeleteActiveLedgerBook}
+        onOpenSubscription={onOpenSubscription}
+        onApproveJoinRequest={onApproveJoinRequest}
+        onBeforeCopyShareCode={onBeforeCopyShareCode}
+        onBeforeSendJoinRequest={onBeforeSendJoinRequest}
+        onKickMember={handleKickMember}
+        onLeaveSharedLedgerBook={onLeaveSharedLedgerBook}
+        onJoinSharedLedgerBook={onJoinSharedLedgerBook}
+        onPreviewJoinSharedLedgerBook={onPreviewJoinSharedLedgerBook}
+        onRejectJoinRequest={onRejectJoinRequest}
+        onRenameActiveLedgerBook={onRenameActiveLedgerBook}
+        onSwitchLedgerBook={onSwitchLedgerBook}
+        onTransferOwnership={handleTransferOwnership}
+        onSendPendingJoinRequestNotification={onSendPendingJoinRequestNotification}
+        onSendPushNotificationToBookMembers={onSendPushNotificationToBookMembers}
+        onSendPushNotificationToUsers={onSendPushNotificationToUsers}
+        pendingJoinRequestCountsByBookId={pendingJoinRequestCountsByBookId}
+        pendingJoinRequests={pendingJoinRequests}
+        subscriptionTier={subscriptionTier}
+      />
+    </SettingsPage>
   );
 
   async function handleMemberChange(
@@ -319,18 +306,3 @@ export function LedgerBookManagementContent({
 function sortLedgerBookMembers(members: LedgerBookMember[]): LedgerBookMember[] {
   return [...members].sort((left, right) => left.displayName.localeCompare(right.displayName));
 }
-
-const getStyles = createThemeValue(() =>
-  StyleSheet.create({
-    sections: {
-      gap: AppLayout.cardGap,
-    },
-    screen: {
-      flex: 1,
-      backgroundColor: getAppColors().screenBackground,
-    },
-    content: {
-      ...getSettingsGroupStyles().page,
-    },
-  }),
-);

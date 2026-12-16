@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { AppState, Keyboard } from "react-native";
+import { AppState } from "react-native";
 import type { EntryComposerHandle } from "../components/entryComposer/EntryComposer";
 import {
   readCardSmsClipboardDraft,
@@ -17,11 +17,8 @@ type Options = {
   >;
   userId: string;
   isSignedInInteractionReady: boolean;
-  isEntrySheetOpen: boolean;
-  isComposerPresented: boolean;
-  composerVisibleRef: RefObject<boolean>;
+  isLedgerSheetPresented: boolean;
   entryComposerRef: RefObject<EntryComposerHandle | null>;
-  navigationRef: { getCurrentRoute: () => { name: string } | undefined };
   navigateToEntryFromCalendar: () => void;
   handleReadOnlyEditBlocked: () => void;
   setIsComposerVisible: (visible: boolean) => void;
@@ -31,15 +28,14 @@ export function useEntryClipboard({
   ledgerState,
   userId,
   isSignedInInteractionReady,
-  isEntrySheetOpen,
-  isComposerPresented,
-  composerVisibleRef,
+  isLedgerSheetPresented,
   entryComposerRef,
-  navigationRef,
   navigateToEntryFromCalendar,
   handleReadOnlyEditBlocked,
   setIsComposerVisible,
 }: Options) {
+  const sheetPresentedRef = useRef(isLedgerSheetPresented);
+  sheetPresentedRef.current = isLedgerSheetPresented;
   const lastHandledClipboardRef = useRef<string | null>(null);
   const clipboardReadInFlightRef = useRef(false);
   const pendingClipboardCheckRef = useRef(true);
@@ -93,10 +89,6 @@ export function useEntryClipboard({
       clipboardDetectionMountedRef.current = false;
     };
   }, []);
-  useEffect(() => {
-    Keyboard.dismiss();
-    setIsComposerVisible(false);
-  }, [ledgerState.activeBook?.id]);
 
   const handleOpenCardSmsClipboardDraft = useCallback(
     (clipboardDraft: CardSmsClipboardDraft) => {
@@ -114,32 +106,37 @@ export function useEntryClipboard({
       setIsComposerVisible(true);
       entryComposerRef.current?.importDraft(draftToEdit);
     },
-    [handleReadOnlyEditBlocked, ledgerState, userId],
+    [
+      handleReadOnlyEditBlocked,
+      ledgerState.isReadOnlyDueToPlanLimit,
+      ledgerState.selectedDate,
+      userId,
+      entryComposerRef,
+      setIsComposerVisible,
+    ],
   );
 
-  const handleImportCardSmsClipboardDraft = useCallback(async () => {
-    if (!isSignedInInteractionReady) {
-      return;
-    }
+  const handleOpenClipboardImportFromWidget = useCallback(
+    async (signal: AbortSignal) => {
+      if (!isSignedInInteractionReady) {
+        return;
+      }
 
-    const scope = clipboardScopeRef.current;
-    if (!scope) return;
-    const clipboardDraft = await readAvailableCardSmsClipboardDraft();
-    if (scope !== clipboardScopeRef.current) return;
-    if (!clipboardDraft) {
+      const scope = clipboardScopeRef.current;
+      if (!scope) return;
+      const clipboardDraft = await readAvailableCardSmsClipboardDraft();
+      if (signal.aborted || scope !== clipboardScopeRef.current) return;
       setClipboardSuggestionDraft(null);
-      navigateToEntryFromCalendar();
-      return;
-    }
-
-    setClipboardSuggestionDraft(null);
-    handleOpenCardSmsClipboardDraft(clipboardDraft);
-  }, [
-    handleOpenCardSmsClipboardDraft,
-    isSignedInInteractionReady,
-    navigateToEntryFromCalendar,
-    readAvailableCardSmsClipboardDraft,
-  ]);
+      if (clipboardDraft) handleOpenCardSmsClipboardDraft(clipboardDraft);
+      else navigateToEntryFromCalendar();
+    },
+    [
+      handleOpenCardSmsClipboardDraft,
+      isSignedInInteractionReady,
+      navigateToEntryFromCalendar,
+      readAvailableCardSmsClipboardDraft,
+    ],
+  );
 
   const handleOpenEntryFromCalendar = useCallback(async () => {
     if (!isSignedInInteractionReady) {
@@ -155,7 +152,7 @@ export function useEntryClipboard({
     const scope = clipboardScopeRef.current;
     if (!scope) return;
     const clipboardDraft = await readAvailableCardSmsClipboardDraft();
-    if (scope !== clipboardScopeRef.current) return;
+    if (!clipboardDetectionMountedRef.current || scope !== clipboardScopeRef.current) return;
     if (clipboardDraft && JSON.stringify(clipboardDraft) === lastHandledClipboardRef.current)
       return;
     setClipboardSuggestionDraft(clipboardDraft);
@@ -174,8 +171,7 @@ export function useEntryClipboard({
       AppState.currentState !== "active" ||
       !isSignedInInteractionReady ||
       ledgerState.isReadOnlyDueToPlanLimit ||
-      navigationRef.getCurrentRoute()?.name === "entry-sheet" ||
-      composerVisibleRef.current ||
+      sheetPresentedRef.current ||
       clipboardSuggestionDraft ||
       entryComposerRef.current?.isBusy() ||
       clipboardReadInFlightRef.current
@@ -215,7 +211,6 @@ export function useEntryClipboard({
     clipboardSuggestionDraft,
     isSignedInInteractionReady,
     ledgerState.isReadOnlyDueToPlanLimit,
-    navigationRef,
     readAvailableCardSmsClipboardDraft,
   ]);
 
@@ -235,8 +230,7 @@ export function useEntryClipboard({
     isSignedInInteractionReady,
     clipboardScope,
     clipboardCheckRevision,
-    isComposerPresented,
-    isEntrySheetOpen,
+    isLedgerSheetPresented,
   ]);
 
   useEffect(() => {
@@ -281,10 +275,6 @@ export function useEntryClipboard({
     setClipboardSuggestionDraft(null);
     handleOpenCardSmsClipboardDraft(clipboardDraft);
   }, [clipboardSuggestionDraft, handleOpenCardSmsClipboardDraft]);
-
-  const handleOpenClipboardImportFromWidget = useCallback(() => {
-    void handleImportCardSmsClipboardDraft();
-  }, [handleImportCardSmsClipboardDraft]);
 
   return {
     clipboardSuggestionDraft,

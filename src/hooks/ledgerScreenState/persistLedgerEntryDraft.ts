@@ -13,25 +13,15 @@ type Options = {
   session: Session;
   activeBook: LedgerBook | null;
   entries: LedgerEntry[];
-  editingEntrySnapshot: LedgerEntry | null;
   trackBusyTask: BusyTaskTracker;
   setEntries: Dispatch<SetStateAction<LedgerEntry[]>>;
   blockReadOnlyEditIfNeeded: () => boolean;
 };
 
 export async function persistLedgerEntryDraft(
-  {
-    session,
-    activeBook,
-    entries,
-    editingEntrySnapshot,
-    trackBusyTask,
-    setEntries,
-    blockReadOnlyEditIfNeeded,
-  }: Options,
+  { session, activeBook, entries, trackBusyTask, setEntries, blockReadOnlyEditIfNeeded }: Options,
   draftToSave: LedgerEntryDraft,
-  targetEditingEntryId: string | null,
-  originalEntry?: LedgerEntry,
+  sourceEntry?: LedgerEntry,
 ): Promise<LedgerEntry[]> {
   if (blockReadOnlyEditIfNeeded()) {
     return [];
@@ -45,24 +35,18 @@ export async function persistLedgerEntryDraft(
     return [];
   }
 
-  if (targetEditingEntryId) {
-    const sourceEntry =
-      originalEntry ??
-      (editingEntrySnapshot?.id === targetEditingEntryId
-        ? editingEntrySnapshot
-        : entries.find((entry) => entry.id === targetEditingEntryId));
-    const authorName = sourceEntry?.authorName ?? resolveCurrentUserDisplayName(session, entries);
+  if (sourceEntry) {
+    const authorName = sourceEntry.authorName ?? resolveCurrentUserDisplayName(session, entries);
     const nextEntry: LedgerEntry = {
       ...sourceEntry,
-      authorId: sourceEntry?.authorId ?? session.user.id,
-      authorHasBookAccess: sourceEntry?.authorHasBookAccess ?? true,
+      authorId: sourceEntry.authorId ?? session.user.id,
+      authorHasBookAccess: sourceEntry.authorHasBookAccess ?? true,
       authorName,
-      id: targetEditingEntryId,
       date: draftToSave.date,
       type: draftToSave.type,
       amount: Number(draftToSave.amount),
       targetMemberId: draftToSave.targetMemberId,
-      targetMemberHasBookAccess: sourceEntry?.targetMemberHasBookAccess ?? true,
+      targetMemberHasBookAccess: sourceEntry.targetMemberHasBookAccess ?? true,
       targetMemberName:
         draftToSave.targetMemberName ??
         (draftToSave.targetMemberId === session.user.id ? authorName : undefined),
@@ -77,10 +61,10 @@ export async function persistLedgerEntryDraft(
 
     const savedEntry = await saveLedgerEntry({
       activeBookId: activeBook.id,
-      editingEntryId: targetEditingEntryId,
+      editingEntryId: sourceEntry.id,
       entry: nextEntry,
       syncPhotoAttachments: havePhotoAttachmentsChanged(
-        sourceEntry?.photoAttachments ?? [],
+        sourceEntry.photoAttachments ?? [],
         draftToSave.photoAttachments,
       ),
       trackBusyTask,

@@ -1,29 +1,14 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
 const test = require("node:test");
-const ts = require("typescript");
-const { getThemeTestMock } = require("./themeTestMocks.cjs");
+const { modules } = require("./annualReportHelpers.cjs");
 
-function resolveKey(env) {
-  function evaluate(file, imports = {}) {
-    const exports = {};
-    const { outputText } = ts.transpileModule(fs.readFileSync(file, "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-    });
-    vm.runInNewContext(outputText, {
-      exports,
-      process: { env },
-      require: (name) => getThemeTestMock(name) ?? imports[name],
-    });
-    return exports;
-  }
-  return evaluate("src/lib/subscription/revenueCatApiKey.ts", {
-    "../../constants/subscription": evaluate("src/constants/subscription.ts"),
-  }).getRevenueCatPublicApiKey();
+function resolveKey(env, os = "ios") {
+  const load = modules({ "react-native": { Platform: { OS: os } } }, { process: { env } });
+  return load("src/lib/subscription/revenueCatApiKey.ts").getRevenueCatPublicApiKey();
 }
 
 const storeEnv = {
+  EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY: "goog_fixture",
   EXPO_PUBLIC_REVENUECAT_IOS_API_KEY: "appl_fixture",
   EXPO_PUBLIC_REVENUECAT_API_KEY: "appl_fallback",
   EXPO_PUBLIC_REVENUECAT_TEST_API_KEY: "test_fixture",
@@ -32,6 +17,7 @@ const storeEnv = {
 test("development selects only Test Store and never falls back to Apple products", () => {
   const env = { ...storeEnv, EXPO_PUBLIC_APP_VARIANT: "development" };
   assert.equal(resolveKey(env), "test_fixture");
+  assert.equal(resolveKey(env, "android"), "test_fixture");
   assert.equal(resolveKey({ ...env, EXPO_PUBLIC_REVENUECAT_TEST_API_KEY: "" }), "");
   assert.throws(
     () => resolveKey({ ...env, EXPO_PUBLIC_REVENUECAT_TEST_API_KEY: "appl_wrong" }),
@@ -45,6 +31,22 @@ test("production and an unspecified variant retain Apple keys even with Test Sto
   assert.equal(
     resolveKey({ ...storeEnv, EXPO_PUBLIC_REVENUECAT_IOS_API_KEY: "" }),
     "appl_fallback",
+  );
+});
+
+test("Android only uses the Google Play key and refuses other stores", () => {
+  assert.equal(resolveKey(storeEnv, "android"), "goog_fixture");
+  assert.equal(
+    resolveKey({ ...storeEnv, EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY: "" }, "android"),
+    "",
+  );
+  for (const value of ["appl_wrong", "test_wrong"]) {
+    assert.throws(() =>
+      resolveKey({ ...storeEnv, EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY: value }, "android"),
+    );
+  }
+  assert.throws(() =>
+    resolveKey({ ...storeEnv, EXPO_PUBLIC_REVENUECAT_IOS_API_KEY: "goog_wrong" }),
   );
 });
 

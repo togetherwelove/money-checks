@@ -9,7 +9,6 @@ export const SubscriptionPageCopy = {
   billingSummary: "매월 자동 갱신",
   privacyAction: "개인정보 처리방침",
   termsAction: "이용약관",
-  linkError: "링크를 열지 못했어요. 다시 시도해 주세요.",
 } as const;
 
 export const SubscriptionPageBenefits = [

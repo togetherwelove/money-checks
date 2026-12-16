@@ -34,9 +34,11 @@ const { SubscriptionMessages, SubscriptionTiers } = evaluate(
 test("paywall shows renewal disclosures and restore without expanding, and never advertises a fallback price", () => {
   const jsx = (type, props) => ({ type, props });
   const { modules } = require("./annualReportHelpers.cjs");
+  const platform = { OS: "ios" };
   const load = modules({
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": {
+      Platform: platform,
       View: "View",
       Text: "Text",
       StyleSheet: { create: (value) => value },
@@ -68,6 +70,12 @@ test("paywall shows renewal disclosures and restore without expanding, and never
   };
   const nodes = flatten(SubscriptionScreen(props));
   assert.ok(nodes.some((node) => node.props.children === SubscriptionMessages.renewalNotice));
+  platform.OS = "android";
+  const android = flatten(SubscriptionScreen(props));
+  assert.ok(
+    android.some((node) => node.props.children === SubscriptionMessages.androidRenewalNotice),
+  );
+  assert.ok(!android.some((node) => node.props.children === SubscriptionMessages.renewalNotice));
   assert.equal(nodes.filter((node) => node.props.children === props.plusPriceLabel).length, 1);
   assert.ok(nodes.some((node) => node.props.children === SubscriptionPageCopy.headline));
   assert.ok(nodes.some((node) => node.props.children === SubscriptionPageCopy.description));
@@ -83,12 +91,17 @@ test("paywall shows renewal disclosures and restore without expanding, and never
     false,
   );
   assert.ok(active.some((node) => node.props.children === SubscriptionMessages.plusSummary));
+  assert.ok(
+    active.some((node) => node.props.children === SubscriptionMessages.activeRenewalNotice),
+  );
   const noPackage = flatten(SubscriptionScreen({ ...props, hasAvailablePlusPackage: false }));
   assert.equal(
     noPackage.some((node) => node.props.label === SubscriptionMessages.purchaseAction),
     false,
   );
-  assert.ok(nodes.some((node) => node.type === "Footer"));
+  const { SettingsPage } = load("src/components/appSettings/SettingsPage.tsx");
+  assert.equal(nodes[0].type, SettingsPage);
+  assert.ok(flatten(SettingsPage(nodes[0].props)).some((node) => node.type === "Footer"));
   const unavailable = flatten(SubscriptionScreen({ ...props, plusPriceLabel: null }));
   assert.equal(
     unavailable.some((node) => node.props.label === SubscriptionMessages.purchaseAction),
@@ -118,6 +131,9 @@ for (const tier of [SubscriptionTiers.free, SubscriptionTiers.plus]) {
         },
         "../constants/subscription": { SubscriptionMessages, SubscriptionTiers },
         "../constants/messages": { AppMessages: {} },
+        "../lib/auth/applePrivateRelayEmail": evaluate(
+          fs.readFileSync(path.join(root, "src/lib/auth/applePrivateRelayEmail.ts"), "utf8"),
+        ),
         "../constants/keyboard": { KeyboardLayout: {} },
         "../constants/layout": { AppLayout: {} },
         "../constants/colors": { getAppColors: () => ({}) },
@@ -138,10 +154,11 @@ for (const tier of [SubscriptionTiers.free, SubscriptionTiers.plus]) {
       if (!node?.props) return;
       nodes.push(node);
       visit(node.props.children);
-      visit(node.props.action);
+      visit(node.props.labelAccessory);
     };
     visit(
       AccountScreen({
+        email: "user@example.com",
         subscriptionTier: tier,
         onRestorePurchases: async () => {
           restored++;

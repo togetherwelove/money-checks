@@ -1,9 +1,9 @@
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { ComposerBlockingModal as Modal } from "./ComposerBlockingModal";
-import { AppScrollBehavior } from "../constants/scroll";
+import { PhotoAttachmentCopy, PhotoAttachmentUi } from "../constants/photoAttachments";
 import { useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getAppColors } from "../constants/colors";
@@ -16,19 +16,11 @@ import {
   getEntryDetailValueStyle,
   EntryDetailRowStyle,
 } from "../constants/entryDetailStyles";
-import {
-  ENTRY_PHOTO_CARD_GAP,
-  ENTRY_PHOTO_CARD_MARGIN,
-  ENTRY_PHOTO_PREVIEW_BORDER_RADIUS,
-  ENTRY_PHOTO_PREVIEW_PADDING,
-  ENTRY_PHOTO_THUMBNAIL_SIZE,
-  EntryPhotoCopy,
-} from "../constants/entryPhotos";
-import { getCompactLabelTextStyle } from "../constants/uiStyles";
+import { ENTRY_PHOTO_PREVIEW_PADDING, EntryPhotoCopy } from "../constants/entryPhotos";
 import type { LedgerEntryPhotoAttachment } from "../types/ledger";
 import { IconActionButton } from "./IconActionButton";
 import { ModalCloseButton } from "./ModalCloseButton";
-import { TextLinkButton } from "./TextLinkButton";
+import { PhotoAttachmentList } from "./PhotoAttachmentList";
 
 type EntryPhotoAttachmentFieldProps = {
   attachments: LedgerEntryPhotoAttachment[];
@@ -55,42 +47,21 @@ export function EntryPhotoAttachmentField({
           </Text>
           <View style={styles.headerInfo}>
             <Text {...CompactTextProps} style={styles.attachmentCount}>
-              {EntryPhotoCopy.attachmentCountLabel(attachments.length)}
+              {PhotoAttachmentCopy.count(attachments.length)}
             </Text>
             <IconActionButton
-              accessibilityLabel={EntryPhotoCopy.addPhotoAction}
+              accessibilityLabel={PhotoAttachmentCopy.addAction}
               icon="paperclip"
               onPress={onPickAttachments}
               size="compact"
             />
           </View>
         </View>
-        {attachments.length > 0 ? (
-          <ScrollView
-            {...AppScrollBehavior}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.attachmentList}
-          >
-            {attachments.map((attachment) => {
-              const attachmentId = attachment.id ?? attachment.uri;
-              return (
-                <View key={attachmentId} style={styles.attachmentCard}>
-                  <Pressable onPress={() => setPreviewAttachmentUri(attachment.uri)}>
-                    <Image source={{ uri: attachment.uri }} style={styles.attachmentImage} />
-                  </Pressable>
-                  <Text numberOfLines={1} style={styles.attachmentName}>
-                    {attachment.fileName}
-                  </Text>
-                  <TextLinkButton
-                    label={EntryPhotoCopy.removeAttachmentAction}
-                    onPress={() => onRemoveAttachment(attachmentId)}
-                  />
-                </View>
-              );
-            })}
-          </ScrollView>
-        ) : null}
+        <PhotoAttachmentList
+          attachments={attachments}
+          onPreview={setPreviewAttachmentUri}
+          onRemove={onRemoveAttachment}
+        />
       </View>
       <Modal
         animationType="fade"
@@ -135,24 +106,6 @@ const getStyles = createThemeValue(() =>
       ...getEntryDetailValueStyle(),
       flexShrink: 1,
     },
-    attachmentList: {
-      marginHorizontal: -ENTRY_PHOTO_CARD_MARGIN,
-    },
-    attachmentCard: {
-      width: ENTRY_PHOTO_THUMBNAIL_SIZE,
-      marginHorizontal: ENTRY_PHOTO_CARD_MARGIN,
-      gap: ENTRY_PHOTO_CARD_GAP,
-    },
-    attachmentImage: {
-      width: "100%",
-      height: ENTRY_PHOTO_THUMBNAIL_SIZE,
-      borderRadius: ENTRY_PHOTO_PREVIEW_BORDER_RADIUS,
-      backgroundColor: getAppColors().surfaceMuted,
-    },
-    attachmentName: {
-      ...getCompactLabelTextStyle(),
-      color: getAppColors().text,
-    },
     previewContainer: {
       flex: 1,
     },
@@ -171,7 +124,7 @@ const getStyles = createThemeValue(() =>
     previewImage: {
       width: "100%",
       height: "100%",
-      borderRadius: ENTRY_PHOTO_PREVIEW_BORDER_RADIUS,
+      borderRadius: PhotoAttachmentUi.radius,
       resizeMode: "contain",
     },
   }),

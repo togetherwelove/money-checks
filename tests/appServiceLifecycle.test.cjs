@@ -220,8 +220,7 @@ test("notification routing preserves badge updates, cold start response, entry r
   const { useAppNotificationRouting } = load("src/hooks/useAppNotificationRouting.ts");
   h.render(() =>
     useAppNotificationRouting({
-      currentScreen: "all-entries",
-      isLedgerManagementOpen: false,
+      visibleScreen: "all-entries",
       userId: "me",
       ledgerState: { activeBook: { id: "book", ownerId: "me" } },
       notificationBadges: {

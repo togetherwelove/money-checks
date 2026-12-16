@@ -4,7 +4,7 @@ import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
 import { useRegisterLedgerBookCreateAction } from "./ledgerBookManagementHeader";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { useState, type ReactNode } from "react";
-import { Alert, Text, TextInput, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 
 import { LedgerBookManagementCopy } from "../../constants/ledgerBookManagement";
 import { AppMessages } from "../../constants/messages";
@@ -21,6 +21,8 @@ import type { LedgerBookJoinRequestCountByBookId } from "../../types/ledgerBookJ
 import type { LedgerBookMember } from "../../types/ledgerBookMember";
 import { IconActionButton } from "../IconActionButton";
 import { LedgerBookMembers } from "../LedgerBookMembers";
+import { SettingsGroup, SettingsHeading, SettingsRows } from "../appSettings/SettingsGroup";
+import { SettingsInput } from "../appSettings/SettingsInput";
 import { SettingsRow } from "../appSettings/SettingsRow";
 import { getSharedLedgerPanelStyles } from "./sharedLedgerPanelStyles";
 
@@ -68,6 +70,8 @@ export function LedgerBookManagementCard({
   subscriptionTier,
 }: LedgerBookManagementCardProps) {
   useAppTheme();
+  const group = getSettingsGroupStyles();
+  const styles = getSharedLedgerPanelStyles();
   const [newBookName, setNewBookName] = useState("");
   const ownedBookCount = accessibleBooks.filter((book) => book.ownerId === currentUserId).length;
   const accessibleBookCount = accessibleBooks.length;
@@ -130,7 +134,7 @@ export function LedgerBookManagementCard({
       [
         {
           style: "cancel",
-          text: "취소",
+          text: LedgerBookManagementCopy.cancelAction,
         },
         {
           onPress: () => {
@@ -168,7 +172,7 @@ export function LedgerBookManagementCard({
       [
         {
           style: "cancel",
-          text: "취소",
+          text: LedgerBookManagementCopy.cancelAction,
         },
         {
           onPress: (nextName?: string) => {
@@ -206,7 +210,7 @@ export function LedgerBookManagementCard({
       [
         {
           style: "cancel",
-          text: "취소",
+          text: LedgerBookManagementCopy.cancelAction,
         },
         {
           onPress: async () => {
@@ -243,7 +247,7 @@ export function LedgerBookManagementCard({
   );
 
   return (
-    <View style={getSharedLedgerPanelStyles().panel}>
+    <View style={group.sections}>
       {!hasHeaderCreateAction ? (
         <IconActionButton
           accessibilityLabel={LedgerBookManagementCopy.createAction}
@@ -253,18 +257,14 @@ export function LedgerBookManagementCard({
         />
       ) : null}
       {currentBook ? (
-        <View style={getSettingsGroupStyles().section}>
-          <View style={getSharedLedgerPanelStyles().bookListHeading}>
-            <Text style={getSettingsGroupStyles().heading}>
-              {LedgerBookManagementCopy.currentBookTitle}
-            </Text>
-            <Text style={getSharedLedgerPanelStyles().hintText}>
-              {accessibleBookCount}/{accessibleBookLimit}
-            </Text>
-          </View>
+        <View style={group.section}>
+          <SettingsHeading
+            title={LedgerBookManagementCopy.currentBookTitle}
+            count={`${accessibleBookCount}/${accessibleBookLimit}`}
+          />
           {renderBook(currentBook, true)}
           {canLeaveSharedBook ? (
-            <View style={getSharedLedgerPanelStyles().disconnectActionRow}>
+            <View style={styles.disconnectActionRow}>
               <TextLinkButton
                 label={AppMessages.accountDisconnectAction}
                 onPress={() => confirmLeaveSharedLedgerBook(onLeave)}
@@ -275,63 +275,50 @@ export function LedgerBookManagementCard({
         </View>
       ) : null}
       {activeBook ? (
-        <View style={getSharedLedgerPanelStyles().membersDirectory}>
-          <LedgerBookMembers
-            currentUserId={currentUserId}
-            isManagementDisabled={isReadOnlyDueToPlanLimit}
-            members={members}
-            memberLimit={memberLimit}
-            onKickMember={onKickMember}
-            onOpenSubscription={onOpenSubscription}
-            onTransferOwnership={onTransferOwnership}
-            shouldShowSharedMemberLimitNotice={shouldShowSharedMemberLimitNotice}
-          />
-        </View>
+        <LedgerBookMembers
+          currentUserId={currentUserId}
+          isManagementDisabled={isReadOnlyDueToPlanLimit}
+          members={members}
+          memberLimit={memberLimit}
+          onKickMember={onKickMember}
+          onOpenSubscription={onOpenSubscription}
+          onTransferOwnership={onTransferOwnership}
+          shouldShowSharedMemberLimitNotice={shouldShowSharedMemberLimitNotice}
+        />
       ) : null}
       {otherBooks.length > 0 ? (
-        <View style={getSettingsGroupStyles().section}>
-          <View style={getSharedLedgerPanelStyles().bookListHeading}>
-            <Text style={getSettingsGroupStyles().heading}>
-              {LedgerBookManagementCopy.otherBooksTitle}
-            </Text>
-            <Text style={getSharedLedgerPanelStyles().hintText}>{otherBooks.length}</Text>
-          </View>
-          <View style={getSharedLedgerPanelStyles().otherBookList}>
-            {otherBooks.map((book) => renderBook(book))}
+        <View style={group.section}>
+          <SettingsHeading
+            title={LedgerBookManagementCopy.otherBooksTitle}
+            count={otherBooks.length}
+          />
+          <View style={group.listInset}>
+            <SettingsRows>{otherBooks.map((book) => renderBook(book))}</SettingsRows>
           </View>
         </View>
       ) : null}
       {accessibleBooks.length === 0 ? (
-        <Text style={getSettingsGroupStyles().caption}>{LedgerBookManagementCopy.emptyList}</Text>
+        <Text style={group.caption}>{LedgerBookManagementCopy.emptyList}</Text>
       ) : null}
       {!shouldUseNativeNamePrompt ? (
-        <View style={getSharedLedgerPanelStyles().createBookRow}>
-          <TextInput
-            autoCapitalize="words"
-            autoComplete="off"
-            autoCorrect={false}
-            editable={canCreateOwnedBook}
-            importantForAutofill="no"
-            onChangeText={setNewBookName}
-            onSubmitEditing={handlePressCreateLedgerBook}
-            placeholder={LedgerBookManagementCopy.createNamePlaceholder}
-            returnKeyType="done"
-            spellCheck={false}
-            style={getSharedLedgerPanelStyles().createBookInput}
-            submitBehavior="blurAndSubmit"
-            textContentType="none"
-            value={newBookName}
-          />
-        </View>
+        <SettingsInput
+          autoCapitalize="words"
+          editable={canCreateOwnedBook}
+          onChangeText={setNewBookName}
+          onSubmitEditing={handlePressCreateLedgerBook}
+          placeholder={LedgerBookManagementCopy.createNamePlaceholder}
+          spellCheck={false}
+          value={newBookName}
+        />
       ) : null}
       {canDeleteActiveBook ? (
-        <View style={getSharedLedgerPanelStyles().section}>
+        <SettingsGroup>
           <SettingsRow
             label={LedgerBookManagementCopy.deleteAction}
             onPress={handleDeleteActiveLedgerBook}
             destructive
           />
-        </View>
+        </SettingsGroup>
       ) : null}
     </View>
   );
@@ -344,7 +331,7 @@ function confirmLeaveSharedLedgerBook(onConfirm: () => unknown) {
     [
       {
         style: "cancel",
-        text: "취소",
+        text: LedgerBookManagementCopy.cancelAction,
       },
       {
         onPress: onConfirm,

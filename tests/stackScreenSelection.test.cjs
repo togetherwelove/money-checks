@@ -17,7 +17,6 @@ async function setup() {
       "notification-settings",
       "help",
       "help-faq",
-      "entry-sheet",
     ],
     routeParamList: {},
     routeGetIdList: {},

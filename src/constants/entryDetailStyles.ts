@@ -1,7 +1,7 @@
 import { createThemeValue } from "../lib/appTheme";
 import { getMenuStyles } from "./menuStyles";
 import { getAppColors } from "./colors";
-import type { TextStyle, ViewStyle } from "react-native";
+import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
 
 import { EntryComposerUi } from "./entryComposer";
 import { AppLayout } from "./layout";
@@ -62,7 +62,7 @@ export const getEntryDetailContainerStyle = createThemeValue(
     justifyContent: "center",
     minHeight: EntryComposerUi.fieldHeight + EntryComposerUi.detailsRowVerticalPadding * 2,
     paddingVertical: EntryComposerUi.detailsRowVerticalPadding,
-    borderBottomWidth: getMenuStyles().row.borderBottomWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: getAppColors().border,
   }),
 );

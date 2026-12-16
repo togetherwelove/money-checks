@@ -1,4 +1,8 @@
-import { AppFontSize } from "../constants/typography";
+import { SettingsEmailRow } from "../components/accountScreen/SettingsEmailRow";
+import { PhotoAttachmentList } from "../components/PhotoAttachmentList";
+import { SettingsPage } from "../components/appSettings/SettingsPage";
+import { PhotoAttachmentCopy } from "../constants/photoAttachments";
+import { SupportContactCopy as Copy } from "../constants/supportContact";
 import { useSupportContactHeader } from "../hooks/useSupportContactHeader";
 import { useSupportContactDraft } from "../hooks/useSupportContactDraft";
 import { AppLayout } from "../constants/layout";
@@ -8,13 +12,9 @@ import { getSettingsGroupStyles, SettingsGroupDesign } from "../constants/settin
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import type { ReactNode } from "react";
-import { Image, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { AppScrollBehavior } from "../constants/scroll";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 
-import { AppFooterContentInset } from "../components/AppFooterContentInset";
 import { IconActionButton } from "../components/IconActionButton";
-import { KeyboardAwareScrollView } from "../components/KeyboardAwareScrollView";
-import { TextLinkButton } from "../components/TextLinkButton";
 import { getAppColors } from "../constants/colors";
 import { getSupportingTextStyle } from "../constants/uiStyles";
 
@@ -44,143 +44,79 @@ export function SupportContactScreen({ email, screenTitle }: SupportContactScree
 
   return (
     <BottomContentInsetContext.Provider value={AppLayout.cardContentPadding}>
-      <KeyboardAwareScrollView contentContainerStyle={styles.content} style={styles.screen}>
-        {screenTitle}
-        <View style={getSettingsGroupStyles().sections}>
-          <SettingsGroup>
-            <View style={getSettingsGroupStyles().row}>
-              <Text style={getSettingsGroupStyles().label}>가입 이메일</Text>
-              <Text
-                selectable
-                numberOfLines={1}
-                ellipsizeMode="middle"
-                accessibilityLabel={email}
-                style={styles.emailValue}
-              >
-                {email}
+      <SettingsPage screenTitle={screenTitle}>
+        <SettingsGroup>
+          <SettingsEmailRow email={email} label={Copy.emailLabel} />
+        </SettingsGroup>
+        <SettingsGroup>
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>{Copy.subjectLabel}</Text>
+            <TextInput
+              editable={!isBusy}
+              placeholderTextColor={getAppColors().mutedStrongText}
+              onChangeText={setSubject}
+              accessibilityLabel={Copy.subjectLabel}
+              placeholder={Copy.subjectPlaceholder}
+              style={styles.input}
+              value={subject}
+            />
+          </View>
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>{Copy.bodyLabel}</Text>
+            <TextInput
+              editable={!isBusy}
+              multiline
+              placeholderTextColor={getAppColors().mutedStrongText}
+              onChangeText={setMessageBody}
+              accessibilityLabel={Copy.bodyLabel}
+              placeholder={Copy.bodyPlaceholder}
+              style={[styles.input, styles.bodyInput]}
+              textAlignVertical="top"
+              value={messageBody}
+            />
+          </View>
+          <View style={styles.fieldGroup}>
+            <View style={styles.attachmentHeader}>
+              <IconActionButton
+                disabled={isBusy}
+                accessibilityLabel={PhotoAttachmentCopy.addAction}
+                icon="paperclip"
+                onPress={handlePickAttachments}
+                size="compact"
+              />
+              <Text style={styles.attachmentCount}>
+                {PhotoAttachmentCopy.count(attachments.length)}
               </Text>
             </View>
-          </SettingsGroup>
-          <SettingsGroup>
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>제목</Text>
-              <TextInput
-                editable={!isBusy}
-                placeholderTextColor={getAppColors().mutedStrongText}
-                onChangeText={setSubject}
-                placeholder="문의 제목을 입력해 주세요"
-                style={styles.input}
-                value={subject}
-              />
-            </View>
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>내용</Text>
-              <TextInput
-                editable={!isBusy}
-                multiline
-                placeholderTextColor={getAppColors().mutedStrongText}
-                onChangeText={setMessageBody}
-                placeholder="문제 상황이나 개선 요청을 자세히 적어 주세요"
-                style={[styles.input, styles.bodyInput]}
-                textAlignVertical="top"
-                value={messageBody}
-              />
-            </View>
-            <View style={styles.fieldGroup}>
-              <View style={styles.attachmentHeader}>
-                <View style={styles.attachmentHeaderInfo}>
-                  <IconActionButton
-                    disabled={isBusy}
-                    accessibilityLabel="사진 고르기"
-                    icon="paperclip"
-                    onPress={handlePickAttachments}
-                    size="compact"
-                  />
-                </View>
-                <Text style={styles.attachmentCount}>{`첨부 ${attachments.length}개`}</Text>
-              </View>
-              {attachments.length > 0 ? (
-                <ScrollView
-                  {...AppScrollBehavior}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.attachmentList}
-                >
-                  {attachments.map((attachment) => (
-                    <View key={attachment.uri} style={styles.attachmentCard}>
-                      <Image source={{ uri: attachment.uri }} style={styles.attachmentImage} />
-                      <Text numberOfLines={1} style={styles.attachmentName}>
-                        {attachment.fileName}
-                      </Text>
-                      <TextLinkButton
-                        label="삭제"
-                        disabled={isBusy}
-                        onPress={() => removeAttachment(attachment.uri)}
-                      />
-                    </View>
-                  ))}
-                </ScrollView>
-              ) : null}
-            </View>
-          </SettingsGroup>
-        </View>
-        <AppFooterContentInset />
-      </KeyboardAwareScrollView>
+            <PhotoAttachmentList
+              attachments={attachments}
+              disabled={isBusy}
+              onRemove={removeAttachment}
+            />
+          </View>
+        </SettingsGroup>
+      </SettingsPage>
     </BottomContentInsetContext.Provider>
   );
 }
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: getAppColors().screenBackground,
-    },
-    content: {
-      ...getSettingsGroupStyles().page,
-      flexGrow: 1,
-    },
     fieldGroup: getSettingsGroupStyles().field,
     label: getSettingsGroupStyles().description,
     input: getSettingsGroupStyles().input,
     bodyInput: {
-      ...getSettingsGroupStyles().input,
       minHeight: SettingsGroupDesign.multilineMinHeight,
     },
-    emailValue: { ...getSettingsGroupStyles().value, flex: 1, minWidth: 0, textAlign: "right" },
     attachmentHeader: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 8,
-    },
-    attachmentHeaderInfo: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
+      gap: SettingsGroupDesign.titleGap,
     },
     attachmentCount: {
       ...getSupportingTextStyle(),
       flexShrink: 1,
-    },
-    attachmentList: {
-      marginHorizontal: -2,
-    },
-    attachmentCard: {
-      width: 104,
-      marginHorizontal: 2,
-      gap: 4,
-    },
-    attachmentImage: {
-      width: "100%",
-      height: 104,
-      borderRadius: 8,
-      backgroundColor: getAppColors().surfaceMuted,
-    },
-    attachmentName: {
-      color: getAppColors().text,
-      fontSize: AppFontSize.caption,
-      fontWeight: "600",
     },
   }),
 );

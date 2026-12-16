@@ -11,8 +11,7 @@ import type { LedgerBook } from "../../types/ledgerBook";
 import { mergeEntries } from "../../utils/ledgerEntries";
 import { loadInstallmentEntries, removeLedgerEntry } from "./helpers";
 import { persistLedgerEntryDraft } from "./persistLedgerEntryDraft";
-import type { BusyTaskTracker } from "./types";
-import type { useLedgerEditor } from "./useLedgerEditor";
+import type { BusyTaskTracker, LedgerScreenState } from "./types";
 import type { useLedgerEntries } from "./useLedgerEntries";
 import type { useSelectedDateEntries } from "./useSelectedDateEntries";
 
@@ -20,7 +19,7 @@ type Options = {
   session: Session;
   activeBook: LedgerBook | null;
   entries: LedgerEntry[];
-  editor: ReturnType<typeof useLedgerEditor>;
+  handleSelectDate: LedgerScreenState["handleSelectDate"];
   trackBusyTask: BusyTaskTracker;
   blockReadOnlyEditIfNeeded: () => boolean;
   entryData: Pick<
@@ -39,7 +38,7 @@ export function createLedgerEntryActions({
   session,
   activeBook,
   entries,
-  editor,
+  handleSelectDate,
   trackBusyTask,
   blockReadOnlyEditIfNeeded,
   entryData,
@@ -47,47 +46,31 @@ export function createLedgerEntryActions({
   setAllChartEntries,
   setLedgerMutationRevision,
 }: Options) {
-  const {
-    draft,
-    editingEntryId,
-    editingEntrySnapshot,
-    selectedDate,
-    resetEditor,
-    handleSelectDate,
-  } = editor;
   const { setEntries, removeEntriesFromCache, replaceInstallmentGroupInCache } = entryData;
   const { removeSelectedDateEntries, refreshSelectedDateEntries } = selectedDateData;
   const handleSaveEntry = async (
-    newDraft?: LedgerEntryDraft,
+    draft: LedgerEntryDraft,
     sourceEntry?: LedgerEntry,
     options?: { preserveCalendarDate?: boolean },
   ) => {
-    const savedDraft = newDraft ?? draft;
     const savedEntries = await persistLedgerEntryDraft(
       {
         session,
         activeBook,
         entries,
-        editingEntrySnapshot,
         trackBusyTask,
         setEntries,
         blockReadOnlyEditIfNeeded,
       },
-      savedDraft,
-      sourceEntry?.id ?? (newDraft ? null : editingEntryId),
+      draft,
       sourceEntry,
     );
     if (savedEntries.length === 0) {
       return [];
     }
 
-    if (sourceEntry || options?.preserveCalendarDate) {
-      return savedEntries;
-    } else if (newDraft) {
-      handleSelectDate(savedDraft.date);
-    } else {
-      resetEditor(savedDraft.date);
-    }
+    setLedgerMutationRevision((currentRevision) => currentRevision + 1);
+    if (!sourceEntry && !options?.preserveCalendarDate) handleSelectDate(draft.date);
     return savedEntries;
   };
 
@@ -128,9 +111,6 @@ export function createLedgerEntryActions({
       (currentEntries) =>
         currentEntries?.filter((currentEntry) => !deletedEntryIdSet.has(currentEntry.id)) ?? null,
     );
-    if (editingEntryId && deletedEntryIdSet.has(editingEntryId)) {
-      resetEditor(selectedDate);
-    }
     setLedgerMutationRevision((currentRevision) => currentRevision + 1);
 
     return entriesToDelete;

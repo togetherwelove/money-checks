@@ -1,53 +1,60 @@
-import { AppFontSize, AppLineHeight } from "../constants/typography";
-import { createThemeValue } from "../lib/appTheme";
-import { useAppTheme } from "../hooks/useAppTheme";
-import { useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect } from "react";
+import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from "react-native";
 
 import { ActionButton } from "../components/ActionButton";
 import { KeyboardAwareScrollView } from "../components/KeyboardAwareScrollView";
-import {
-  PasswordConfirmationRequirement,
-  PasswordRequirementChecklist,
-} from "../components/authScreen/PasswordRequirementChecklist";
+import { TextLinkButton } from "../components/TextLinkButton";
+import { EmailSignUpOtpCard } from "../components/authScreen/EmailSignUpOtpCard";
+import { NewPasswordCard } from "../components/authScreen/NewPasswordCard";
+import { PasswordResetRequestCard } from "../components/authScreen/PasswordResetRequestCard";
+import { SignUpCaptchaChallenge } from "../components/authScreen/SignUpCaptchaChallenge";
 import { getAppColors } from "../constants/colors";
 import { EmailAuthCopy } from "../constants/emailAuth";
 import { KeyboardLayout } from "../constants/keyboard";
 import { AppLayout } from "../constants/layout";
 import { AppMessages } from "../constants/messages";
-import {
-  getFormInputTextStyle,
-  getFormLabelTextStyle,
-  ResponsivePageContentStyle,
-  StatusMessageTextStyle,
-  getActionSurfaceStyle,
-} from "../constants/uiStyles";
-import { resolvePasswordResetErrorMessage, updateEmailPassword } from "../lib/auth/passwordReset";
-import { isPasswordValid } from "../lib/auth/passwordValidation";
+import { AppFontSize, AppLineHeight } from "../constants/typography";
+import { ResponsivePageContentStyle } from "../constants/uiStyles";
+import { useAppTheme } from "../hooks/useAppTheme";
+import type { RecoveryLink } from "../hooks/usePasswordRecoveryRedirect";
+import { usePasswordReset } from "../hooks/usePasswordReset";
+import { createThemeValue } from "../lib/appTheme";
+import { formatEmailOtpCooldownLabel } from "../lib/auth/emailOtpCooldown";
+
+const copy = EmailAuthCopy.passwordReset;
 
 type PasswordResetScreenProps = {
-  onComplete: () => void;
+  initialEmail: string;
+  link: RecoveryLink | null;
+  onClose: (email: string) => void;
+  onComplete: (email: string) => Promise<void>;
+  signedIn: boolean;
 };
 
-export function PasswordResetScreen({ onComplete }: PasswordResetScreenProps) {
+export function PasswordResetScreen(props: PasswordResetScreenProps) {
   const styles = getStyles();
   useAppTheme();
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [password, setPassword] = useState("");
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const canSubmit = Boolean(
-    isPasswordValid(password) && confirmPassword && password === confirmPassword,
-  );
+  const reset = usePasswordReset(props);
+  const { busy, email, remaining, status, step } = reset;
+  const { onClose, signedIn } = props;
+  const isPassword = step === "password";
+  const sendLabel =
+    status?.retry === "send"
+      ? copy.retry
+      : step === "code"
+        ? copy.resendAction
+        : copy.requestAction;
+  const timedLabel = remaining
+    ? `${sendLabel} (${formatEmailOtpCooldownLabel(remaining)})`
+    : sendLabel;
 
-  const handleUpdatePassword = async () => {
-    try {
-      await updateEmailPassword(password);
-      setStatusMessage(EmailAuthCopy.passwordReset.updateSuccess);
-      onComplete();
-    } catch (error) {
-      setStatusMessage(resolvePasswordResetErrorMessage(error));
-    }
-  };
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!busy && step !== "complete") onClose(email);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [busy, email, onClose, step]);
 
   return (
     <KeyboardAwareScrollView
@@ -57,50 +64,72 @@ export function PasswordResetScreen({ onComplete }: PasswordResetScreenProps) {
     >
       <View style={styles.heroSection}>
         <Text style={styles.brand}>{AppMessages.brand}</Text>
-        <Text style={styles.title}>{EmailAuthCopy.passwordReset.updateTitle}</Text>
-        <Text style={styles.subtitle}>{EmailAuthCopy.passwordReset.updateSubtitle}</Text>
+        <Text style={styles.title}>{isPassword ? copy.updateTitle : copy.requestTitle}</Text>
+        {isPassword ? <Text style={styles.subtitle}>{email}</Text> : null}
+        {isPassword && signedIn ? <Text style={styles.subtitle}>{copy.signedInNotice}</Text> : null}
       </View>
-      <View style={styles.card}>
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>{EmailAuthCopy.passwordReset.newPasswordLabel}</Text>
-          <TextInput
-            autoCapitalize="none"
-            autoComplete="new-password"
-            importantForAutofill="no"
-            onChangeText={setPassword}
-            placeholder={EmailAuthCopy.passwordReset.newPasswordPlaceholder}
-            secureTextEntry
-            style={styles.input}
-            textContentType="newPassword"
-            value={password}
-          />
-          <PasswordRequirementChecklist password={password} />
-        </View>
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>{EmailAuthCopy.passwordReset.confirmPasswordLabel}</Text>
-          <TextInput
-            autoCapitalize="none"
-            autoComplete="new-password"
-            importantForAutofill="no"
-            onChangeText={setConfirmPassword}
-            placeholder={EmailAuthCopy.passwordReset.confirmPasswordPlaceholder}
-            secureTextEntry
-            style={styles.input}
-            textContentType="newPassword"
-            value={confirmPassword}
-          />
-          <PasswordConfirmationRequirement confirmPassword={confirmPassword} password={password} />
-        </View>
-        <ActionButton
-          disabled={!canSubmit}
-          fullWidth
-          label={EmailAuthCopy.passwordReset.updateAction}
-          onPress={handleUpdatePassword}
-          size="large"
-          variant="primary"
+      {step === "request" ? (
+        <PasswordResetRequestCard
+          disabled={!!busy || remaining > 0}
+          email={email}
+          onChangeEmail={reset.changeEmail}
+          onSubmit={reset.send}
+          statusMessage={status?.message ?? null}
+          submitLabel={timedLabel}
+          submitting={busy === "send"}
         />
-        {statusMessage ? <Text style={styles.status}>{statusMessage}</Text> : null}
-      </View>
+      ) : step === "code" ? (
+        <EmailSignUpOtpCard
+          copy={copy}
+          email={email}
+          onChangeToken={reset.changeToken}
+          onEditCredentials={reset.editEmail}
+          onResend={reset.send}
+          onSubmit={reset.verifyCode}
+          resendDisabled={remaining > 0}
+          resendLabel={timedLabel}
+          resending={busy === "send"}
+          statusMessage={status?.message ?? null}
+          submitLabel={status?.retry === "code" ? copy.retry : undefined}
+          submitting={busy === "code"}
+          token={reset.token}
+        />
+      ) : isPassword ? (
+        <NewPasswordCard
+          submitting={!!busy}
+          retry={status?.retry === "update"}
+          statusMessage={status?.message ?? null}
+          onSubmit={reset.update}
+        />
+      ) : (
+        <>
+          <Text accessibilityLiveRegion="polite" style={styles.subtitle}>
+            {status?.message ?? (step === "link" ? copy.checkingLink : copy.updateSuccess)}
+          </Text>
+          {status?.retry ? (
+            <ActionButton
+              fullWidth
+              label={copy.retry}
+              onPress={step === "link" ? reset.retryLink : reset.retryFinish}
+              size="large"
+              variant="primary"
+            />
+          ) : (
+            <ActivityIndicator color={getAppColors().primary} />
+          )}
+        </>
+      )}
+      {step !== "complete" ? (
+        <TextLinkButton
+          align="center"
+          disabled={!!busy}
+          label={signedIn ? copy.close : copy.backToSignInAction}
+          onPress={() => onClose(email)}
+        />
+      ) : null}
+      {step === "request" || step === "code" ? (
+        <SignUpCaptchaChallenge ref={reset.captchaRef} />
+      ) : null}
     </KeyboardAwareScrollView>
   );
 }
@@ -138,19 +167,6 @@ const getStyles = createThemeValue(() =>
       color: getAppColors().mutedText,
       fontSize: AppFontSize.body,
       lineHeight: AppLineHeight.body,
-    },
-    card: {
-      ...getActionSurfaceStyle(),
-      gap: 12,
-    },
-    fieldGroup: {
-      gap: 6,
-    },
-    label: getFormLabelTextStyle(),
-    input: getFormInputTextStyle(),
-    status: {
-      color: getAppColors().primary,
-      ...StatusMessageTextStyle,
     },
   }),
 );

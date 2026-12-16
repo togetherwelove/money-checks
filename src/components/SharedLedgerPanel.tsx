@@ -39,7 +39,6 @@ import type { LedgerBookMember } from "../types/ledgerBookMember";
 import { LedgerBookManagementCard } from "./sharedLedgerPanel/LedgerBookManagementCard";
 import { SharedLedgerBookCard } from "./sharedLedgerPanel/SharedLedgerBookCard";
 import { SharedLedgerJoinCard } from "./sharedLedgerPanel/SharedLedgerJoinCard";
-import { getSharedLedgerPanelStyles } from "./sharedLedgerPanel/sharedLedgerPanelStyles";
 
 type SharedLedgerPanelProps = {
   managementInline?: boolean;
@@ -145,9 +144,7 @@ export function SharedLedgerPanel({
       return false;
     }
 
-    showNativeToast(
-      "현재 플랜 한도를 초과해 조회만 가능해요. 가계부를 줄이거나 알뜰 Plus를 다시 구독해 주세요.",
-    );
+    showNativeToast(AppMessages.accountPlanReadOnly);
     return true;
   };
 
@@ -158,7 +155,7 @@ export function SharedLedgerPanel({
 
     const nextShareCode = normalizeLedgerShareCode(inputShareCode);
     if (!nextShareCode) {
-      showNativeToast("공유 코드를 입력해 주세요.");
+      showNativeToast(AppMessages.accountJoinCodeRequired);
       return;
     }
 
@@ -262,8 +259,7 @@ export function SharedLedgerPanel({
     if (blockReadOnlyShareActionIfNeeded()) {
       return {
         didApprove: false,
-        errorMessage:
-          "현재 플랜 한도를 초과해 조회만 가능해요. 가계부를 줄이거나 알뜰 Plus를 다시 구독해 주세요.",
+        errorMessage: AppMessages.accountPlanReadOnly,
       };
     }
 
@@ -303,7 +299,7 @@ export function SharedLedgerPanel({
   const canLeaveSharedBook = Boolean(activeBook && activeBook.ownerId !== currentUserId);
 
   return (
-    <View style={getSharedLedgerPanelStyles().panel}>
+    <View style={getSettingsGroupStyles().sections}>
       <LedgerBookManagementAccess
         inline={managementInline}
         isBusy={isBusy}
@@ -345,28 +341,20 @@ export function SharedLedgerPanel({
               subscriptionTier={subscriptionTier}
             />
             {currentMemberRole === "owner" && pendingJoinRequests.length > 0 ? (
-              <View style={[getSettingsGroupStyles().card, getSettingsGroupStyles().body]}>
-                <LedgerBookJoinRequests
-                  disabled={isReadOnlyDueToPlanLimit}
-                  onApproveRequest={handleApproveJoinRequest}
-                  onRejectRequest={handleRejectJoinRequest}
-                  requests={pendingJoinRequests}
-                />
-              </View>
+              <LedgerBookJoinRequests
+                disabled={isReadOnlyDueToPlanLimit}
+                onApproveRequest={handleApproveJoinRequest}
+                onRejectRequest={handleRejectJoinRequest}
+                requests={pendingJoinRequests}
+              />
             ) : null}
           </View>
         )}
       </LedgerBookManagementAccess>
       <SharedLedgerBookCard
-        showJoinRequests={false}
         activeBook={activeBook}
-        currentUserId={currentUserId}
-        isOwner={currentMemberRole === "owner"}
         isReadOnlyDueToPlanLimit={isReadOnlyDueToPlanLimit}
-        onApproveJoinRequest={handleApproveJoinRequest}
         onBeforeCopyShareCode={onBeforeCopyShareCode}
-        onRejectJoinRequest={handleRejectJoinRequest}
-        pendingJoinRequests={pendingJoinRequests}
       />
       <SharedLedgerJoinCard
         disabled={isReadOnlyDueToPlanLimit}

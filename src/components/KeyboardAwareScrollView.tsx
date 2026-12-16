@@ -13,6 +13,7 @@ type KeyboardAwareScrollViewProps = PropsWithChildren<{
   extraScrollHeight?: number;
   fillAvailableHeight?: boolean;
   refreshControl?: ReactElement<RefreshControlProps>;
+  removeClippedSubviews?: boolean;
   scrollEnabled?: boolean;
   showsVerticalScrollIndicator?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -27,6 +28,7 @@ export const KeyboardAwareScrollView = forwardRef<ScrollViewInstance, KeyboardAw
       extraScrollHeight = 0,
       fillAvailableHeight = true,
       refreshControl,
+      removeClippedSubviews,
       scrollEnabled = true,
       showsVerticalScrollIndicator = true,
       style,
@@ -46,6 +48,7 @@ export const KeyboardAwareScrollView = forwardRef<ScrollViewInstance, KeyboardAw
         keyboardDismissMode={KeyboardLayout.dismissMode}
         keyboardShouldPersistTaps={KeyboardLayout.persistTaps}
         refreshControl={refreshControl}
+        removeClippedSubviews={removeClippedSubviews}
         scrollEnabled={scrollEnabled}
         showsVerticalScrollIndicator={showsVerticalScrollIndicator}
         style={[fillAvailableHeight ? styles.scroll : null, style]}

@@ -47,7 +47,15 @@
     },
     "production": {
       "extends": "base",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "android": {
+        "env": {
+          "EXPO_PUBLIC_ADMOB_ANDROID_APP_ID": "ca-app-pub-3419255319347049~3043939921",
+          "EXPO_PUBLIC_ADMOB_ANDROID_BANNER_AD_UNIT_ID": "ca-app-pub-3419255319347049/7167531119",
+          "EXPO_PUBLIC_ADMOB_ANDROID_INTERSTITIAL_AD_UNIT_ID": "ca-app-pub-3419255319347049/4018623598",
+          "EXPO_PUBLIC_ADMOB_ANDROID_NATIVE_AD_UNIT_ID": "ca-app-pub-3419255319347049/6868148216"
+        }
+      }
     }
   },
   "submit": {

@@ -7,7 +7,7 @@ const PUSH_DEVICE_TOKENS_TABLE = "push_device_tokens";
 
 export async function syncPushDeviceToken(
   expoPushToken: string,
-  platform: "ios",
+  platform: "android" | "ios",
   userId: string,
 ): Promise<void> {
   const previousPushToken = readStoredPushDeviceToken();

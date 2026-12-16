@@ -1,32 +1,14 @@
-import { useAppTheme } from "../hooks/useAppTheme";
 import { MaterialCommunityIcons } from "./AppIcons";
 import { StyleSheet, View } from "react-native";
 
-import {
-  getSupportPackageCatalog,
-  type SupportPackageIdentifier,
-  SupportUi,
-} from "../constants/support";
+import { type SupportPackageCatalogItem, SupportUi } from "../constants/support";
 
-type SupportPackageIconProps = {
-  identifier: SupportPackageIdentifier;
-};
-
-export function SupportPackageIcon({ identifier }: SupportPackageIconProps) {
-  useAppTheme();
-  const packageCatalogItem = getSupportPackageCatalog().find(
-    (item) => item.identifier === identifier,
-  );
-
-  if (!packageCatalogItem) {
-    return null;
-  }
-
+export function SupportPackageIcon({ item }: { item: SupportPackageCatalogItem }) {
   return (
-    <View style={[styles.container, { backgroundColor: packageCatalogItem.iconBackgroundColor }]}>
+    <View style={[styles.container, { backgroundColor: item.iconBackgroundColor }]}>
       <MaterialCommunityIcons
-        color={packageCatalogItem.iconColor}
-        name={packageCatalogItem.iconName}
+        color={item.iconColor}
+        name={item.iconName}
         size={SupportUi.iconSize}
       />
     </View>

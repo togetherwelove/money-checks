@@ -1,4 +1,3 @@
-import { AppFontSize } from "./typography";
 import { AppLinks } from "./appLinks";
 import { LegalLinks } from "./legal";
 
@@ -10,12 +9,6 @@ export const HelpCopy = {
   linksDescription: "사용 안내와 서비스 정책을 확인할 수 있어요.",
   linkError: "링크를 열지 못했어요. 다시 시도해 주세요.",
   moreHelp: "궁금한 내용이 없다면 메뉴의 ‘개발자 문의’를 이용해 주세요.",
-} as const;
-
-export const HelpUi = {
-  iconSize: 18,
-  rowVerticalPadding: 16,
-  questionFontSize: AppFontSize.label,
 } as const;
 
 export const HelpLinkItems = [

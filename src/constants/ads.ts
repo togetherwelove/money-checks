@@ -19,6 +19,7 @@ export const AdMobInterstitialConfig = {
 
 export const InterstitialAdTiming = {
   loadTimeoutMs: 10_000,
+  openTimeoutMs: 5_000,
   loadRetryDelayMs: 30_000,
 } as const;
 
@@ -75,4 +76,16 @@ export const NativeAdCardUi = {
   headlineLineHeight: AppLineHeight.body,
   sponsoredLabelFontSize: AppFontSize.caption,
   textBlockGap: 2,
+} as const;
+
+export const AdTrackingPermissionCopy = {
+  title: "앱 추적 권한 허용하기",
+  request: "추적 허용",
+  settings: "설정 열기",
+  status: {
+    authorized: "허용됨",
+    "not-determined": "요청 전",
+    unavailable: "사용 불가",
+    denied: "허용 안 됨",
+  },
 } as const;

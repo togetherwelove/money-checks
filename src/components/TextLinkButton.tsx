@@ -7,6 +7,8 @@ import { getAppColors } from "../constants/colors";
 import { AppTextBreakProps, CompactTextProps } from "../constants/textLayout";
 
 type TextLinkButtonProps = {
+  accessibilityLabel?: string;
+  accessibilityRole?: "button" | "link";
   align?: "center" | "start";
   disabled?: boolean;
   label: string;
@@ -15,6 +17,8 @@ type TextLinkButtonProps = {
 };
 
 export function TextLinkButton({
+  accessibilityLabel,
+  accessibilityRole = "button",
   align = "start",
   disabled = false,
   label,
@@ -25,6 +29,9 @@ export function TextLinkButton({
   useAppTheme();
   return (
     <Pressable
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={[

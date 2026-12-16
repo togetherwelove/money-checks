@@ -1,15 +1,13 @@
-import { getSwitchAppearance } from "../../constants/switchAppearance";
-import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
-import { createThemeValue } from "../../lib/appTheme";
-import { useAppTheme } from "../../hooks/useAppTheme";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Switch, Text, View } from "react-native";
 import { AppSettingsUi, AppSettingsCopy as Copy } from "../../constants/appSettings";
-import { getAppSettingsRowStyles } from "../../constants/appSettingsStyles";
 import { getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
+import { getSwitchAppearance } from "../../constants/switchAppearance";
 import { CompactTextProps } from "../../constants/textLayout";
 import { getBrandPlusTextStyle } from "../../constants/uiStyles";
+import { useAppTheme } from "../../hooks/useAppTheme";
 import { Feather } from "../AppIcons";
+import { SettingsRow } from "./SettingsRow";
 
 export function CalendarHeatmapSetting({
   isPlusActive,
@@ -22,61 +20,42 @@ export function CalendarHeatmapSetting({
   onToggle: (enabled: boolean) => void;
   onOpenSubscription: () => void;
 }) {
-  const styles = getStyles();
   useAppTheme();
   return (
-    <Pressable
-      accessible={!isPlusActive}
+    <SettingsRow
+      label={Copy.heatmapTitle}
+      labelProps={CompactTextProps}
       accessibilityLabel={!isPlusActive ? Copy.heatmapSubscriptionAction : undefined}
-      accessibilityRole={!isPlusActive ? "button" : undefined}
-      disabled={isPlusActive}
-      onPress={onOpenSubscription}
-      style={({ pressed }) => [styles.content, pressed && getAppSettingsRowStyles().pressed]}
-    >
-      <View style={styles.textBlock}>
-        <View style={styles.titleRow}>
-          <Text {...CompactTextProps} style={styles.title}>
-            {Copy.heatmapTitle}
+      onPress={!isPlusActive ? onOpenSubscription : undefined}
+      labelAccessory={
+        <View style={styles.badge}>
+          {!isPlusActive ? (
+            <Feather
+              name="lock"
+              color={getAppColors().accent}
+              size={AppSettingsUi.plusLockIconSize}
+            />
+          ) : null}
+          <Text {...CompactTextProps} style={getBrandPlusTextStyle()}>
+            {Copy.plusBadge}
           </Text>
-          <View style={styles.badge}>
-            {!isPlusActive ? (
-              <Feather
-                name="lock"
-                color={getAppColors().accent}
-                size={AppSettingsUi.plusLockIconSize}
-              />
-            ) : null}
-            <Text {...CompactTextProps} style={getBrandPlusTextStyle()}>
-              {Copy.plusBadge}
-            </Text>
-          </View>
         </View>
-      </View>
-      <View pointerEvents={isPlusActive ? "auto" : "none"}>
-        <Switch
-          accessibilityLabel={Copy.heatmapTitle}
-          disabled={!isPlusActive}
-          onValueChange={onToggle}
-          {...getSwitchAppearance()}
-          value={isPlusActive && isEnabled}
-        />
-      </View>
-    </Pressable>
+      }
+      trailing={
+        <View pointerEvents={isPlusActive ? "auto" : "none"}>
+          <Switch
+            accessibilityLabel={Copy.heatmapTitle}
+            disabled={!isPlusActive}
+            onValueChange={onToggle}
+            {...getSwitchAppearance()}
+            value={isPlusActive && isEnabled}
+          />
+        </View>
+      }
+    />
   );
 }
 
-const getStyles = createThemeValue(() =>
-  StyleSheet.create({
-    content: { flexDirection: "row", alignItems: "center", gap: AppSettingsUi.sectionGap },
-    textBlock: getAppSettingsRowStyles().textBlock,
-    titleRow: {
-      minWidth: 0,
-      flexDirection: "row",
-      flexWrap: "wrap",
-      alignItems: "center",
-      gap: AppLayout.compactGap,
-    },
-    title: { ...getSettingsGroupStyles().label, flexShrink: 1 },
-    badge: { flexDirection: "row", alignItems: "center", gap: AppLayout.compactGap },
-  }),
-);
+const styles = StyleSheet.create({
+  badge: { flexDirection: "row", alignItems: "center", gap: AppLayout.compactGap },
+});

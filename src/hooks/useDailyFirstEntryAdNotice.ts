@@ -29,7 +29,10 @@ export function useDailyFirstEntryAdNotice({ userId, isFree, ready }: Options) {
       logAppError("AdMob", error, { step: "read_entry_ad_notice" });
     }
 
+    let confirmed = false;
     const confirm = () => {
+      if (confirmed) return;
+      confirmed = true;
       try {
         appStorage.setItem(key, "true");
       } catch (error) {
@@ -46,12 +49,16 @@ export function useDailyFirstEntryAdNotice({ userId, isFree, ready }: Options) {
       task = scheduleIdleTask(() => {
         if (AppState.currentState !== "active") return;
         try {
-          Alert.alert(Notice.title, Notice.message, [
-            { text: Notice.confirmAction, onPress: confirm },
-          ]);
           setIsShowing(true);
+          Alert.alert(
+            Notice.title,
+            Notice.message,
+            [{ text: Notice.confirmAction, onPress: confirm }],
+            { cancelable: true, onDismiss: confirm },
+          );
         } catch (error) {
           logAppError("AdMob", error, { step: "show_entry_ad_notice" });
+          setIsShowing(false);
           setSettledUserId(userId);
         }
       });

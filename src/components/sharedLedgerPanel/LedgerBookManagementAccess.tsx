@@ -3,18 +3,14 @@ import {
   useLedgerBookManagementHeader,
 } from "./ledgerBookManagementHeader";
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
-import { getAppColors } from "../../constants/colors";
 import { LedgerBookManagementCopy } from "../../constants/ledgerBookManagement";
-import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/settingsGroupStyles";
+import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { useSheetTransition } from "../../hooks/useSheetTransition";
-import { ActionButton } from "../ActionButton";
-import { Feather } from "../AppIcons";
+import { SettingsIconButton } from "../appSettings/SettingsIconButton";
 import { BlockingOverlay } from "../BlockingOverlay";
 import { KeyboardAwareScrollView } from "../KeyboardAwareScrollView";
 import { NativeSelectionSheet } from "../NativeSelectionSheet";
-import { getSharedLedgerPanelStyles } from "./sharedLedgerPanelStyles";
 
 type Props = {
   inline?: boolean;
@@ -35,20 +31,11 @@ export function LedgerBookManagementAccess({
   if (inline) return children(onOpenSubscription);
   return (
     <>
-      <ActionButton
-        shape="capsule"
-        variant="secondary"
+      <SettingsIconButton
+        icon="users"
         label={LedgerBookManagementCopy.manageMembersAction}
         disabled={isBusy || sheet.isPresented}
         onPress={() => sheet.setOpen(true)}
-        labelContent={
-          <View style={getSharedLedgerPanelStyles().capsuleActionContent}>
-            <Feather name="users" size={SettingsGroupDesign.iconSize} color={getAppColors().text} />
-            <Text style={getSharedLedgerPanelStyles().capsuleActionText}>
-              {LedgerBookManagementCopy.manageMembersAction}
-            </Text>
-          </View>
-        }
       />
       {sheet.isPresented ? (
         <NativeSelectionSheet

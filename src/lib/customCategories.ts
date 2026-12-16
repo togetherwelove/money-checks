@@ -33,13 +33,6 @@ export function toStoredCustomCategories(
   return categories.map(({ iconName, id, label }) => ({ iconName, id, label }));
 }
 
-export function mergeCustomCategories(
-  baseCategories: readonly CategoryDefinition[],
-  customCategories: readonly CategoryDefinition[],
-): CategoryDefinition[] {
-  return [...baseCategories, ...customCategories];
-}
-
 export function sortCategoriesByOrderIds(
   categories: readonly CategoryDefinition[],
   categoryOrderIds: readonly string[],

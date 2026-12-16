@@ -49,6 +49,7 @@ export async function fetchLedgerEntries(
     cursor?: LedgerEntriesPageCursor | null;
     limit?: number;
     includePhotoSignedUrls?: boolean;
+    signal?: AbortSignal;
   },
 ): Promise<LedgerEntry[]> {
   const trace = createPerformanceTrace("LedgerEntriesQuery", {
@@ -64,7 +65,9 @@ export async function fetchLedgerEntries(
     orderBy: options?.orderBy ?? "occurred_on",
     cursor: options?.cursor,
     limit: options?.limit,
+    signal: options?.signal,
   });
+  if (options?.signal?.aborted) throw new Error("Aborted");
   trace("fetched_ledger_entries_rows", { rowCount: rows.length });
 
   const entries = await mapEnrichedLedgerEntries(rows, {
@@ -79,6 +82,7 @@ export async function fetchLedgerEntriesSummary(
   bookId: string,
   dateFrom?: string,
   dateTo?: string,
+  signal?: AbortSignal,
 ): Promise<LedgerEntry[]> {
   const trace = createPerformanceTrace("LedgerEntriesQuery", {
     bookId,
@@ -86,13 +90,13 @@ export async function fetchLedgerEntriesSummary(
     dateTo: dateTo ?? null,
     step: "fetch_ledger_entries_summary",
   });
-  const { data, error } = await supabase
-    .rpc(GET_LEDGER_ENTRY_SUMMARIES_FUNCTION, {
-      date_from: dateFrom ?? null,
-      date_to: dateTo ?? null,
-      target_book_id: bookId,
-    })
-    .returns<LedgerEntrySummaryRow[]>();
+  const query = supabase.rpc(GET_LEDGER_ENTRY_SUMMARIES_FUNCTION, {
+    date_from: dateFrom ?? null,
+    date_to: dateTo ?? null,
+    target_book_id: bookId,
+  });
+  if (signal) query.abortSignal(signal);
+  const { data, error } = await query.returns<LedgerEntrySummaryRow[]>();
   const rows = Array.isArray(data) ? data : [];
   trace("fetched_ledger_entry_summary_rows", { rowCount: rows.length });
 

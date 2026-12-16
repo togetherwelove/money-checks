@@ -17,45 +17,51 @@ export function useTutorialTarget(target: TutorialTarget, footerHeight: number) 
   const settledFrame = useRef<TutorialRect | null>(null);
 
   function onLayout({ nativeEvent: { layout } }: LayoutChangeEvent) {
-    setFrame(layout);
-    root.current?.measureInWindow((x, y, width, height) => {
-      if (width && height && (x !== layout.x || y !== layout.y)) {
-        setFrame((current) => (current === layout ? { x, y, width, height } : current));
-      }
-    });
+    setFrame({ x: 0, y: 0, width: layout.width, height: layout.height });
   }
 
   useLayoutEffect(() => {
     if (!frame || target === "tabs") return;
     let previous: TutorialRect | null = null;
     let retry: ReturnType<typeof setTimeout>;
-    let stopped = false;
     const stop = () => {
-      stopped = true;
       clearTimeout(retry);
       clearTimeout(timeout);
     };
     const settle = (rect: TutorialRect | null) => {
-      if (stopped) return;
       stop();
       settledFrame.current = frame;
       setMeasurement({ target, frame, rect });
     };
     const measure = () => {
       retry = setTimeout(measure, Ui.measureIntervalMs);
-      tutorialTargets[target].ref.current?.measureInWindow((x, y, width, height) => {
-        if (stopped || !width || !height) return;
-        if (target === "append" && y >= frame.y + frame.height - footerHeight) return;
-        // Wait for the tab transition, sheet presentation or initial list scroll to settle.
-        const stable =
-          previous &&
-          previous.x === x &&
-          previous.y === y &&
-          previous.width === width &&
-          previous.height === height;
-        previous = { x, y, width, height };
-        if (stable || settledFrame.current === frame) settle(previous);
-      });
+      // A sheet can move without another layout event. Read both views in the same frame.
+      const overlay = root.current?.getBoundingClientRect();
+      const control = tutorialTargets[target].ref.current?.getBoundingClientRect();
+      if (!overlay?.width || !overlay.height || !control?.width || !control.height) {
+        previous = null;
+        return;
+      }
+      const x = control.x - overlay.x;
+      const y = control.y - overlay.y;
+      if (target === "append" && y >= frame.height - footerHeight) {
+        previous = null;
+        return;
+      }
+      const { width, height } = control;
+      const stable =
+        previous &&
+        previous.x === x &&
+        previous.y === y &&
+        previous.width === width &&
+        previous.height === height;
+      previous = { x, y, width, height };
+      if (stable || settledFrame.current === frame) {
+        settle(previous);
+      } else if (settledFrame.current) {
+        // Keep a visible guide in place while a resized sheet settles.
+        setMeasurement({ target, frame, rect: previous });
+      }
     };
     const timeout = setTimeout(() => settle(previous), Ui.measureTimeoutMs);
     measure();

@@ -28,7 +28,6 @@ export function useAllLedgerEntries(query: FilteredLedgerQuery) {
   const loadingMoreRef = useRef(false);
   const requestController = useRef<AbortController | null>(null);
   const entriesBookRef = useRef(queryKey);
-  const realtimeRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadFirstPage = useCallback(async () => {
     loadingMoreRef.current = false;
@@ -111,28 +110,33 @@ export function useAllLedgerEntries(query: FilteredLedgerQuery) {
     setSummaryRevision((current) => current + 1);
     return loadFirstPage();
   }, [loadFirstPage]);
+  const refreshRef = useRef(refreshEntries);
 
   useEffect(() => {
+    refreshRef.current = refreshEntries;
     void loadFirstPage();
     return () => {
       queryRevisionRef.current += 1;
       requestController.current?.abort();
     };
-  }, [loadFirstPage]);
+  }, [loadFirstPage, refreshEntries]);
 
   useEffect(() => {
     if (!activeBookId) {
       return;
     }
 
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const cancelRealtimeRefresh = () => {
+      if (refreshTimer !== null) clearTimeout(refreshTimer);
+      refreshTimer = null;
+    };
     const scheduleRealtimeRefresh = () => {
-      if (realtimeRefreshTimeoutRef.current) {
-        clearTimeout(realtimeRefreshTimeoutRef.current);
-      }
-
-      realtimeRefreshTimeoutRef.current = setTimeout(() => {
-        realtimeRefreshTimeoutRef.current = null;
-        void refreshEntries();
+      cancelRealtimeRefresh();
+      const revision = queryRevisionRef.current;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        if (revision === queryRevisionRef.current) void refreshRef.current();
       }, LedgerQueryConfig.realtimeRefreshDelayMs);
     };
 
@@ -140,17 +144,15 @@ export function useAllLedgerEntries(query: FilteredLedgerQuery) {
       bookId: activeBookId,
       channelScope: LedgerRealtimeConfig.allEntriesChannelScope,
       onChange: scheduleRealtimeRefresh,
+      onPause: cancelRealtimeRefresh,
       onResync: scheduleRealtimeRefresh,
     });
 
     return () => {
-      if (realtimeRefreshTimeoutRef.current) {
-        clearTimeout(realtimeRefreshTimeoutRef.current);
-        realtimeRefreshTimeoutRef.current = null;
-      }
+      cancelRealtimeRefresh();
       unsubscribe();
     };
-  }, [activeBookId, refreshEntries]);
+  }, [activeBookId]);
 
   const loadMoreEntries = useCallback(async () => {
     if (!activeBookId || loadingMoreRef.current || isLoadingMore || isRefreshing || !hasMore) {

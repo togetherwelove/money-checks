@@ -2,7 +2,7 @@ import { AppFontSize, AppLineHeight } from "../constants/typography";
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Linking, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { KeyboardAwareScrollView } from "../components/KeyboardAwareScrollView";
 import { EmailSignUpAgreementCard } from "../components/authScreen/EmailSignUpAgreementCard";
@@ -18,7 +18,7 @@ import { EmailAuthCopy } from "../constants/emailAuth";
 import { EmailOtpTiming } from "../constants/emailOtp";
 import { KeyboardLayout } from "../constants/keyboard";
 import { AppLayout } from "../constants/layout";
-import { LegalLinks } from "../constants/legal";
+import { useSignUpAgreements } from "../hooks/useSignUpAgreements";
 import { AppMessages } from "../constants/messages";
 import { ResponsivePageContentStyle } from "../constants/uiStyles";
 import {
@@ -32,7 +32,6 @@ import {
   signUpWithEmailPassword,
   verifyEmailSignUpOtp,
 } from "../lib/auth/emailPasswordAuth";
-import { showNativeToast } from "../lib/nativeToast";
 
 type SignUpScreenProps = {
   footer?: ReactNode;
@@ -45,8 +44,7 @@ export function SignUpScreen({ onBackToSignIn, onBusyChange, footer }: SignUpScr
   useAppTheme();
   const [confirmPassword, setConfirmPassword] = useState("");
   const [email, setEmail] = useState("");
-  const [hasAgreedToPrivacy, setHasAgreedToPrivacy] = useState(false);
-  const [hasAgreedToTerms, setHasAgreedToTerms] = useState(false);
+  const agreements = useSignUpAgreements();
   const [password, setPassword] = useState("");
   const [isRequestingOtp, setIsRequestingOtp] = useState(false);
   const [isResendingOtp, setIsResendingOtp] = useState(false);
@@ -129,20 +127,6 @@ export function SignUpScreen({ onBackToSignIn, onBusyChange, footer }: SignUpScr
     }
   };
 
-  const handleOpenLegalLink = async (url: string) => {
-    try {
-      await Linking.openURL(url);
-    } catch {
-      showNativeToast(EmailAuthCopy.legalLinkError);
-    }
-  };
-
-  const handleToggleAllAgreements = () => {
-    const shouldAgree = !(hasAgreedToTerms && hasAgreedToPrivacy);
-    setHasAgreedToTerms(shouldAgree);
-    setHasAgreedToPrivacy(shouldAgree);
-  };
-
   const handleVerifyOtp = async () => {
     if (isVerifyingOtp) {
       return;
@@ -203,22 +187,12 @@ export function SignUpScreen({ onBackToSignIn, onBusyChange, footer }: SignUpScr
 
       {step === "agreement" ? (
         <EmailSignUpAgreementCard
-          hasAgreedToPrivacy={hasAgreedToPrivacy}
-          hasAgreedToTerms={hasAgreedToTerms}
+          agreements={agreements}
           onBack={onBackToSignIn}
           onNext={() => {
             setStatusMessage(null);
             setStep("credentials");
           }}
-          onOpenPrivacyPolicy={() => {
-            void handleOpenLegalLink(LegalLinks.privacyPolicyUrl);
-          }}
-          onOpenTermsOfUse={() => {
-            void handleOpenLegalLink(LegalLinks.termsOfUseUrl);
-          }}
-          onToggleAll={handleToggleAllAgreements}
-          onTogglePrivacy={() => setHasAgreedToPrivacy((currentValue) => !currentValue)}
-          onToggleTerms={() => setHasAgreedToTerms((currentValue) => !currentValue)}
         />
       ) : step === "credentials" ? (
         <EmailSignUpFormCard

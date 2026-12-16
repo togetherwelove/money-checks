@@ -8,10 +8,23 @@ const insets = { top: 47, bottom: 34, left: 0, right: 0 };
 
 function mount(screen, storage = new Map(), options = {}) {
   const ui = hooks();
+  let back;
   const load = modules({
     react: ui.react,
     "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native-safe-area-context": { SafeAreaProvider: "SheetBounds" },
     "react-native": {
+      BackHandler: {
+        addEventListener(event, callback) {
+          assert.equal(event, "hardwareBackPress");
+          back = callback;
+          return {
+            remove: () => {
+              back = undefined;
+            },
+          };
+        },
+      },
       Modal: "Modal",
       ScrollView: "ScrollView",
       Pressable: "Pressable",
@@ -50,6 +63,13 @@ function mount(screen, storage = new Map(), options = {}) {
     get modal() {
       return render().find((node) => node.type === "Modal");
     },
+    get sheet() {
+      return render().find((node) => node.type === "SheetBounds");
+    },
+    get back() {
+      return back;
+    },
+    unmount: ui.unmount,
     press(label) {
       const button = render().find(
         ({ props }) =>
@@ -79,7 +99,9 @@ test("each screen teaches its own controls once", () => {
   for (const [screen, targets] of Object.entries(routes)) {
     assert.equal(isTutorialRoute(screen), screen !== "entry");
     const guide = mount(screen, storage);
-    assert.equal(Boolean(guide.modal), screen !== "entry");
+    const homeSheet = screen === "assets" || screen === "charts";
+    assert.equal(Boolean(guide.modal), !homeSheet && screen !== "entry");
+    assert.equal(Boolean(guide.sheet), homeSheet);
     for (const [index, target] of targets.entries()) {
       assert.equal(guide.target, target);
       assert.match(guide.description, new RegExp(`${index + 1}단계`));
@@ -89,6 +111,23 @@ test("each screen teaches its own controls once", () => {
     assert.equal(mount(screen, storage).target, undefined);
   }
   assert.equal(storage.size, Object.keys(routes).length);
+});
+
+test("leaving a sheet clears its back handler and only an explicit skip consumes the guide", () => {
+  const storage = new Map();
+  const first = mount("assets", storage);
+  assert.equal(first.sheet.props.children.props.target, "assets");
+  assert.equal(typeof first.back, "function");
+  first.unmount();
+  assert.equal(first.back, undefined);
+  assert.equal(storage.size, 0);
+  const reopened = mount("assets", storage);
+  assert.equal(reopened.target, "assets");
+  assert.equal(reopened.back(), true);
+  assert.equal(reopened.target, undefined);
+  assert.equal(reopened.back, undefined);
+  assert.equal(mount("assets", storage).target, undefined);
+  assert.equal(mount("charts", storage).target, "chart");
 });
 
 test("guest completion, skipping and system back only consume the current screen", () => {
@@ -215,23 +254,82 @@ test("a short landscape sheet keeps side controls fully visible and clears both 
   assert.ok(hole.height >= ui.actionHeight);
 });
 
-test("measurements wait for movement, ignore late replies, and stop polling on unmount", (t) => {
+test("a collapsed landscape sheet keeps the summary visible beside its explanation", () => {
+  const load = modules();
+  const { tutorialLayout } = load("src/lib/screenTutorial.ts");
+  const { TutorialUi: ui } = load("src/constants/screenTutorial.ts");
+  const sheet = { x: 0, y: 154, width: 844, height: 236 };
+  const safe = { top: 0, left: 44, right: 44, bottom: 21 };
+  const summary = { x: 58, y: sheet.y + 14, width: 728, height: 120 };
+  const { area, hole } = tutorialLayout(sheet, summary, safe, 0);
+  assert.equal(hole.x, summary.x - ui.highlightPadding);
+  assert.equal(hole.height, summary.height + ui.highlightPadding * 2);
+  assert.ok(hole.width >= ui.actionHeight);
+  assert.ok(hole.x + hole.width + ui.gap <= area.left);
+  assert.equal(sheet.width - area.left - area.right, ui.cardWidth);
+  assert.ok(area.right >= safe.right + ui.edge);
+  assert.ok(area.top + area.height <= sheet.height - safe.bottom);
+});
+
+function measurementHarness(t, footer, safe = insets) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const ui = hooks();
   const load = modules({
     react: { ...ui.react, useLayoutEffect: ui.react.useEffect },
     "react-native": { useWindowDimensions: () => ({ fontScale: 1 }) },
-    "react-native-safe-area-context": { useSafeAreaInsets: () => insets },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => safe },
   });
   const { useTutorialTarget } = load("src/hooks/useTutorialTarget.ts");
   const { tutorialTargets: targets } = load("src/lib/tutorialTargets.ts");
   const { TutorialUi: config } = load("src/constants/screenTutorial.ts");
-  const footer = 83;
   const render = (target) => ui.render(() => useTutorialTarget(target, footer));
+  return { ui, targets, config, render };
+}
+
+test("moving sheets measure relative to the current overlay on opening, resizing and changing steps", (t) => {
+  const { ui, targets, config, render } = measurementHarness(t, 0, { ...insets, top: 0 });
+  let sheet = { x: 40, y: 450, width: 350, height: 520 };
+  const first = render("assets");
+  first.root.current = { getBoundingClientRect: () => sheet };
+  targets.assets.ref.current = {
+    getBoundingClientRect: () => ({ x: sheet.x + 16, y: sheet.y + 14, width: 310, height: 115 }),
+  };
+  const resize = () => first.onLayout({ nativeEvent: { layout: { ...sheet, x: 0, y: 0 } } });
+  resize();
+  assert.equal(render("assets").layout, null);
+  sheet = { ...sheet, x: 20, y: 250 };
+  t.mock.timers.tick(config.measureIntervalMs);
+  const { hole, area } = render("assets").layout;
+  assert.equal(hole.x, 16 - config.highlightPadding);
+  assert.equal(hole.y, 14 - config.highlightPadding);
+  assert.ok(area.top + area.height <= sheet.height - insets.bottom);
+  sheet = { ...sheet, height: 700 };
+  resize();
+  assert.equal(render("assets").layout.hole.y, hole.y);
+  sheet = { ...sheet, y: 75 };
+  t.mock.timers.tick(config.measureIntervalMs);
+  const expanded = render("assets").layout;
+  assert.equal(expanded.hole.y, hole.y);
+  assert.ok(expanded.area.height > area.height);
+  sheet = { ...sheet, x: 10, y: 120 };
+  targets.save.ref.current = {
+    getBoundingClientRect: () => ({ x: sheet.x + 290, y: sheet.y + 10, width: 44, height: 44 }),
+  };
+  render("save");
+  t.mock.timers.tick(config.measureIntervalMs);
+  assert.equal(render("save").layout.hole.y, 10 - config.highlightPadding);
+  ui.unmount();
+});
+
+test("measurements wait for movement and stop polling on step changes or unmount", (t) => {
+  const footer = 83;
+  const { ui, targets, config, render } = measurementHarness(t, footer);
   let y = 50;
-  targets.calendar.ref.current = { measureInWindow: (callback) => callback(10, y, 300, 300) };
+  targets.calendar.ref.current = {
+    getBoundingClientRect: () => ({ x: 10, y, width: 300, height: 300 }),
+  };
   const first = render("calendar");
-  first.root.current = { measureInWindow: (callback) => callback(0, 0, frame.width, frame.height) };
+  first.root.current = { getBoundingClientRect: () => frame };
   first.onLayout({ nativeEvent: { layout: frame } });
   assert.equal(render("calendar").layout, null);
   y = 95;
@@ -239,15 +337,17 @@ test("measurements wait for movement, ignore late replies, and stop polling on u
   assert.equal(render("calendar").layout, null);
   t.mock.timers.tick(config.measureIntervalMs);
   assert.equal(render("calendar").layout.hole.y, y - config.highlightPadding);
-  let late;
+  let appendPolls = 0;
   targets.append.ref.current = {
-    measureInWindow: (callback) => {
-      late = callback;
+    getBoundingClientRect: () => {
+      appendPolls++;
+      return { x: 0, y: frame.height, width: 300, height: 40 };
     },
   };
   assert.equal(render("append").layout, null);
   const tabs = render("tabs").layout;
-  late(0, 100, 300, 40);
+  t.mock.timers.tick(config.measureTimeoutMs);
+  assert.equal(appendPolls, 1);
   assert.equal(render("tabs").layout.hole.y, frame.height - footer - config.highlightPadding);
   assert.ok(tabs.area.top + tabs.area.height < tabs.hole.y);
   render("search");
@@ -255,7 +355,7 @@ test("measurements wait for movement, ignore late replies, and stop polling on u
   assert.equal(render("search").layout.hole, null);
   let polls = 0;
   targets.filter.ref.current = {
-    measureInWindow: () => {
+    getBoundingClientRect: () => {
       polls++;
     },
   };

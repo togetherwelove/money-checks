@@ -24,14 +24,15 @@ type LedgerWidgetRecentEntryRpcRow = {
 export async function fetchLedgerWidgetSummary(
   bookId: string,
   todayIsoDate: string,
+  signal?: AbortSignal,
 ): Promise<LedgerWidgetSummary> {
-  const { data, error } = await supabase
-    .rpc("get_ledger_widget_summary", {
-      p_book_id: bookId,
-      p_recent_limit: LedgerWidgetConfig.maxRecentEntries,
-      p_today: todayIsoDate,
-    })
-    .maybeSingle<LedgerWidgetSummaryRpcRow>();
+  const query = supabase.rpc("get_ledger_widget_summary", {
+    p_book_id: bookId,
+    p_recent_limit: LedgerWidgetConfig.maxRecentEntries,
+    p_today: todayIsoDate,
+  });
+  if (signal) query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle<LedgerWidgetSummaryRpcRow>();
 
   if (error) {
     throw error;
@@ -40,13 +41,17 @@ export async function fetchLedgerWidgetSummary(
   return mapLedgerWidgetSummaryRpcRow(data, todayIsoDate);
 }
 
+export function selectWidgetMonthEntries(entries: readonly LedgerEntry[], todayIsoDate: string) {
+  const monthPrefix = todayIsoDate.slice(0, "yyyy-MM-".length);
+  return entries.filter((entry) => entry.date.startsWith(monthPrefix));
+}
+
 export function buildLedgerWidgetSummary(
   entries: LedgerEntry[],
   todayIsoDate: string,
 ): LedgerWidgetSummary {
-  const monthKey = todayIsoDate.slice(0, "yyyy-MM".length);
-  const todayEntries = entries.filter((entry) => entry.date === todayIsoDate);
-  const monthEntries = entries.filter((entry) => entry.date.startsWith(`${monthKey}-`));
+  const monthEntries = selectWidgetMonthEntries(entries, todayIsoDate);
+  const todayEntries = monthEntries.filter((entry) => entry.date === todayIsoDate);
   const monthIncomeAmount = sumEntries(monthEntries, "income");
   const monthExpenseAmount = sumEntries(monthEntries, "expense");
 

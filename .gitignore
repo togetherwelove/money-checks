@@ -16,3 +16,5 @@ dist/
 .secrets/
 .env
 .env.*
+google-services*.json
+*-firebase-adminsdk-*.json

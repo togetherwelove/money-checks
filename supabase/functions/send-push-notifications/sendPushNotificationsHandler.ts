@@ -2,6 +2,7 @@ import { translate } from "../_shared/i18n/translate.ts";
 import { summarizeExpoPushTickets } from "./expoPushTickets.ts";
 
 const EXPO_PUSH_API_URL = "https://exp.host/--/api/v2/push/send";
+const ANDROID_NOTIFICATION_CHANNEL_ID = "ledger";
 const DEFAULT_NOTIFICATION_ENABLED = true;
 const EXPO_PUSH_TOKEN_PATTERN = /^(ExponentPushToken|ExpoPushToken)\[[^\]]+\]$/;
 const NOTIFICATION_ACTION_ROUTES = {
@@ -110,6 +111,7 @@ type PushNotificationRequest =
 
 type PushDeviceTokenRow = {
   expo_push_token: string;
+  platform: "android" | "ios";
 };
 
 type NotificationPreferencesRow = {
@@ -641,7 +643,7 @@ async function resolveExpoPushMessages(
     };
   };
   const { data, error } = await pushDeviceTokensQuery
-    .select("expo_push_token")
+    .select("expo_push_token, platform")
     .in("user_id", targetUserIds);
 
   if (error) throw error;
@@ -657,6 +659,7 @@ async function resolveExpoPushMessages(
         ...(resolvedContent.badge !== undefined ? { badge: resolvedContent.badge } : {}),
         body: resolvedContent.body,
         ...(resolvedContent.categoryId ? { categoryId: resolvedContent.categoryId } : {}),
+        ...(row.platform === "android" ? { channelId: ANDROID_NOTIFICATION_CHANNEL_ID } : {}),
         ...(resolvedContent.data && Object.keys(resolvedContent.data).length > 0
           ? { data: resolvedContent.data }
           : {}),

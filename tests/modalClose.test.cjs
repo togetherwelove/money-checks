@@ -58,6 +58,14 @@ test("common close control exposes an accessible dismiss action and native disab
 test("photo preview X, backdrop and system back dismiss without removing the attachment", () => {
   let preview = null;
   let removed = 0;
+  const photos = load("src/components/PhotoAttachmentList.tsx", {
+    "react-native": native,
+    "../constants/photoAttachments": load("src/constants/photoAttachments.ts", {}),
+    "../constants/colors": { getAppColors: () => ({}) },
+    "../constants/uiStyles": { getCompactLabelTextStyle: () => ({}) },
+    "../constants/scroll": {},
+    "./TextLinkButton": { TextLinkButton: "TextLinkButton" },
+  });
   const { EntryPhotoAttachmentField } = load("src/components/EntryPhotoAttachmentField.tsx", {
     react: {
       useState: () => [
@@ -79,9 +87,9 @@ test("photo preview X, backdrop and system back dismiss without removing the att
     },
     "../constants/uiStyles": { getCompactLabelTextStyle: () => ({}) },
     "../constants/textLayout": {},
-    "../constants/entryPhotos": {
-      EntryPhotoCopy: { attachmentCountLabel: (count) => String(count) },
-    },
+    "../constants/entryPhotos": load("src/constants/entryPhotos.ts", {}),
+    "../constants/photoAttachments": load("src/constants/photoAttachments.ts", {}),
+    "./PhotoAttachmentList": photos,
     "./IconActionButton": { IconActionButton: "IconActionButton" },
     "./TextLinkButton": { TextLinkButton: "TextLinkButton" },
     "./ModalCloseButton": { ModalCloseButton: "ModalCloseButton" },
@@ -98,7 +106,8 @@ test("photo preview X, backdrop and system back dismiss without removing the att
       }),
     );
   for (const action of ["x", "backdrop", "system"]) {
-    render()
+    const list = render().find((node) => node.type === photos.PhotoAttachmentList);
+    nodes(photos.PhotoAttachmentList(list.props))
       .find((node) => node.type === "Pressable")
       .props.onPress();
     const all = render();

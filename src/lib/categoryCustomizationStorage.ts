@@ -1,165 +1,48 @@
 import { CATEGORY_CUSTOMIZATION_STORAGE_KEY } from "../constants/categoryCustomizer";
-import type { CategoryIconName } from "../types/category";
 import type { StoredCustomCategory } from "../types/category";
 import type { LedgerEntryType } from "../types/ledger";
 import { appStorage } from "./appStorage";
+import type { LedgerBookCategoryCustomization } from "./ledgerBookCategories";
 
-type StoredCategoryCustomization = Partial<
-  Record<
-    LedgerEntryType,
-    {
-      categoryOrderIds: string[];
-      customCategories: StoredCustomCategory[];
-      hiddenSystemCategoryIds: string[];
-      systemCategoryIconOverrides: Record<string, CategoryIconName>;
-      systemCategoryLabelOverrides: Record<string, string>;
-    }
-  >
->;
+type StoredCategories = Omit<LedgerBookCategoryCustomization, "customCategories"> & {
+  customCategories: StoredCustomCategory[];
+};
+type StoredBook = Partial<Record<LedgerEntryType, StoredCategories>>;
 
-export function loadStoredCustomCategories(
-  type: LedgerEntryType,
-  storageScope?: string | null,
-): StoredCustomCategory[] {
-  return loadStoredCategoryCustomization(storageScope)[type]?.customCategories ?? [];
-}
-
-export function loadStoredCategoryOrderIds(
-  type: LedgerEntryType,
-  storageScope?: string | null,
-): string[] {
-  return loadStoredCategoryCustomization(storageScope)[type]?.categoryOrderIds ?? [];
-}
-
-export function saveStoredCustomCategories(
-  type: LedgerEntryType,
-  customCategories: StoredCustomCategory[],
-  storageScope?: string | null,
-): void {
-  const currentValue = loadStoredCategoryCustomization(storageScope);
-  currentValue[type] = {
-    categoryOrderIds: currentValue[type]?.categoryOrderIds ?? [],
-    customCategories,
-    hiddenSystemCategoryIds: currentValue[type]?.hiddenSystemCategoryIds ?? [],
-    systemCategoryIconOverrides: currentValue[type]?.systemCategoryIconOverrides ?? {},
-    systemCategoryLabelOverrides: currentValue[type]?.systemCategoryLabelOverrides ?? {},
-  };
-  appStorage.setItem(
-    resolveCategoryCustomizationStorageKey(storageScope),
-    JSON.stringify(currentValue),
-  );
-}
-
-export function saveStoredCategoryOrderIds(
-  type: LedgerEntryType,
-  categoryOrderIds: string[],
-  storageScope?: string | null,
-): void {
-  const currentValue = loadStoredCategoryCustomization(storageScope);
-  currentValue[type] = {
-    categoryOrderIds,
-    customCategories: currentValue[type]?.customCategories ?? [],
-    hiddenSystemCategoryIds: currentValue[type]?.hiddenSystemCategoryIds ?? [],
-    systemCategoryIconOverrides: currentValue[type]?.systemCategoryIconOverrides ?? {},
-    systemCategoryLabelOverrides: currentValue[type]?.systemCategoryLabelOverrides ?? {},
-  };
-  appStorage.setItem(
-    resolveCategoryCustomizationStorageKey(storageScope),
-    JSON.stringify(currentValue),
-  );
-}
-
-export function loadStoredHiddenSystemCategoryIds(
-  type: LedgerEntryType,
-  storageScope?: string | null,
-): string[] {
-  return loadStoredCategoryCustomization(storageScope)[type]?.hiddenSystemCategoryIds ?? [];
-}
-
-export function saveStoredHiddenSystemCategoryIds(
-  type: LedgerEntryType,
-  hiddenSystemCategoryIds: string[],
-  storageScope?: string | null,
-): void {
-  const currentValue = loadStoredCategoryCustomization(storageScope);
-  currentValue[type] = {
-    categoryOrderIds: currentValue[type]?.categoryOrderIds ?? [],
-    customCategories: currentValue[type]?.customCategories ?? [],
-    hiddenSystemCategoryIds,
-    systemCategoryIconOverrides: currentValue[type]?.systemCategoryIconOverrides ?? {},
-    systemCategoryLabelOverrides: currentValue[type]?.systemCategoryLabelOverrides ?? {},
-  };
-  appStorage.setItem(
-    resolveCategoryCustomizationStorageKey(storageScope),
-    JSON.stringify(currentValue),
-  );
-}
-
-export function loadStoredSystemCategoryIconOverrides(
-  type: LedgerEntryType,
-  storageScope?: string | null,
-): Record<string, CategoryIconName> {
-  return loadStoredCategoryCustomization(storageScope)[type]?.systemCategoryIconOverrides ?? {};
-}
-
-export function loadStoredSystemCategoryLabelOverrides(
-  type: LedgerEntryType,
-  storageScope?: string | null,
-): Record<string, string> {
-  return loadStoredCategoryCustomization(storageScope)[type]?.systemCategoryLabelOverrides ?? {};
-}
-
-export function saveStoredSystemCategoryIconOverrides(
-  type: LedgerEntryType,
-  systemCategoryIconOverrides: Record<string, CategoryIconName>,
-  storageScope?: string | null,
-): void {
-  const currentValue = loadStoredCategoryCustomization(storageScope);
-  currentValue[type] = {
-    categoryOrderIds: currentValue[type]?.categoryOrderIds ?? [],
-    customCategories: currentValue[type]?.customCategories ?? [],
-    hiddenSystemCategoryIds: currentValue[type]?.hiddenSystemCategoryIds ?? [],
-    systemCategoryIconOverrides,
-    systemCategoryLabelOverrides: currentValue[type]?.systemCategoryLabelOverrides ?? {},
-  };
-  appStorage.setItem(
-    resolveCategoryCustomizationStorageKey(storageScope),
-    JSON.stringify(currentValue),
-  );
-}
-
-export function saveStoredSystemCategoryLabelOverrides(
-  type: LedgerEntryType,
-  systemCategoryLabelOverrides: Record<string, string>,
-  storageScope?: string | null,
-): void {
-  const currentValue = loadStoredCategoryCustomization(storageScope);
-  currentValue[type] = {
-    categoryOrderIds: currentValue[type]?.categoryOrderIds ?? [],
-    customCategories: currentValue[type]?.customCategories ?? [],
-    hiddenSystemCategoryIds: currentValue[type]?.hiddenSystemCategoryIds ?? [],
-    systemCategoryIconOverrides: currentValue[type]?.systemCategoryIconOverrides ?? {},
-    systemCategoryLabelOverrides,
-  };
-  appStorage.setItem(
-    resolveCategoryCustomizationStorageKey(storageScope),
-    JSON.stringify(currentValue),
-  );
-}
-
-function loadStoredCategoryCustomization(
-  storageScope?: string | null,
-): StoredCategoryCustomization {
-  const storedValue = appStorage.getItem(resolveCategoryCustomizationStorageKey(storageScope));
-  if (!storedValue) {
-    return {};
-  }
-
+function readBook(key: string): StoredBook {
+  const value = appStorage.getItem(key);
+  if (!value) return {};
   try {
-    return JSON.parse(storedValue) as StoredCategoryCustomization;
+    return JSON.parse(value) ?? {};
   } catch {
     return {};
   }
+}
+
+function categoriesFor(book: StoredBook, type: LedgerEntryType): StoredCategories {
+  const stored = book[type];
+  return {
+    categoryOrderIds: stored?.categoryOrderIds ?? [],
+    customCategories: stored?.customCategories ?? [],
+    hiddenSystemCategoryIds: stored?.hiddenSystemCategoryIds ?? [],
+    systemCategoryIconOverrides: stored?.systemCategoryIconOverrides ?? {},
+    systemCategoryLabelOverrides: stored?.systemCategoryLabelOverrides ?? {},
+  };
+}
+
+export function loadStoredCategoryCustomization(type: LedgerEntryType, scope?: string | null) {
+  return categoriesFor(readBook(resolveCategoryCustomizationStorageKey(scope)), type);
+}
+
+export function saveStoredCategoryCustomization(
+  type: LedgerEntryType,
+  changes: Partial<StoredCategories>,
+  scope?: string | null,
+) {
+  const key = resolveCategoryCustomizationStorageKey(scope);
+  const book = readBook(key);
+  book[type] = { ...categoriesFor(book, type), ...changes };
+  appStorage.setItem(key, JSON.stringify(book));
 }
 
 function resolveCategoryCustomizationStorageKey(storageScope?: string | null): string {

@@ -1,7 +1,9 @@
 import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
+import { homeSheetOptions } from "../app/homeSheetOptions";
+import { AppNativeHeaderTitle } from "../components/AppNativeHeaderTitle";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { tutorialTargets } from "../lib/tutorialTargets";
-import { useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Switch, Text, View } from "react-native";
 import { AssetCopy as Copy } from "../constants/assets";
 import { getAssetStyles } from "../constants/assetStyles";
@@ -20,10 +22,14 @@ export function AssetsScreen({
   userId,
   bookId,
   setHeaderOptions,
+  onClose,
+  tutorial,
 }: {
   userId: string;
   bookId: string | null;
   setHeaderOptions: (options: NativeStackNavigationOptions) => void;
+  onClose: () => void;
+  tutorial?: ReactNode;
 }) {
   useAppTheme();
   const { portfolio, members, loading, error, refresh } = usePersonalAssets(bookId);
@@ -33,6 +39,8 @@ export function AssetsScreen({
   const addDisabled = loading || Boolean(error) || !bookId;
   const addLabelStyle = getAssetStyles().title;
   useLayoutEffect(() => {
+    // Hiding an iOS form sheet header remounts the screen and clears the selected asset.
+    if (editingAsset) return;
     const addButton = createNativeHeaderTextButton({
       label: Copy.add,
       tintColor: addLabelStyle.color,
@@ -40,8 +48,8 @@ export function AssetsScreen({
       onPress: () => setEditing({ asset: null }),
     });
     setHeaderOptions({
-      headerShown: !editingAsset,
-      gestureEnabled: !editingAsset,
+      ...homeSheetOptions("assets", onClose),
+      headerTitle: () => <AppNativeHeaderTitle title={Copy.title} />,
       unstable_headerLeftItems: () => [addButton],
       headerLeft: () => (
         <Pressable
@@ -55,7 +63,7 @@ export function AssetsScreen({
         </Pressable>
       ),
     });
-  }, [addDisabled, addLabelStyle, editingAsset, setHeaderOptions]);
+  }, [addDisabled, addLabelStyle, editingAsset, onClose, setHeaderOptions]);
   const hasOtherMembers = members.some((member) => member.userId !== userId);
   const ownAssetsOnly = hasOtherMembers && showMine;
   const visiblePortfolio = ownAssetsOnly
@@ -140,6 +148,7 @@ export function AssetsScreen({
           <AppFooterContentInset />
         </KeyboardAwareScrollView>
       ) : null}
+      {showPortfolio && !loading && !editingAsset ? tutorial : null}
       {editing && bookId ? (
         <AssetEditorSheet
           userId={userId}

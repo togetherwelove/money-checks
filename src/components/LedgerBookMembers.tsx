@@ -18,6 +18,8 @@ import {
 } from "../constants/messages";
 import { SubscriptionMessages } from "../constants/subscription";
 import type { LedgerBookMember } from "../types/ledgerBookMember";
+import { LedgerBookManagementCopy } from "../constants/ledgerBookManagement";
+import { SettingsHeading, SettingsRows } from "./appSettings/SettingsGroup";
 import { TextLinkButton } from "./TextLinkButton";
 
 type LedgerBookMembersProps = {
@@ -51,47 +53,46 @@ export function LedgerBookMembers({
     (member) => member.userId === currentUserId && member.role === "owner",
   );
   const shouldScrollMembers = members.length > LedgerBookMembersUi.maxVisibleMembers;
+  const group = getSettingsGroupStyles();
+  const selfBadgeLabel = stripWrappingParentheses(AppMessages.accountMemberSelfSuffix);
+  const isMemberActionDisabled = pendingKickMemberId !== null || pendingTransferMemberId !== null;
   const memberListContent = (
-    <View>
-      {members.map((member, memberIndex) => {
-        const isOwner = member.role === "owner";
-        const canKickMember =
-          canManageMembers && !isManagementDisabled && !isOwner && member.userId !== currentUserId;
-        const canTransferOwnership = canKickMember;
-        const selfBadgeLabel = stripWrappingParentheses(AppMessages.accountMemberSelfSuffix);
-        const isMemberActionDisabled =
-          pendingKickMemberId !== null || pendingTransferMemberId !== null;
+    <View style={group.listInset}>
+      <SettingsRows>
+        {members.map((member) => {
+          const isOwner = member.role === "owner";
+          const canManageMember =
+            canManageMembers &&
+            !isManagementDisabled &&
+            !isOwner &&
+            member.userId !== currentUserId;
 
-        return (
-          <View
-            key={member.userId}
-            style={[styles.memberRow, memberIndex > 0 ? styles.memberRowDivider : null]}
-          >
-            <View
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={[styles.memberAvatar, isOwner ? styles.ownerAvatar : null]}
-            >
-              <Text style={styles.memberAvatarText}>
-                {Array.from(member.displayName.trim())[0]}
-              </Text>
-            </View>
-            <View style={styles.memberIdentity}>
-              <Text numberOfLines={1} style={styles.memberName}>
-                {member.displayName}
-              </Text>
-              {isOwner ? (
-                <Text style={[styles.memberRoleBadge, styles.ownerRoleBadge]}>
-                  {AppMessages.accountRoleOwner}
+          return (
+            <View key={member.userId} style={group.inlineRow}>
+              <View
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[styles.memberAvatar, isOwner ? styles.ownerAvatar : null]}
+              >
+                <Text style={styles.memberAvatarText}>
+                  {Array.from(member.displayName.trim())[0]}
                 </Text>
-              ) : null}
-              {member.userId === currentUserId ? (
-                <Text style={styles.selfBadge}>{selfBadgeLabel}</Text>
-              ) : null}
-            </View>
-            {canKickMember ? (
-              <View style={styles.memberActions}>
-                {canTransferOwnership ? (
+              </View>
+              <View style={styles.memberIdentity}>
+                <Text numberOfLines={1} style={styles.memberName}>
+                  {member.displayName}
+                </Text>
+                {isOwner ? (
+                  <Text style={[styles.memberRoleBadge, styles.ownerRoleBadge]}>
+                    {AppMessages.accountRoleOwner}
+                  </Text>
+                ) : null}
+                {member.userId === currentUserId ? (
+                  <Text style={styles.selfBadge}>{selfBadgeLabel}</Text>
+                ) : null}
+              </View>
+              {canManageMember ? (
+                <View style={styles.memberActions}>
                   <Pressable
                     accessibilityLabel={buildAccountTransferOwnershipAccessibilityLabel(
                       member.displayName,
@@ -118,46 +119,44 @@ export function LedgerBookMembers({
                       size={LedgerBookMembersUi.actionIconSize}
                     />
                   </Pressable>
-                ) : null}
-                <Pressable
-                  accessibilityLabel={buildAccountKickAccessibilityLabel(member.displayName)}
-                  accessibilityRole="button"
-                  disabled={isMemberActionDisabled}
-                  hitSlop={LedgerBookMembersUi.actionHitSlop}
-                  onPress={() =>
-                    confirmKickMember(member.displayName, {
-                      onCancel: releasePendingKickMember,
-                      onConfirm: () => handleConfirmKickMember(member.userId),
-                      onOpen: () => reservePendingKickMember(member.userId),
-                    })
-                  }
-                  style={[
-                    styles.memberActionButton,
-                    isMemberActionDisabled ? styles.disabledMemberActionButton : null,
-                  ]}
-                >
-                  <Feather
-                    color={getAppColors().expense}
-                    name="user-minus"
-                    size={LedgerBookMembersUi.actionIconSize}
-                  />
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
-        );
-      })}
+                  <Pressable
+                    accessibilityLabel={buildAccountKickAccessibilityLabel(member.displayName)}
+                    accessibilityRole="button"
+                    disabled={isMemberActionDisabled}
+                    hitSlop={LedgerBookMembersUi.actionHitSlop}
+                    onPress={() =>
+                      confirmKickMember(member.displayName, {
+                        onCancel: releasePendingKickMember,
+                        onConfirm: () => handleConfirmKickMember(member.userId),
+                        onOpen: () => reservePendingKickMember(member.userId),
+                      })
+                    }
+                    style={[
+                      styles.memberActionButton,
+                      isMemberActionDisabled ? styles.disabledMemberActionButton : null,
+                    ]}
+                  >
+                    <Feather
+                      color={getAppColors().expense}
+                      name="user-minus"
+                      size={LedgerBookMembersUi.actionIconSize}
+                    />
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+      </SettingsRows>
     </View>
   );
 
   return (
-    <View style={styles.section}>
-      <View style={styles.memberHeading}>
-        <Text style={styles.memberTitle}>{AppMessages.accountMembersTitle}</Text>
-        <Text style={styles.memberCount}>
-          {members.length}/{memberLimit ?? LedgerBookMembersUi.unknownMemberLimit}
-        </Text>
-      </View>
+    <View style={group.section}>
+      <SettingsHeading
+        title={AppMessages.accountMembersTitle}
+        count={`${members.length}/${memberLimit ?? LedgerBookMembersUi.unknownMemberLimit}`}
+      />
       {shouldScrollMembers ? (
         <ScrollView
           {...AppScrollBehavior}
@@ -249,7 +248,7 @@ function confirmKickMember(
       {
         onPress: actions.onCancel,
         style: "cancel",
-        text: "취소",
+        text: LedgerBookManagementCopy.cancelAction,
       },
       {
         onPress: () => void actions.onConfirm(),
@@ -282,7 +281,7 @@ function confirmTransferOwnership(
       {
         onPress: actions.onCancel,
         style: "cancel",
-        text: "취소",
+        text: LedgerBookManagementCopy.cancelAction,
       },
       {
         onPress: () => void actions.onConfirm(),
@@ -297,9 +296,6 @@ function confirmTransferOwnership(
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    section: {
-      gap: SettingsGroupDesign.titleGap,
-    },
     memberAvatar: {
       width: LedgerBookMembersUi.avatarSize,
       height: LedgerBookMembersUi.avatarSize,
@@ -320,27 +316,6 @@ const getStyles = createThemeValue(() =>
     memberListScroll: {
       maxHeight: LedgerBookMembersLayout.listMaxHeight,
     },
-    memberHeading: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: SettingsGroupDesign.titleGap,
-    },
-    memberCount: getSettingsGroupStyles().count,
-    memberTitle: { ...getSettingsGroupStyles().heading, paddingHorizontal: 0 },
-    memberRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: SettingsGroupDesign.contentGap,
-      minHeight: getSettingsGroupStyles().row.minHeight,
-      paddingHorizontal: 0,
-      paddingVertical: getSettingsGroupStyles().row.paddingVertical,
-    },
-    memberRowDivider: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: getAppColors().border,
-    },
     memberIdentity: {
       flex: 1,
       minWidth: 0,
@@ -356,7 +331,7 @@ const getStyles = createThemeValue(() =>
       lineHeight: LedgerBookMembersUi.badgeLineHeight,
       backgroundColor: getAppColors().surface,
       borderColor: getAppColors().border,
-      borderWidth: 1,
+      borderWidth: SettingsGroupDesign.borderWidth,
       borderRadius: LedgerBookMembersUi.selfBadgeHorizontalPadding,
       paddingHorizontal: LedgerBookMembersUi.selfBadgeHorizontalPadding,
       paddingVertical: LedgerBookMembersUi.selfBadgeVerticalPadding,
@@ -379,11 +354,11 @@ const getStyles = createThemeValue(() =>
     memberActions: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      gap: SettingsGroupDesign.titleGap,
       flexShrink: 0,
     },
     memberActionButton: {
-      borderWidth: 1,
+      borderWidth: SettingsGroupDesign.borderWidth,
       borderColor: getAppColors().expenseSoft,
       borderRadius: LedgerBookMembersUi.actionButtonBorderRadius,
       backgroundColor: getAppColors().expenseSoft,

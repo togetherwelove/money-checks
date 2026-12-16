@@ -54,8 +54,4 @@ export const getNativeSettingsGroupStyles = createThemeValue(() => ({
     font({ size: SettingsGroupDesign.labelFontSize }),
     foregroundStyle(getAppColors().mutedText),
   ],
-  description: [
-    font({ size: SettingsGroupDesign.descriptionFontSize }),
-    foregroundStyle(getAppColors().mutedText),
-  ],
 }));

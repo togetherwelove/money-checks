@@ -1,5 +1,7 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
+import { SettingsGroup } from "../appSettings/SettingsGroup";
+import { SettingsRow } from "../appSettings/SettingsRow";
 import { Feather, MaterialCommunityIcons } from "../AppIcons";
 import { AssetConfig, AssetCopy as Copy, AssetKindIcons } from "../../constants/assets";
 import { getAssetStyles } from "../../constants/assetStyles";
@@ -26,45 +28,41 @@ export function AssetList({
         left.name.localeCompare(right.name, AssetConfig.locale),
     );
   return (
-    <View style={styles.card}>
-      {active.map((asset, index) => {
+    <SettingsGroup>
+      {active.map((asset) => {
         const balance = formatAssetAmount(assetBalance(portfolio, asset.id));
         const kind = assetKind(asset.kind);
         return (
-          <View key={asset.id}>
-            {index > 0 ? <View style={styles.divider} /> : null}
-            <Pressable
-              accessibilityRole="button"
-              disabled={!onSelect}
-              accessibilityState={{ disabled: !onSelect }}
-              accessibilityLabel={`${asset.name}${Copy.separator}${Copy.view}`}
-              accessibilityValue={{ text: `${kind.label}${Copy.separator}${balance}` }}
-              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-              onPress={() => onSelect?.(asset)}
-            >
-              <MaterialCommunityIcons
-                accessible={false}
-                name={AssetKindIcons[asset.kind]}
-                size={SettingsGroupDesign.iconSize}
-                color={getAppColors().mutedStrongText}
-              />
-              <View style={styles.content}>
-                <Text
-                  style={[assetStyles.listBalance, kind.group === "debt" && styles.destructive]}
-                >
-                  {balance}
-                </Text>
-                <Text style={styles.description}>{asset.name}</Text>
+          <SettingsRow
+            key={asset.id}
+            label={balance}
+            labelProps={{ style: assetStyles.listBalance }}
+            description={asset.name}
+            destructive={kind.group === "debt"}
+            disabled={!onSelect}
+            accessibilityLabel={`${asset.name}${Copy.separator}${Copy.view}`}
+            accessibilityValue={{ text: `${kind.label}${Copy.separator}${balance}` }}
+            onPress={() => onSelect?.(asset)}
+            leading={
+              <View style={styles.iconSlot}>
+                <MaterialCommunityIcons
+                  accessible={false}
+                  name={AssetKindIcons[asset.kind]}
+                  size={SettingsGroupDesign.iconSize}
+                  color={getAppColors().mutedStrongText}
+                />
               </View>
+            }
+            trailing={
               <Feather
                 name="chevron-right"
                 size={SettingsGroupDesign.iconSize}
                 color={getAppColors().mutedStrongText}
               />
-            </Pressable>
-          </View>
+            }
+          />
         );
       })}
-    </View>
+    </SettingsGroup>
   );
 }

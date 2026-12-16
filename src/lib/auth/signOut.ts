@@ -2,7 +2,7 @@ import { removeStoredPushDeviceToken } from "../notifications/pushDeviceTokens";
 import { signOutSubscriptionClient } from "../subscription/subscriptionClient";
 import { supabase } from "../supabase";
 
-export async function signOutFromApp(): Promise<void> {
+export async function signOutFromApp(scope: "global" | "local" = "global"): Promise<void> {
   if (typeof supabase.auth.getSession === "function") {
     const {
       data: { session },
@@ -13,7 +13,7 @@ export async function signOutFromApp(): Promise<void> {
     }
   }
 
-  const { error } = await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut({ scope });
 
   if (error) {
     throw error;

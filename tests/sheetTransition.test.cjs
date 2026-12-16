@@ -8,7 +8,7 @@ function setup() {
     react: { ...h.react, useLayoutEffect: h.react.useEffect, useCallback: (callback) => callback },
   });
   const { useSheetTransition } = load("src/hooks/useSheetTransition.ts");
-  return { render: () => h.render(useSheetTransition), unmount: h.unmount };
+  return { render: (key) => h.render(() => useSheetTransition(key)), unmount: h.unmount };
 }
 
 test("sheet handoff waits for native dismissal instead of visibility or elapsed time", () => {
@@ -107,4 +107,32 @@ test("composer to management to subscription never presents the next step before
   sheets = render();
   assert.equal(subscriptions, 1);
   assert.equal(sheets.management.isPresented, false);
+});
+
+test("replacing a keyed sheet releases the previous book without a dismissal event", () => {
+  for (const closing of [false, true]) {
+    const ui = setup();
+    let handoffs = 0;
+    ui.render("a").setOpen(true);
+    const old = ui.render("a");
+    if (closing) old.closeAfterDismiss(() => handoffs++);
+    assert.equal(ui.render("a").isPresented, true);
+    const next = ui.render("b");
+    assert.equal(next.isPresented, false);
+    old.setOpen(true);
+    assert.equal(ui.render("b").isPresented, false);
+    next.setOpen(true);
+    assert.equal(ui.render("b").isOpen, true);
+    next.setOpen(false);
+    old.onDismiss();
+    assert.equal(ui.render("b").isPresented, true);
+    next.onDismiss();
+    assert.equal(ui.render("b").isPresented, false);
+    assert.equal(ui.render("a").isPresented, false);
+    old.setOpen(true);
+    old.onDismiss();
+    assert.equal(ui.render("a").isPresented, false);
+    assert.equal(handoffs, 0);
+    ui.unmount();
+  }
 });

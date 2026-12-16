@@ -1,22 +1,12 @@
-import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { Stack } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { AppColors } from "../config/colors";
 import { PasswordResetCopy, PasswordResetUi } from "../config/passwordReset";
-import {
-  isPasswordValidationComplete,
-  validatePassword,
-} from "../lib/passwordValidation";
-import { hasPasswordRecoveryRedirect, supabase } from "../lib/supabase";
+import { isPasswordValidationComplete, validatePassword } from "../lib/passwordValidation";
+import { hasRecoveryProof, updateRecoveryPassword } from "../lib/supabase";
+import { recoveryFailure } from "../../../src/lib/auth/recovery/errors";
 
 type RecoveryState = "invalid" | "loading" | "ready" | "success";
 
@@ -34,41 +24,7 @@ export default function PasswordResetPage() {
     recoveryState === "ready" && !isSubmitting && isPasswordValidationComplete(validation);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const resolveRecoverySession = (
-      event: AuthChangeEvent | null,
-      session: Session | null,
-    ) => {
-      if (!isMounted) {
-        return;
-      }
-
-      const isRecoverySession = event === "PASSWORD_RECOVERY" || hasPasswordRecoveryRedirect;
-      setRecoveryState(isRecoverySession && session ? "ready" : "invalid");
-    };
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY") {
-        resolveRecoverySession(event, session);
-      }
-    });
-
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (error) {
-        resolveRecoverySession(null, null);
-        return;
-      }
-
-      resolveRecoverySession(null, data.session);
-    });
-
-    return () => {
-      isMounted = false;
-      subscription.unsubscribe();
-    };
+    setRecoveryState(hasRecoveryProof() ? "ready" : "invalid");
   }, []);
 
   const handleSubmit = async () => {
@@ -79,17 +35,27 @@ export default function PasswordResetPage() {
     setErrorMessage(null);
     setIsSubmitting(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) {
-        throw error;
-      }
-
-      await supabase.auth.signOut({ scope: "global" });
+      await updateRecoveryPassword(password);
       setRecoveryState("success");
       setPassword("");
       setConfirmPassword("");
-    } catch {
-      setErrorMessage(PasswordResetCopy.updateError);
+    } catch (error) {
+      const failure = recoveryFailure(error);
+      if (failure === "expired") {
+        setRecoveryState("invalid");
+        setPassword("");
+        setConfirmPassword("");
+      } else if (failure === "network") {
+        setErrorMessage(PasswordResetCopy.networkError);
+      } else if (
+        failure === "limited" ||
+        failure === "samePassword" ||
+        failure === "weakPassword"
+      ) {
+        setErrorMessage(PasswordResetCopy[failure]);
+      } else {
+        setErrorMessage(PasswordResetCopy.updateError);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -114,12 +80,14 @@ export default function PasswordResetPage() {
           ) : recoveryState === "ready" ? (
             <>
               <PasswordField
+                disabled={isSubmitting}
                 label={PasswordResetCopy.passwordLabel}
                 onChangeText={setPassword}
                 placeholder={PasswordResetCopy.passwordPlaceholder}
                 value={password}
               />
               <PasswordField
+                disabled={isSubmitting}
                 label={PasswordResetCopy.confirmPasswordLabel}
                 onChangeText={setConfirmPassword}
                 placeholder={PasswordResetCopy.confirmPasswordPlaceholder}
@@ -161,7 +129,9 @@ export default function PasswordResetPage() {
                 <Text style={styles.submitButtonText}>
                   {isSubmitting
                     ? PasswordResetCopy.submittingAction
-                    : PasswordResetCopy.submitAction}
+                    : errorMessage
+                      ? PasswordResetCopy.retry
+                      : PasswordResetCopy.submitAction}
                 </Text>
               </Pressable>
               {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
@@ -181,23 +151,39 @@ export default function PasswordResetPage() {
 }
 
 type PasswordFieldProps = {
+  disabled: boolean;
   label: string;
   onChangeText: (value: string) => void;
   placeholder: string;
   value: string;
 };
 
-function PasswordField({ label, onChangeText, placeholder, value }: PasswordFieldProps) {
+function PasswordField({ disabled, label, onChangeText, placeholder, value }: PasswordFieldProps) {
+  const [visible, setVisible] = useState(false);
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <View style={styles.labelRow}>
+        <Text style={styles.label}>{label}</Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={disabled}
+          onPress={() => setVisible((current) => !current)}
+        >
+          <Text style={styles.toggle}>
+            {visible ? PasswordResetCopy.hidePassword : PasswordResetCopy.showPassword}
+          </Text>
+        </Pressable>
+      </View>
       <TextInput
         autoCapitalize="none"
         autoComplete="new-password"
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={AppColors.mutedText}
-        secureTextEntry
+        accessibilityLabel={label}
+        autoCorrect={false}
+        editable={!disabled}
+        secureTextEntry={!visible}
         style={styles.input}
         value={value}
       />
@@ -291,6 +277,15 @@ const styles = StyleSheet.create({
   },
   field: {
     gap: PasswordResetUi.fieldGap,
+  },
+  labelRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  toggle: {
+    color: AppColors.primary,
+    fontWeight: "700",
   },
   label: {
     color: AppColors.text,

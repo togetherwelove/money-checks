@@ -4,6 +4,10 @@ import type { LedgerAppScreen } from "../types/app";
 export type SignedInStackScreen = Exclude<LedgerAppScreen, "entry">;
 export type HomeSheetScreen = "charts" | "assets";
 
+export function isHomeSheetScreen(screen: string): screen is HomeSheetScreen {
+  return screen === "charts" || screen === "assets";
+}
+
 export type SignedInStackParamList = {
   assets: undefined;
   account: undefined;
@@ -15,7 +19,6 @@ export type SignedInStackParamList = {
   calendar: undefined;
   charts: { reportCategoryFilter?: ReportCategoryFilter } | undefined;
   "contact-support": undefined;
-  "entry-sheet": { autoFocusContent?: boolean } | undefined;
   help: undefined;
   "help-faq": undefined;
   "notification-settings": undefined;
@@ -30,13 +33,12 @@ export function isSignedInStackScreen(value: string | undefined): value is Signe
   }
 
   return (
-    value === "assets" ||
+    isHomeSheetScreen(value) ||
     value === "account" ||
     value === "all-entries" ||
     value === "all-menu" ||
     value === "app-settings" ||
     value === "calendar" ||
-    value === "charts" ||
     value === "contact-support" ||
     value === "help" ||
     value === "help-faq" ||

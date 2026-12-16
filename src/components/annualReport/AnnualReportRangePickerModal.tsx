@@ -1,10 +1,11 @@
 import { SettingsGroup } from "../appSettings/SettingsGroup";
+import { SettingsRow } from "../appSettings/SettingsRow";
 import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
 import { createThemeValue } from "../../lib/appTheme";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import DateTimePicker from "../AppDateTimePicker";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { NativePickerSheet } from "../NativePickerSheet";
 import {
@@ -13,7 +14,6 @@ import {
   type AnnualReportRangeMode,
 } from "../../constants/annualReport";
 import { AnnualReportPeriodOptions } from "./AnnualReportPeriodOptions";
-import { getAppColors } from "../../constants/colors";
 import { parseIsoDate, toIsoDate } from "../../utils/calendar";
 
 type AnnualReportRangePickerModalProps = {
@@ -79,23 +79,35 @@ export function AnnualReportRangePickerModal({
       }
     >
       {selectedYear !== null ? (
-        <AnnualReportPeriodOptions selectedYear={selectedYear} onSelect={onSelectPeriod} />
+        <AnnualReportPeriodOptions
+          disabled={disabled}
+          selectedYear={selectedYear}
+          onSelect={onSelectPeriod}
+        />
       ) : (
         <>
           <SettingsGroup>
-            <DateFieldButton
+            <SettingsRow
               disabled={disabled}
-              isActive={activeField === "start"}
+              accessibilityState={{ selected: activeField === "start" }}
               label={AnnualReportCopy.rangeStartLabel}
               onPress={() => setActiveField("start")}
-              value={toIsoDate(draftStartDate)}
+              trailing={
+                <Text numberOfLines={1} style={styles.dateFieldValue}>
+                  {toIsoDate(draftStartDate)}
+                </Text>
+              }
             />
-            <DateFieldButton
+            <SettingsRow
               disabled={disabled}
-              isActive={activeField === "end"}
+              accessibilityState={{ selected: activeField === "end" }}
               label={AnnualReportCopy.rangeEndLabel}
               onPress={() => setActiveField("end")}
-              value={toIsoDate(draftEndDate)}
+              trailing={
+                <Text numberOfLines={1} style={styles.dateFieldValue}>
+                  {toIsoDate(draftEndDate)}
+                </Text>
+              }
             />
           </SettingsGroup>
           <View style={styles.pickerSlot}>
@@ -122,49 +134,9 @@ export function AnnualReportRangePickerModal({
   );
 }
 
-function DateFieldButton({
-  disabled,
-  isActive,
-  label,
-  onPress,
-  value,
-}: {
-  disabled: boolean;
-  isActive: boolean;
-  label: string;
-  onPress: () => void;
-  value: string;
-}) {
-  const styles = getStyles();
-  useAppTheme();
-  return (
-    <Pressable
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ selected: isActive, disabled }}
-      onPress={onPress}
-      style={[styles.dateFieldButton, isActive ? styles.activeDateFieldButton : null]}
-    >
-      <Text style={[styles.label, isActive ? styles.activeLabel : null]}>{label}</Text>
-      <Text numberOfLines={1} style={styles.dateFieldValue}>
-        {value}
-      </Text>
-    </Pressable>
-  );
-}
-
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    activeDateFieldButton: {
-      borderColor: getAppColors().primary,
-      backgroundColor: getAppColors().surfaceMuted,
-    },
-    activeLabel: {
-      color: getAppColors().primary,
-    },
-    dateFieldButton: getSettingsGroupStyles().row,
     dateFieldValue: getSettingsGroupStyles().value,
-    label: getSettingsGroupStyles().label,
     pickerSlot: {
       gap: AnnualReportUi.rangePickerGap,
     },

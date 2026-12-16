@@ -1,123 +1,73 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CategorySaveSession } from "../lib/categorySaveSession";
-
 import { CATEGORY_SHARED_REFRESH_DEBOUNCE_MS } from "../constants/categorySelector";
 import {
-  loadStoredCategoryOrderIds,
-  loadStoredCustomCategories,
-  loadStoredHiddenSystemCategoryIds,
-  loadStoredSystemCategoryIconOverrides,
-  loadStoredSystemCategoryLabelOverrides,
-  saveStoredCategoryOrderIds,
-  saveStoredCustomCategories,
-  saveStoredHiddenSystemCategoryIds,
-  saveStoredSystemCategoryIconOverrides,
-  saveStoredSystemCategoryLabelOverrides,
+  loadStoredCategoryCustomization,
+  saveStoredCategoryCustomization,
 } from "../lib/categoryCustomizationStorage";
+import { CategorySaveSession } from "../lib/categorySaveSession";
 import { mapStoredCustomCategories, toStoredCustomCategories } from "../lib/customCategories";
 import {
   fetchLedgerBookCategoryCustomization,
+  type LedgerBookCategoryCustomization,
   logLedgerBookCategorySyncError,
   replaceLedgerBookCustomCategories,
   replaceLedgerBookSystemCategoryCustomizations,
   subscribeToLedgerBookCategoryChanges,
 } from "../lib/ledgerBookCategories";
-import type { CategoryDefinition, CategoryIconName } from "../types/category";
+import type { CategoryDefinition } from "../types/category";
 import type { LedgerEntryType } from "../types/ledger";
 
-type UseCustomCategoriesResult = {
-  categoryOrderIds: string[];
-  customCategories: CategoryDefinition[];
-  hiddenSystemCategoryIds: string[];
-  systemCategoryIconOverrides: Record<string, CategoryIconName>;
-  systemCategoryLabelOverrides: Record<string, string>;
-  saveCategoryOrderIds: (nextCategoryOrderIds: string[]) => Promise<boolean>;
-  isLoadingCategories: boolean;
-  isSavingCategories: boolean;
-  saveCustomCategories: (nextCategories: CategoryDefinition[]) => Promise<boolean>;
-  saveHiddenSystemCategoryIds: (nextHiddenSystemCategoryIds: string[]) => void;
-  saveSystemCategoryCustomizations: (nextCustomization: {
-    hiddenSystemCategoryIds: string[];
-    systemCategoryIconOverrides: Record<string, CategoryIconName>;
-    systemCategoryLabelOverrides: Record<string, string>;
-  }) => void;
-};
+type Categories = LedgerBookCategoryCustomization;
+type SystemCategories = Omit<Categories, "categoryOrderIds" | "customCategories">;
 
-export function useCustomCategories(
-  type: LedgerEntryType,
-  bookId?: string | null,
-): UseCustomCategoriesResult {
+export function useCustomCategories(type: LedgerEntryType, bookId?: string | null) {
   const storageScope = bookId ? `book.${bookId}` : null;
   const session = useMemo(() => new CategorySaveSession(), [storageScope, type]);
+  const cached = useMemo(() => {
+    const stored = loadStoredCategoryCustomization(type, storageScope);
+    return {
+      ...stored,
+      customCategories: mapStoredCustomCategories(type, stored.customCategories),
+    };
+  }, [storageScope, type]);
+  const [categories, setCategories] = useState<Categories>(cached);
+  const latest = useRef<Categories>(cached);
   const [isLoadingCategories, setIsLoadingCategories] = useState(Boolean(bookId));
   const [isSavingCategories, setIsSavingCategories] = useState(false);
   const [reloadRevision, setReloadRevision] = useState(0);
-  const [categoryOrderIds, setCategoryOrderIds] = useState(() =>
-    loadStoredCategoryOrderIds(type, storageScope),
-  );
-  const [customCategories, setCustomCategories] = useState(() =>
-    mapStoredCustomCategories(type, loadStoredCustomCategories(type, storageScope)),
-  );
-  const [hiddenSystemCategoryIds, setHiddenSystemCategoryIds] = useState(() =>
-    loadStoredHiddenSystemCategoryIds(type, storageScope),
-  );
-  const [systemCategoryIconOverrides, setSystemCategoryIconOverrides] = useState(() =>
-    loadStoredSystemCategoryIconOverrides(type, storageScope),
-  );
-  const [systemCategoryLabelOverrides, setSystemCategoryLabelOverrides] = useState(() =>
-    loadStoredSystemCategoryLabelOverrides(type, storageScope),
-  );
-  const latestCategoryOrderIdsRef = useRef(categoryOrderIds);
-  const latestCustomCategoriesRef = useRef(customCategories);
-  const latestHiddenSystemCategoryIdsRef = useRef(hiddenSystemCategoryIds);
-  const latestSystemCategoryIconOverridesRef = useRef(systemCategoryIconOverrides);
-  const latestSystemCategoryLabelOverridesRef = useRef(systemCategoryLabelOverrides);
 
   useEffect(() => {
     session.active = true;
     session.ready = !bookId;
+    latest.current = cached;
+    setCategories(cached);
     setIsLoadingCategories(Boolean(bookId));
     setIsSavingCategories(false);
-    setCustomCategories(
-      mapStoredCustomCategories(type, loadStoredCustomCategories(type, storageScope)),
-    );
-    setCategoryOrderIds(loadStoredCategoryOrderIds(type, storageScope));
-    setHiddenSystemCategoryIds(loadStoredHiddenSystemCategoryIds(type, storageScope));
-    setSystemCategoryIconOverrides(loadStoredSystemCategoryIconOverrides(type, storageScope));
-    setSystemCategoryLabelOverrides(loadStoredSystemCategoryLabelOverrides(type, storageScope));
     return () => {
       session.active = false;
     };
-  }, [storageScope, type, session]);
+  }, [bookId, cached, session]);
 
-  useEffect(() => {
-    latestCategoryOrderIdsRef.current = categoryOrderIds;
-  }, [categoryOrderIds]);
-
-  useEffect(() => {
-    latestCustomCategoriesRef.current = customCategories;
-  }, [customCategories]);
-
-  useEffect(() => {
-    latestHiddenSystemCategoryIdsRef.current = hiddenSystemCategoryIds;
-  }, [hiddenSystemCategoryIds]);
-
-  useEffect(() => {
-    latestSystemCategoryIconOverridesRef.current = systemCategoryIconOverrides;
-  }, [systemCategoryIconOverrides]);
-
-  useEffect(() => {
-    latestSystemCategoryLabelOverridesRef.current = systemCategoryLabelOverrides;
-  }, [systemCategoryLabelOverrides]);
+  function publish(changes: Partial<Categories>) {
+    try {
+      const stored = changes.customCategories
+        ? { ...changes, customCategories: toStoredCustomCategories(changes.customCategories) }
+        : changes;
+      saveStoredCategoryCustomization(type, stored, storageScope);
+    } catch (error) {
+      // A confirmed remote write remains valid if only the offline cache failed.
+      if (!bookId) throw error;
+      logLedgerBookCategorySyncError(error, { bookId, type, step: "cache_shared_categories" });
+    }
+    if (!session.active) return;
+    latest.current = { ...latest.current, ...changes };
+    setCategories(latest.current);
+  }
 
   useEffect(() => {
     let isMounted = true;
     let sharedRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-    if (!bookId) {
-      return () => {
-        isMounted = false;
-      };
-    }
+    if (!bookId) return;
 
     const loadSharedCategories = async () => {
       if (session.pending > 0) return;
@@ -128,32 +78,7 @@ export function useCustomCategories(
           return;
         }
 
-        setCategoryOrderIds(nextCustomization.categoryOrderIds);
-        setCustomCategories(nextCustomization.customCategories);
-        setHiddenSystemCategoryIds(nextCustomization.hiddenSystemCategoryIds);
-        setSystemCategoryIconOverrides(nextCustomization.systemCategoryIconOverrides);
-        setSystemCategoryLabelOverrides(nextCustomization.systemCategoryLabelOverrides);
-        saveStoredCategoryOrderIds(type, nextCustomization.categoryOrderIds, storageScope);
-        saveStoredCustomCategories(
-          type,
-          toStoredCustomCategories(nextCustomization.customCategories),
-          storageScope,
-        );
-        saveStoredHiddenSystemCategoryIds(
-          type,
-          nextCustomization.hiddenSystemCategoryIds,
-          storageScope,
-        );
-        saveStoredSystemCategoryIconOverrides(
-          type,
-          nextCustomization.systemCategoryIconOverrides,
-          storageScope,
-        );
-        saveStoredSystemCategoryLabelOverrides(
-          type,
-          nextCustomization.systemCategoryLabelOverrides,
-          storageScope,
-        );
+        publish(nextCustomization);
         session.ready = true;
         setIsLoadingCategories(false);
       } catch (error) {
@@ -197,161 +122,83 @@ export function useCustomCategories(
     };
   }, [bookId, storageScope, type, session, reloadRevision]);
 
-  return {
-    isLoadingCategories,
-    isSavingCategories,
-    categoryOrderIds,
-    customCategories,
-    hiddenSystemCategoryIds,
-    systemCategoryIconOverrides,
-    systemCategoryLabelOverrides,
-    saveCategoryOrderIds: saveSharedCategoryOrder,
-    saveCustomCategories: async (nextCategories) => {
-      if (!session.active || session.pending > 0) return false;
-      if (!session.ready) {
-        setIsLoadingCategories(true);
-        setReloadRevision((revision) => revision + 1);
-        return false;
-      }
-      setIsSavingCategories(true);
-      const nextStoredCategories = toStoredCustomCategories(nextCategories);
-      try {
-        await session.write(async () => {
-          if (bookId) {
-            await replaceLedgerBookCustomCategories(
-              bookId,
-              type,
-              nextStoredCategories,
-              latestCategoryOrderIdsRef.current,
-            );
-          }
-          saveStoredCustomCategories(type, nextStoredCategories, storageScope);
-          if (session.active) {
-            latestCustomCategoriesRef.current = nextCategories;
-            setCustomCategories(nextCategories);
-          }
-        });
-        return session.active;
-      } catch (error) {
-        logLedgerBookCategorySyncError(error, {
-          bookId,
-          step: "save_shared_custom_categories",
-          type,
-        });
-        return false;
-      } finally {
-        if (session.active) setIsSavingCategories(false);
-      }
-    },
-    saveHiddenSystemCategoryIds: (nextHiddenSystemCategoryIds) => {
-      setHiddenSystemCategoryIds(nextHiddenSystemCategoryIds);
-      latestHiddenSystemCategoryIdsRef.current = nextHiddenSystemCategoryIds;
-      saveStoredHiddenSystemCategoryIds(type, nextHiddenSystemCategoryIds, storageScope);
-      if (bookId) {
-        void saveSharedSystemCategoryCustomizations({
-          nextCategoryOrderIds: categoryOrderIds,
-          nextHiddenSystemCategoryIds,
-          nextSystemCategoryIconOverrides: systemCategoryIconOverrides,
-          nextSystemCategoryLabelOverrides: systemCategoryLabelOverrides,
-          step: "save_shared_hidden_system_categories",
-        });
-      }
-    },
-    saveSystemCategoryCustomizations: (nextCustomization) => {
-      setHiddenSystemCategoryIds(nextCustomization.hiddenSystemCategoryIds);
-      setSystemCategoryIconOverrides(nextCustomization.systemCategoryIconOverrides);
-      setSystemCategoryLabelOverrides(nextCustomization.systemCategoryLabelOverrides);
-      latestHiddenSystemCategoryIdsRef.current = nextCustomization.hiddenSystemCategoryIds;
-      latestSystemCategoryIconOverridesRef.current = nextCustomization.systemCategoryIconOverrides;
-      latestSystemCategoryLabelOverridesRef.current =
-        nextCustomization.systemCategoryLabelOverrides;
-      saveStoredHiddenSystemCategoryIds(
-        type,
-        nextCustomization.hiddenSystemCategoryIds,
-        storageScope,
-      );
-      saveStoredSystemCategoryIconOverrides(
-        type,
-        nextCustomization.systemCategoryIconOverrides,
-        storageScope,
-      );
-      saveStoredSystemCategoryLabelOverrides(
-        type,
-        nextCustomization.systemCategoryLabelOverrides,
-        storageScope,
-      );
-      if (bookId) {
-        void saveSharedSystemCategoryCustomizations({
-          nextCategoryOrderIds: categoryOrderIds,
-          nextHiddenSystemCategoryIds: nextCustomization.hiddenSystemCategoryIds,
-          nextSystemCategoryIconOverrides: nextCustomization.systemCategoryIconOverrides,
-          nextSystemCategoryLabelOverrides: nextCustomization.systemCategoryLabelOverrides,
-          step: "save_shared_system_category_customizations",
-        });
-      }
-    },
-  };
-
-  async function saveSharedSystemCategoryCustomizations(params: {
-    nextCategoryOrderIds: readonly string[];
-    nextHiddenSystemCategoryIds: readonly string[];
-    nextSystemCategoryIconOverrides: Record<string, CategoryIconName>;
-    nextSystemCategoryLabelOverrides: Record<string, string>;
-    step: string;
-  }) {
-    if (!bookId) {
-      return;
-    }
-
-    try {
-      await replaceLedgerBookSystemCategoryCustomizations(bookId, type, {
-        categoryOrderIds: params.nextCategoryOrderIds,
-        hiddenSystemCategoryIds: params.nextHiddenSystemCategoryIds,
-        systemCategoryIconOverrides: params.nextSystemCategoryIconOverrides,
-        systemCategoryLabelOverrides: params.nextSystemCategoryLabelOverrides,
-      });
-    } catch (error) {
-      logLedgerBookCategorySyncError(error, {
-        bookId,
-        step: params.step,
-        type,
-      });
-    }
-  }
-
-  async function saveSharedCategoryOrder(nextCategoryOrderIds: string[]): Promise<boolean> {
-    if (!session.active) return false;
+  async function save(
+    step: string,
+    write: (current: Categories) => Promise<Partial<Categories>>,
+    queue = false,
+  ): Promise<boolean> {
+    if (!session.active || (!queue && session.pending > 0)) return false;
     if (!session.ready) {
       setIsLoadingCategories(true);
       setReloadRevision((revision) => revision + 1);
       return false;
     }
+    setIsSavingCategories(true);
     try {
       return await session.write(async () => {
         if (!session.active) return false;
+        const changes = await write(latest.current);
+        publish(changes);
+        return session.active;
+      });
+    } catch (error) {
+      logLedgerBookCategorySyncError(error, { bookId, type, step });
+      return false;
+    } finally {
+      if (session.active && session.pending === 0) setIsSavingCategories(false);
+    }
+  }
+
+  function saveSystemCategoryCustomizations(changes: Partial<SystemCategories>) {
+    return save("save_shared_system_category_customizations", async (current) => {
+      if (bookId) {
+        await replaceLedgerBookSystemCategoryCustomizations(bookId, type, {
+          ...current,
+          ...changes,
+        });
+      }
+      return changes;
+    });
+  }
+
+  return {
+    ...categories,
+    isLoadingCategories,
+    isSavingCategories,
+    saveSystemCategoryCustomizations,
+    saveHiddenSystemCategoryIds: (hiddenSystemCategoryIds: string[]) =>
+      saveSystemCategoryCustomizations({ hiddenSystemCategoryIds }),
+    saveCustomCategories: (customCategories: CategoryDefinition[]) =>
+      save("save_shared_custom_categories", async (current) => {
         if (bookId) {
           await replaceLedgerBookCustomCategories(
             bookId,
             type,
-            toStoredCustomCategories(latestCustomCategoriesRef.current),
-            nextCategoryOrderIds,
+            toStoredCustomCategories(customCategories),
+            current.categoryOrderIds,
           );
-          await replaceLedgerBookSystemCategoryCustomizations(bookId, type, {
-            categoryOrderIds: nextCategoryOrderIds,
-            hiddenSystemCategoryIds: latestHiddenSystemCategoryIdsRef.current,
-            systemCategoryIconOverrides: latestSystemCategoryIconOverridesRef.current,
-            systemCategoryLabelOverrides: latestSystemCategoryLabelOverridesRef.current,
-          });
         }
-        saveStoredCategoryOrderIds(type, nextCategoryOrderIds, storageScope);
-        if (!session.active) return false;
-        latestCategoryOrderIdsRef.current = nextCategoryOrderIds;
-        setCategoryOrderIds(nextCategoryOrderIds);
-        return true;
-      });
-    } catch (error) {
-      logLedgerBookCategorySyncError(error, { bookId, type, step: "save_shared_category_order" });
-      return false;
-    }
-  }
+        return { customCategories };
+      }),
+    saveCategoryOrderIds: (categoryOrderIds: string[]) =>
+      save(
+        "save_shared_category_order",
+        async (current) => {
+          if (bookId) {
+            await replaceLedgerBookCustomCategories(
+              bookId,
+              type,
+              toStoredCustomCategories(current.customCategories),
+              categoryOrderIds,
+            );
+            await replaceLedgerBookSystemCategoryCustomizations(bookId, type, {
+              ...current,
+              categoryOrderIds,
+            });
+          }
+          return { categoryOrderIds };
+        },
+        true,
+      ),
+  };
 }

@@ -1,7 +1,6 @@
-import { Linking, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { ActionButton } from "../components/ActionButton";
-import { AppFooterContentInset } from "../components/AppFooterContentInset";
-import { KeyboardAwareScrollView } from "../components/KeyboardAwareScrollView";
+import { SettingsPage } from "../components/appSettings/SettingsPage";
 import { SubscriptionBenefits } from "../components/SubscriptionBenefits";
 import { TextLinkButton } from "../components/TextLinkButton";
 import { LegalLinks } from "../constants/legal";
@@ -10,7 +9,7 @@ import { SubscriptionPageCopy } from "../constants/subscriptionPage";
 import { getSubscriptionPageStyles } from "../constants/subscriptionPageStyles";
 import { AppTextBreakProps } from "../constants/textLayout";
 import { useAppTheme } from "../hooks/useAppTheme";
-import { showNativeToast } from "../lib/nativeToast";
+import { openExternalLink } from "../lib/openExternalLink";
 
 type SubscriptionScreenProps = {
   hasAvailablePlusPackage: boolean;
@@ -29,77 +28,68 @@ export function SubscriptionScreen({
 }: SubscriptionScreenProps) {
   const styles = getSubscriptionPageStyles();
   useAppTheme();
-  const handleOpenLegalLink = async (url: string) => {
-    try {
-      await Linking.openURL(url);
-    } catch {
-      showNativeToast(SubscriptionPageCopy.linkError);
-    }
-  };
   return (
-    <View style={styles.screen}>
-      <KeyboardAwareScrollView contentContainerStyle={styles.content} style={styles.screen}>
-        <View style={styles.sections}>
-          <View style={styles.intro}>
-            <Text {...AppTextBreakProps} style={styles.headline}>
-              {SubscriptionPageCopy.headline}
-            </Text>
-            <Text {...AppTextBreakProps} style={styles.description}>
-              {SubscriptionPageCopy.description}
-            </Text>
-          </View>
-          <SubscriptionBenefits />
-          <View style={styles.plan}>
-            <View style={styles.planHeading}>
-              <Text style={styles.planTitle}>{SubscriptionPageCopy.planTitle}</Text>
-              <Text style={styles.description}>{SubscriptionPageCopy.billingSummary}</Text>
-            </View>
-            <Text {...AppTextBreakProps} style={plusPriceLabel ? styles.price : styles.description}>
-              {plusPriceLabel ?? SubscriptionMessages.priceUnavailable}
-            </Text>
-            {isPlusActive ? (
-              <Text style={styles.activeState}>{SubscriptionMessages.plusSummary}</Text>
-            ) : hasAvailablePlusPackage && plusPriceLabel ? (
-              <ActionButton
-                fullWidth
-                shape="capsule"
-                label={SubscriptionMessages.purchaseAction}
-                onPress={onPurchasePlus}
-                size="large"
-                variant="primary"
-              />
-            ) : (
-              <Text {...AppTextBreakProps} style={styles.description}>
-                {SubscriptionMessages.purchaseError}
-              </Text>
-            )}
-          </View>
-          <View style={styles.details}>
-            <Text {...AppTextBreakProps} style={styles.description}>
-              {SubscriptionMessages.renewalNotice}
-            </Text>
-            <View style={styles.legalLinks}>
-              <TextLinkButton
-                label={SubscriptionMessages.restoreAction}
-                onPress={onRestorePurchases}
-              />
-              <TextLinkButton
-                label={SubscriptionPageCopy.privacyAction}
-                onPress={() => {
-                  void handleOpenLegalLink(LegalLinks.privacyPolicyUrl);
-                }}
-              />
-              <TextLinkButton
-                label={SubscriptionPageCopy.termsAction}
-                onPress={() => {
-                  void handleOpenLegalLink(LegalLinks.termsOfUseUrl);
-                }}
-              />
-            </View>
-          </View>
+    <SettingsPage>
+      <View style={styles.intro}>
+        <Text {...AppTextBreakProps} style={styles.headline}>
+          {SubscriptionPageCopy.headline}
+        </Text>
+        <Text {...AppTextBreakProps} style={styles.description}>
+          {SubscriptionPageCopy.description}
+        </Text>
+      </View>
+      <SubscriptionBenefits />
+      <View style={styles.plan}>
+        <View style={styles.planHeading}>
+          <Text style={styles.planTitle}>{SubscriptionPageCopy.planTitle}</Text>
+          <Text style={styles.description}>{SubscriptionPageCopy.billingSummary}</Text>
         </View>
-        <AppFooterContentInset />
-      </KeyboardAwareScrollView>
-    </View>
+        <Text {...AppTextBreakProps} style={plusPriceLabel ? styles.price : styles.description}>
+          {plusPriceLabel ?? SubscriptionMessages.priceUnavailable}
+        </Text>
+        {isPlusActive ? (
+          <Text style={styles.activeState}>{SubscriptionMessages.plusSummary}</Text>
+        ) : hasAvailablePlusPackage && plusPriceLabel ? (
+          <ActionButton
+            fullWidth
+            shape="capsule"
+            label={SubscriptionMessages.purchaseAction}
+            onPress={onPurchasePlus}
+            size="large"
+            variant="primary"
+          />
+        ) : (
+          <Text {...AppTextBreakProps} style={styles.description}>
+            {SubscriptionMessages.purchaseError}
+          </Text>
+        )}
+      </View>
+      <View style={styles.details}>
+        <Text {...AppTextBreakProps} style={styles.description}>
+          {isPlusActive
+            ? SubscriptionMessages.activeRenewalNotice
+            : Platform.OS === "android"
+              ? SubscriptionMessages.androidRenewalNotice
+              : SubscriptionMessages.renewalNotice}
+        </Text>
+        <View style={styles.legalLinks}>
+          <TextLinkButton label={SubscriptionMessages.restoreAction} onPress={onRestorePurchases} />
+          <TextLinkButton
+            accessibilityRole="link"
+            label={SubscriptionPageCopy.privacyAction}
+            onPress={() => {
+              void openExternalLink(LegalLinks.privacyPolicyUrl);
+            }}
+          />
+          <TextLinkButton
+            accessibilityRole="link"
+            label={SubscriptionPageCopy.termsAction}
+            onPress={() => {
+              void openExternalLink(LegalLinks.termsOfUseUrl);
+            }}
+          />
+        </View>
+      </View>
+    </SettingsPage>
   );
 }

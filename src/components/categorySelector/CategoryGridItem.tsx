@@ -19,20 +19,13 @@ type CategoryGridItemProps = {
   category: CategoryDefinition;
   cellSize: number;
   isActive: boolean;
-  // onPressCategory: (category: CategoryDefinition) => void;
 };
 
-export function CategoryGridItem({
-  category,
-  cellSize,
-  isActive,
-  // onPressCategory,
-}: CategoryGridItemProps) {
+export function CategoryGridItem({ category, cellSize, isActive }: CategoryGridItemProps) {
   const styles = getStyles();
   useAppTheme();
   return (
     <View
-      // onPointerUp={() => onPressCategory(category)}
       style={[
         styles.option,
         isActive && styles.activeOption,

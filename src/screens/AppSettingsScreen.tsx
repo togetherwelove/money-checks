@@ -1,25 +1,17 @@
-import { SettingsGroup } from "../components/appSettings/SettingsGroup";
-import { SettingsRow } from "../components/appSettings/SettingsRow";
-import { getSettingsGroupStyles, SettingsGroupDesign } from "../constants/settingsGroupStyles";
-import { ThemeSettings, ThemeModeOptions } from "../constants/theme";
-import { getThemeMode, setThemeMode } from "../lib/appTheme";
-import { createThemeValue } from "../lib/appTheme";
-import { useAppTheme } from "../hooks/useAppTheme";
-import { type ReactNode, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { Feather } from "../components/AppIcons";
-import { CalendarSummaryBaseDayPickerModal } from "../components/appSettings/CalendarSummaryBaseDayPickerModal";
-
-import { AppFooterContentInset } from "../components/AppFooterContentInset";
-import { KeyboardAwareScrollView } from "../components/KeyboardAwareScrollView";
+import type { ReactNode } from "react";
 import { CalendarHeatmapSetting } from "../components/appSettings/CalendarHeatmapSetting";
-import { ExpenseTextColorSelector } from "../components/appSettings/ExpenseTextColorSelector";
-import { SettingsValueSelector } from "../components/appSettings/SettingsValueSelector";
-import { AppSettingsCopy, AppSettingsUi } from "../constants/appSettings";
+import { PreferenceField, PreferenceList } from "../components/appSettings/PreferenceControls";
+import {
+  SettingsValueSelector,
+  SummaryBaseDaySetting,
+} from "../components/appSettings/SettingsValueSelector";
+import { AppSettingsCopy } from "../constants/appSettings";
 import { type CalendarSummaryMode, CalendarSummaryModes } from "../constants/calendarSummary";
-import { getAppColors } from "../constants/colors";
-import { SettingValueActionStyle } from "../constants/uiStyles";
+import { ExpenseTextColorOptions } from "../constants/expenseTextColor";
+import { ThemeModeOptions, ThemeSettings } from "../constants/theme";
 import { useExpenseTextColor } from "../contexts/ExpenseTextColorContext";
+import { useAppTheme } from "../hooks/useAppTheme";
+import { getThemeMode, setThemeMode } from "../lib/appTheme";
 
 export type AppSettingsScreenProps = {
   calendarSummaryBaseDay: number | null;
@@ -42,93 +34,37 @@ export function AppSettingsScreen({
   onToggleCalendarHeatmap,
   screenTitle,
 }: AppSettingsScreenProps) {
-  const styles = getStyles();
   useAppTheme();
   const expenseTextColor = useExpenseTextColor();
-  const [isSummaryBaseDayPickerOpen, setIsSummaryBaseDayPickerOpen] = useState(false);
-  const isSelectedMonthSummaryMode = calendarSummaryMode === CalendarSummaryModes.selectedMonth;
   return (
-    <KeyboardAwareScrollView contentContainerStyle={styles.content} style={styles.screen}>
-      {screenTitle}
-      <View style={styles.sections}>
-        <SettingsGroup>
-          <SettingsRow
-            label={ThemeSettings.title}
-            trailing={
-              <SettingsValueSelector
-                value={getThemeMode()}
-                options={ThemeModeOptions}
-                onChange={setThemeMode}
-              />
-            }
-          />
-        </SettingsGroup>
-        {isSelectedMonthSummaryMode ? (
-          <SettingsGroup>
-            <SettingsRow
-              label={AppSettingsCopy.summaryBaseDayTitle}
-              onPress={() => setIsSummaryBaseDayPickerOpen(true)}
-              trailing={
-                <View style={SettingValueActionStyle}>
-                  <Text style={getSettingsGroupStyles().value}>
-                    {calendarSummaryBaseDay
-                      ? `${calendarSummaryBaseDay}일`
-                      : AppSettingsCopy.summaryBaseDayPlaceholder}
-                  </Text>
-                  <Feather
-                    color={getAppColors().mutedStrongText}
-                    name="chevron-down"
-                    size={AppSettingsUi.selectionChevronIconSize}
-                  />
-                </View>
-              }
-            />
-          </SettingsGroup>
-        ) : null}
-        <SettingsGroup description={AppSettingsCopy.expenseTextColorDescription}>
-          <SettingsRow
-            label={AppSettingsCopy.expenseTextColorTitle}
-            trailing={
-              <ExpenseTextColorSelector
-                mode={expenseTextColor.mode}
-                onChange={expenseTextColor.updateMode}
-              />
-            }
-          />
-        </SettingsGroup>
-        <SettingsGroup description={AppSettingsCopy.heatmapDescription}>
-          <View style={getSettingsGroupStyles().singleLineField}>
-            <CalendarHeatmapSetting
-              isPlusActive={isPlusActive}
-              isEnabled={isCalendarHeatmapEnabled}
-              onToggle={onToggleCalendarHeatmap}
-              onOpenSubscription={onOpenSubscription}
-            />
-          </View>
-        </SettingsGroup>
-        <AppFooterContentInset />
-      </View>
-      <CalendarSummaryBaseDayPickerModal
-        baseDay={calendarSummaryBaseDay}
-        isOpen={isSummaryBaseDayPickerOpen}
-        onClose={() => setIsSummaryBaseDayPickerOpen(false)}
-        onSelect={(day) => {
-          onChangeCalendarSummaryBaseDay(day);
-          setIsSummaryBaseDayPickerOpen(false);
-        }}
+    <PreferenceList screenTitle={screenTitle}>
+      <SettingsValueSelector
+        label={ThemeSettings.title}
+        value={getThemeMode()}
+        options={ThemeModeOptions}
+        onChange={setThemeMode}
       />
-    </KeyboardAwareScrollView>
+      {calendarSummaryMode === CalendarSummaryModes.selectedMonth ? (
+        <SummaryBaseDaySetting
+          value={calendarSummaryBaseDay}
+          onChange={onChangeCalendarSummaryBaseDay}
+        />
+      ) : null}
+      <SettingsValueSelector
+        label={AppSettingsCopy.expenseTextColorTitle}
+        description={AppSettingsCopy.expenseTextColorDescription}
+        value={expenseTextColor.mode}
+        options={ExpenseTextColorOptions}
+        onChange={expenseTextColor.updateMode}
+      />
+      <PreferenceField description={AppSettingsCopy.heatmapDescription}>
+        <CalendarHeatmapSetting
+          isPlusActive={isPlusActive}
+          isEnabled={isCalendarHeatmapEnabled}
+          onToggle={onToggleCalendarHeatmap}
+          onOpenSubscription={onOpenSubscription}
+        />
+      </PreferenceField>
+    </PreferenceList>
   );
 }
-
-const getStyles = createThemeValue(() =>
-  StyleSheet.create({
-    sections: getSettingsGroupStyles().sections,
-    content: {
-      ...getSettingsGroupStyles().page,
-      paddingTop: SettingsGroupDesign.pageTopPadding,
-      paddingBottom: AppSettingsUi.contentBottomPadding,
-    },
-    screen: { flex: 1, backgroundColor: getAppColors().screenBackground },
-  }),
-);

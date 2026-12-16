@@ -1,9 +1,5 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
-import {
-  DEFAULT_MEMBER_DISPLAY_NAME,
-  DELETED_MEMBER_DISPLAY_NAME,
-} from "../../constants/ledgerDisplay";
-import { LedgerRealtimeConfig } from "../../constants/ledgerQueries";
+import { LedgerQueryConfig, LedgerRealtimeConfig } from "../../constants/ledgerQueries";
 import { resolveLedgerEntryTargetMemberId } from "../../lib/ledgerEntryMetadata";
 import {
   type LedgerEntryRealtimePayload,
@@ -11,8 +7,6 @@ import {
   resolveDeletedLedgerEntryId,
   subscribeToLedgerEntryChanges,
 } from "../../lib/ledgerEntryRealtime";
-import { logAppError } from "../../lib/logAppError";
-import { fetchProfileDisplayName } from "../../lib/profiles";
 import { mapLedgerEntryRow } from "../../utils/ledgerMapper";
 import { updateBookEntryCache } from "./bookEntryCache";
 import {
@@ -20,17 +14,28 @@ import {
   upsertEntryInCachedMonth,
   type LedgerEntryCache,
 } from "./ledgerEntryCache";
+import { createRealtimeMemberNames } from "./realtimeMemberNames";
 
 export function useLedgerEntryRealtimeCache(
   activeBookId: string | null,
   setEntryCacheByBookId: Dispatch<SetStateAction<Record<string, LedgerEntryCache>>>,
   refreshLedgerRef: RefObject<((invalidateCachedMonths?: boolean) => Promise<void>) | null>,
+  invalidateSummary: () => void,
 ) {
   useEffect(() => {
     if (!activeBookId) {
       return;
     }
 
+    let disposed = false;
+    let memberNames: ReturnType<typeof createRealtimeMemberNames> | null = null;
+    let summaryTimer: ReturnType<typeof setTimeout> | null = null;
+    const cancelPendingChanges = () => {
+      if (summaryTimer !== null) clearTimeout(summaryTimer);
+      summaryTimer = null;
+      memberNames?.dispose();
+      memberNames = null;
+    };
     const handleLedgerEntryChange = async (payload: LedgerEntryRealtimePayload) => {
       if (payload.eventType === "DELETE") {
         const deletedEntryId = resolveDeletedLedgerEntryId(payload);
@@ -49,16 +54,15 @@ export function useLedgerEntryRealtimeCache(
       const changedRow = resolveChangedLedgerEntryRow(payload);
       const authorUserId = changedRow.user_id;
       const targetMemberUserId = resolveLedgerEntryTargetMemberId(changedRow);
-      const authorName = await resolveRealtimeMemberDisplayName({
-        entryId: changedRow.id,
-        step: "load_entry_author_name",
-        userId: authorUserId,
-      });
-      const targetMemberName = await resolveRealtimeMemberDisplayName({
-        entryId: changedRow.id,
-        step: "load_entry_target_member_name",
-        userId: targetMemberUserId,
-      });
+      const names = (memberNames ??= createRealtimeMemberNames());
+      const authorName = await names.resolve(authorUserId, changedRow.id, "load_entry_author_name");
+      if (names.signal.aborted) return;
+      const targetMemberName = await names.resolve(
+        targetMemberUserId,
+        changedRow.id,
+        "load_entry_target_member_name",
+      );
+      if (names.signal.aborted) return;
 
       setEntryCacheByBookId((currentCacheByBookId) =>
         updateBookEntryCache(currentCacheByBookId, activeBookId, (currentCache) => {
@@ -83,40 +87,28 @@ export function useLedgerEntryRealtimeCache(
       );
     };
 
-    return subscribeToLedgerEntryChanges({
+    const unsubscribe = subscribeToLedgerEntryChanges({
       bookId: activeBookId,
       channelScope: LedgerRealtimeConfig.calendarChannelScope,
+      onPause: cancelPendingChanges,
       onResync: () => {
         void refreshLedgerRef.current?.(true);
       },
       onChange: (payload) => {
+        if (disposed) return;
+        if (summaryTimer === null) {
+          summaryTimer = setTimeout(() => {
+            summaryTimer = null;
+            invalidateSummary();
+          }, LedgerQueryConfig.realtimeRefreshDelayMs);
+        }
         void handleLedgerEntryChange(payload);
       },
     });
-  }, [activeBookId]);
-
-  async function resolveRealtimeMemberDisplayName({
-    entryId,
-    step,
-    userId,
-  }: {
-    entryId: string;
-    step: string;
-    userId: string | null;
-  }): Promise<string> {
-    if (!userId) {
-      return DELETED_MEMBER_DISPLAY_NAME;
-    }
-
-    try {
-      return (await fetchProfileDisplayName(userId)).trim() || DEFAULT_MEMBER_DISPLAY_NAME;
-    } catch (error) {
-      logAppError("LedgerEntries", error, {
-        entryId,
-        step,
-        userId,
-      });
-      return DEFAULT_MEMBER_DISPLAY_NAME;
-    }
-  }
+    return () => {
+      disposed = true;
+      cancelPendingChanges();
+      unsubscribe();
+    };
+  }, [activeBookId, invalidateSummary]);
 }

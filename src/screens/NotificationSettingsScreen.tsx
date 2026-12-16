@@ -1,14 +1,15 @@
+import { Fragment, type ReactNode } from "react";
+import { Linking, Text, View } from "react-native";
+import { NotificationThresholdField } from "../components/accountScreen/NotificationThresholdField";
+import {
+  PreferenceField,
+  PreferenceList,
+  PreferenceToggle,
+  PreferenceValue,
+} from "../components/appSettings/PreferenceControls";
 import { getSettingsGroupStyles } from "../constants/settingsGroupStyles";
-import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
-import type { ReactNode } from "react";
-import { Linking, StyleSheet, Text } from "react-native";
-import { getMenuStyles } from "../constants/menuStyles";
-
-import { AppFooterContentInset } from "../components/AppFooterContentInset";
-import { KeyboardAwareScrollView } from "../components/KeyboardAwareScrollView";
-import { NotificationSettingsCard } from "../components/accountScreen/NotificationSettingsCard";
-import { getAppColors } from "../constants/colors";
+import { NotificationUiCopy } from "../notifications/config/notificationCopy";
 import { PushNotificationCopy } from "../notifications/config/pushNotificationCopy";
 import type { NotificationPermissionState } from "../lib/notifications/pushNotifications";
 import type {
@@ -35,63 +36,65 @@ export type NotificationSettingsScreenProps = {
   screenTitle: ReactNode;
 };
 
-export function NotificationSettingsScreen({
-  showNotificationSettings,
-  notificationPermissionLabel,
-  notificationPermissionState,
-  notificationPreferenceGroups,
-  notificationStatusMessage,
-  onChangeNotificationThresholdEnabled,
-  onChangeNotificationThresholdPeriod,
-  onChangeNotificationThreshold,
-  onRequestNotificationPermission,
-  onToggleNotificationPreference,
-  screenTitle,
-}: NotificationSettingsScreenProps) {
-  const styles = getStyles();
+export function NotificationSettingsScreen(props: NotificationSettingsScreenProps) {
   useAppTheme();
-  const handleOpenNotificationPermission = () => {
-    if (notificationPermissionState === "default") {
-      void onRequestNotificationPermission();
-      return;
-    }
+  const { notificationPermissionState: permission, showNotificationSettings, screenTitle } = props;
+  const styles = getSettingsGroupStyles();
 
-    void Linking.openSettings();
+  if (!showNotificationSettings) {
+    return (
+      <PreferenceList screenTitle={screenTitle}>
+        <PreferenceField description={props.notificationStatusMessage ?? undefined}>
+          <View style={styles.singleLineField}>
+            <Text style={styles.description}>{PushNotificationCopy.permissionUnsupported}</Text>
+          </View>
+        </PreferenceField>
+      </PreferenceList>
+    );
+  }
+
+  const openPermission = () => {
+    if (permission === "default") void props.onRequestNotificationPermission();
+    else void Linking.openSettings();
   };
 
   return (
-    <KeyboardAwareScrollView contentContainerStyle={styles.content} style={styles.screen}>
-      {screenTitle}
-      {showNotificationSettings ? (
-        <NotificationSettingsCard
-          onChangeThresholdEnabled={onChangeNotificationThresholdEnabled}
-          onChangeThresholdPeriod={onChangeNotificationThresholdPeriod}
-          onChangeThresholdValue={onChangeNotificationThreshold}
-          onOpenDeviceNotificationSettings={handleOpenNotificationPermission}
-          onTogglePreference={onToggleNotificationPreference}
-          permissionLabel={notificationPermissionLabel}
-          permissionState={notificationPermissionState}
-          preferenceGroups={notificationPreferenceGroups}
-          statusMessage={notificationStatusMessage}
-        />
-      ) : (
-        <Text style={getMenuStyles().description}>
-          {PushNotificationCopy.permissionUnsupported}
-        </Text>
-      )}
-      <AppFooterContentInset />
-    </KeyboardAwareScrollView>
+    <PreferenceList screenTitle={screenTitle}>
+      <PreferenceValue
+        label={NotificationUiCopy.permissionSectionTitle}
+        value={props.notificationPermissionLabel}
+        description={props.notificationStatusMessage ?? undefined}
+        onPress={permission === "granted" ? undefined : openPermission}
+      />
+      {props.notificationPreferenceGroups.map(({ id, items, thresholdSettings }) => (
+        <Fragment key={id}>
+          {thresholdSettings ? (
+            <PreferenceField>
+              <View style={styles.singleLineField}>
+                <NotificationThresholdField
+                  settings={thresholdSettings}
+                  onChangePeriod={props.onChangeNotificationThresholdPeriod}
+                  onChangeValue={(value) =>
+                    props.onChangeNotificationThreshold(thresholdSettings.selectedKey, value)
+                  }
+                  onToggleEnabled={props.onChangeNotificationThresholdEnabled}
+                />
+              </View>
+            </PreferenceField>
+          ) : null}
+          {items.map((item) => (
+            <PreferenceToggle
+              key={item.type}
+              label={item.label}
+              description={item.helpMessage}
+              value={item.enabled}
+              onChange={(enabled) =>
+                props.onToggleNotificationPreference(item.eventTypes ?? item.type, enabled)
+              }
+            />
+          ))}
+        </Fragment>
+      ))}
+    </PreferenceList>
   );
 }
-
-const getStyles = createThemeValue(() =>
-  StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: getAppColors().screenBackground,
-    },
-    content: {
-      ...getSettingsGroupStyles().page,
-    },
-  }),
-);

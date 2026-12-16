@@ -29,6 +29,7 @@ export function EntryComposerHeader({
   saving = false,
   actionDisabled = false,
   actionLabel,
+  actionRef,
   onAction,
   onClose,
 }: EntryComposerHeaderProps) {
@@ -84,21 +85,23 @@ export function EntryComposerHeader({
         </Host>
       )}
       {onAction ? (
-        <Host style={styles.button} colorScheme="light" seedColor={AppColors.primary}>
-          <FilledIconButton
-            enabled={!actionDisabled && !saving}
-            modifiers={[semantics({ contentDescription: actionLabel })]}
-            onClick={() => {
-              if (!actionDisabled && !saving) onAction();
-            }}
-          >
-            {saving ? (
-              <CircularProgressIndicator modifiers={[size(Ui.sheetIconSize, Ui.sheetIconSize)]} />
-            ) : (
-              <Icon source={checkIcon} size={Ui.sheetIconSize} contentDescription={actionLabel} />
-            )}
-          </FilledIconButton>
-        </Host>
+        <View ref={actionRef} collapsable={!actionRef} style={styles.button}>
+          <Host style={styles.button} colorScheme="light" seedColor={AppColors.primary}>
+            <FilledIconButton
+              enabled={!actionDisabled && !saving}
+              modifiers={[semantics({ contentDescription: actionLabel })]}
+              onClick={() => {
+                if (!actionDisabled && !saving) onAction();
+              }}
+            >
+              {saving ? (
+                <CircularProgressIndicator modifiers={[size(Ui.sheetIconSize, Ui.sheetIconSize)]} />
+              ) : (
+                <Icon source={checkIcon} size={Ui.sheetIconSize} contentDescription={actionLabel} />
+              )}
+            </FilledIconButton>
+          </Host>
+        </View>
       ) : (
         <View style={styles.button} />
       )}

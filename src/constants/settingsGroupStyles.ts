@@ -1,5 +1,6 @@
 import { AppFontSize, AppLineHeight } from "./typography";
-import { ResponsivePageContentStyle } from "./uiStyles";
+import { ResponsivePageContentStyle, SettingValueActionStyle } from "./uiStyles";
+import { NotificationBadgeUi } from "./notificationBadges";
 import { MenuDesign } from "./menuDesign";
 import { StyleSheet } from "react-native";
 import { createThemeValue } from "../lib/appTheme";
@@ -22,18 +23,16 @@ export const SettingsGroupDesign = {
   fieldMinHeight: INPUT_HEIGHT,
   multilineMinHeight: 112,
   compactValueFontSize: AppFontSize.body,
-  heroFontSize: AppFontSize.display,
-  heroLineHeight: AppLineHeight.display,
   borderWidth: GROUP_BORDER_WIDTH,
   horizontalPadding: 18,
   verticalPadding: 16,
   rowMinHeight: SINGLE_LINE_CONTENT_HEIGHT,
+  disabledOpacity: 0.64,
   iconSize: 22,
   contentGap: 14,
   textGap: 4,
   sectionGap: 28,
   titleGap: 8,
-  titleFontSize: AppFontSize.body,
   countFontSize: AppFontSize.caption,
   countLineHeight: AppLineHeight.caption,
   labelFontSize: AppFontSize.label,
@@ -42,8 +41,19 @@ export const SettingsGroupDesign = {
   descriptionLineHeight: AppLineHeight.body,
 } as const;
 
-export const getSettingsGroupStyles = createThemeValue(() =>
-  StyleSheet.create({
+export const getSettingsGroupStyles = createThemeValue(() => {
+  const divider = { height: StyleSheet.hairlineWidth, backgroundColor: getAppColors().border };
+  const inlineRow = {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: SettingsGroupDesign.rowMinHeight,
+    paddingVertical: SettingsGroupDesign.rowVerticalPadding,
+    gap: SettingsGroupDesign.contentGap,
+  } as const;
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: getAppColors().screenBackground },
+    pageStretch: { flexGrow: 1 },
     page: {
       ...ResponsivePageContentStyle,
       paddingHorizontal: MenuDesign.horizontalPadding,
@@ -52,17 +62,33 @@ export const getSettingsGroupStyles = createThemeValue(() =>
     },
     section: { gap: SettingsGroupDesign.titleGap, alignSelf: "stretch", minWidth: 0 },
     sections: { gap: SettingsGroupDesign.sectionGap },
+    linkRow: {
+      flexDirection: "row",
+      justifyContent: "center",
+      alignItems: "center",
+      flexWrap: "wrap",
+      columnGap: SettingsGroupDesign.contentGap,
+      rowGap: SettingsGroupDesign.titleGap,
+    },
     count: {
       color: getAppColors().mutedStrongText,
       fontSize: SettingsGroupDesign.countFontSize,
       includeFontPadding: false,
       lineHeight: SettingsGroupDesign.countLineHeight,
     },
+    headingRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: SettingsGroupDesign.titleGap,
+      paddingHorizontal: SettingsGroupDesign.horizontalPadding,
+    },
+    listInset: { paddingHorizontal: SettingsGroupDesign.horizontalPadding },
     heading: {
       color: getAppColors().mutedText,
       fontSize: SettingsGroupDesign.labelFontSize,
       lineHeight: SettingsGroupDesign.labelLineHeight,
-      paddingHorizontal: SettingsGroupDesign.horizontalPadding,
+      flexShrink: 1,
     },
     card: {
       backgroundColor: getAppColors().surface,
@@ -77,10 +103,8 @@ export const getSettingsGroupStyles = createThemeValue(() =>
       paddingHorizontal: SettingsGroupDesign.horizontalPadding,
       paddingVertical: SettingsGroupDesign.singleLineFieldVerticalPadding,
     },
-    divider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: getAppColors().border,
-    },
+    innerDivider: divider,
+    divider: { ...divider, marginStart: SettingsGroupDesign.horizontalPadding },
     body: {
       paddingHorizontal: SettingsGroupDesign.horizontalPadding,
       paddingVertical: SettingsGroupDesign.verticalPadding,
@@ -108,17 +132,18 @@ export const getSettingsGroupStyles = createThemeValue(() =>
       height: StyleSheet.hairlineWidth,
       backgroundColor: getAppColors().border,
     },
-    leadingValue: {
-      color: getAppColors().text,
-      fontSize: SettingsGroupDesign.labelFontSize,
-      lineHeight: SettingsGroupDesign.labelLineHeight,
-    },
-    labelRow: { flexDirection: "row", alignItems: "center", gap: SettingsGroupDesign.textGap },
     accessoryLabel: { flexShrink: 1 },
-    rightAlignedLabel: { textAlign: "right" },
-    content: { flex: 1, minWidth: 0, gap: SettingsGroupDesign.textGap },
-    trailing: { flexShrink: 1, alignItems: "flex-end" },
+    labelRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: SettingsGroupDesign.textGap,
+    },
+    content: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: SettingsGroupDesign.textGap },
+    valueRow: { flexWrap: "wrap", rowGap: SettingsGroupDesign.textGap },
+    valueAction: { ...SettingValueActionStyle, flexShrink: 1, minWidth: 0, marginStart: "auto" },
     value: {
+      flexShrink: 1,
       color: getAppColors().mutedText,
       fontSize: SettingsGroupDesign.labelFontSize,
       lineHeight: SettingsGroupDesign.labelLineHeight,
@@ -135,17 +160,14 @@ export const getSettingsGroupStyles = createThemeValue(() =>
       borderWidth: 0,
     },
     pressed: { backgroundColor: getAppColors().surfaceMuted },
+    disabled: { opacity: SettingsGroupDesign.disabledOpacity },
+    selectedLabel: { color: getAppColors().primary },
     destructive: { color: getAppColors().expense },
+    inlineRow,
     row: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      borderBottomWidth: 0,
+      ...inlineRow,
       backgroundColor: getAppColors().surface,
-      minHeight: SettingsGroupDesign.rowMinHeight,
       paddingHorizontal: SettingsGroupDesign.horizontalPadding,
-      paddingVertical: SettingsGroupDesign.rowVerticalPadding,
-      gap: SettingsGroupDesign.contentGap,
     },
     label: {
       color: getAppColors().text,
@@ -165,7 +187,22 @@ export const getSettingsGroupStyles = createThemeValue(() =>
       fontSize: SettingsGroupDesign.descriptionFontSize,
       lineHeight: SettingsGroupDesign.descriptionLineHeight,
     },
-    textBlock: { gap: SettingsGroupDesign.textGap },
-    leadingIconSpace: { width: SettingsGroupDesign.iconSize },
-  }),
-);
+    buttonContent: {
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "stretch",
+      gap: SettingsGroupDesign.contentGap,
+    },
+    iconSlot: {
+      width: SettingsGroupDesign.iconSize,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    notificationDot: {
+      width: NotificationBadgeUi.bookSwitcherDotSize,
+      height: NotificationBadgeUi.bookSwitcherDotSize,
+      borderRadius: NotificationBadgeUi.bookSwitcherDotSize / 2,
+      backgroundColor: getAppColors().expense,
+    },
+  });
+});

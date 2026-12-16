@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
 
+import { LedgerQueryConfig } from "../constants/ledgerQueries";
 import { NotificationBadgeDatabase } from "../constants/notificationBadges";
+import { subscribeInForeground } from "../lib/foregroundChannel";
 import { logAppError } from "../lib/logAppError";
 import {
   type NotificationBadgeScope,
@@ -14,7 +15,6 @@ import {
   resolveSnapshotAfterReadingScope,
   writeCachedNotificationBadgeSnapshot,
 } from "../lib/notifications/notificationBadges";
-import { supabase } from "../lib/supabase";
 
 type NotificationBadgesState = {
   hasResolved: boolean;
@@ -34,7 +34,13 @@ export function useNotificationBadges(userId: string): NotificationBadgesState {
   );
   const [hasResolved, setHasResolved] = useState(cachedSnapshotRef.current !== null);
   const [syncRevision, setSyncRevision] = useState(0);
-  const latestRefreshIdRef = useRef(0);
+  const reads = useRef<{
+    userId: string;
+    controller: AbortController;
+    pending: Promise<void> | null;
+    queued: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
   const activeMarkKeysRef = useRef(new Set<string>());
 
   const applySnapshot = useCallback(
@@ -48,27 +54,36 @@ export function useNotificationBadges(userId: string): NotificationBadgesState {
   );
 
   const refresh = useCallback(async () => {
-    const refreshId = latestRefreshIdRef.current + 1;
-    latestRefreshIdRef.current = refreshId;
-
-    try {
-      const nextSnapshot = await fetchNotificationBadgeSnapshot();
-      if (refreshId !== latestRefreshIdRef.current) {
-        return;
-      }
-
-      applySnapshot(nextSnapshot);
-    } catch (error) {
-      if (refreshId !== latestRefreshIdRef.current) {
-        return;
-      }
-
-      setHasResolved(true);
-      logAppError("NotificationBadges", error, {
-        step: "fetch_notification_badge_state",
-      });
+    const current = reads.current;
+    if (!current || current.userId !== userId) return;
+    if (current.timer !== null) {
+      clearTimeout(current.timer);
+      current.timer = null;
     }
-  }, [applySnapshot]);
+    if (current.pending) {
+      current.queued = true;
+      return current.pending;
+    }
+
+    const { signal } = current.controller;
+    const load = async () => {
+      do {
+        current.queued = false;
+        try {
+          const nextSnapshot = await fetchNotificationBadgeSnapshot(signal);
+          if (!signal.aborted && !current.queued) applySnapshot(nextSnapshot);
+        } catch (error) {
+          if (signal.aborted || current.queued) continue;
+          setHasResolved(true);
+          logAppError("NotificationBadges", error, { step: "fetch_notification_badge_state" });
+        }
+      } while (current.queued && !signal.aborted);
+      current.pending = null;
+    };
+
+    current.pending = load();
+    return current.pending;
+  }, [applySnapshot, userId]);
 
   const markRead = useCallback(
     async (bookId: string, scope: NotificationBadgeScope) => {
@@ -112,76 +127,83 @@ export function useNotificationBadges(userId: string): NotificationBadgesState {
   );
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    const current = {
+      userId,
+      controller: new AbortController(),
+      pending: null,
+      queued: false,
+      timer: null as ReturnType<typeof setTimeout> | null,
+    };
+    reads.current = current;
+    const unsubscribe = subscribeInForeground(
+      `notification-badges-${userId}`,
+      (channel, isCurrent) => {
+        // One badge read per burst, even when each entry also emits a read receipt.
+        const scheduleRead = (delayMs: number) => {
+          if (!isCurrent() || current.timer !== null) return;
+          current.timer = setTimeout(() => {
+            current.timer = null;
+            void refresh();
+          }, delayMs);
+        };
+        const scheduleRefresh = () => scheduleRead(LedgerQueryConfig.realtimeRefreshDelayMs);
+        scheduleRead(LedgerQueryConfig.badgeWarmupDelayMs);
+        channel
+          .on(
+            "postgres_changes",
+            {
+              event: "INSERT",
+              filter: `user_id=eq.${userId}`,
+              schema: "public",
+              table: NotificationBadgeDatabase.entryReadStatesTable,
+            },
+            scheduleRefresh,
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: NotificationBadgeDatabase.ledgerEntriesTable,
+            },
+            scheduleRefresh,
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: NotificationBadgeDatabase.joinRequestsTable,
+            },
+            scheduleRefresh,
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              filter: `user_id=eq.${userId}`,
+              schema: "public",
+              table: NotificationBadgeDatabase.readStatesTable,
+            },
+            scheduleRefresh,
+          )
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") scheduleRefresh();
+          });
 
-  useEffect(() => {
-    const channel = supabase
-      .channel(`notification-badges-${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          filter: `user_id=eq.${userId}`,
-          schema: "public",
-          table: NotificationBadgeDatabase.entryReadStatesTable,
-        },
-        () => {
-          void refresh();
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: NotificationBadgeDatabase.ledgerEntriesTable,
-        },
-        () => {
-          void refresh();
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: NotificationBadgeDatabase.joinRequestsTable,
-        },
-        () => {
-          void refresh();
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          filter: `user_id=eq.${userId}`,
-          schema: "public",
-          table: NotificationBadgeDatabase.readStatesTable,
-        },
-        () => {
-          void refresh();
-        },
-      )
-      .subscribe();
+        return () => {
+          if (current.timer !== null) clearTimeout(current.timer);
+          current.timer = null;
+        };
+      },
+    );
 
     return () => {
-      void supabase.removeChannel(channel);
+      unsubscribe();
+      current.controller.abort();
+      reads.current = null;
     };
   }, [refresh, userId]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") {
-        void refresh();
-      }
-    });
-
-    return () => {
-      subscription.remove();
-    };
-  }, [refresh]);
 
   return {
     hasResolved,

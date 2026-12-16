@@ -2,11 +2,11 @@
   "name": "money-checks-password-reset-web",
   "private": true,
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "scripts": {
     "start": "expo start --web",
-    "export": "expo export --platform web",
-    "deploy": "npx eas-cli deploy",
+    "export": "expo export --platform web && node scripts/asset-links.cjs",
+    "deploy": "pnpm run export && npx eas-cli deploy",
     "type-check": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

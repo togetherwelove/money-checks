@@ -18,11 +18,17 @@ function setup() {
         return memo.current.callback;
       },
     },
-    "src/lib/ledgerEntries.ts": {
-      fetchEnrichedLedgerEntryRows: async (_, query) => {
-        summaryRequests.push(query);
-        return [];
+    "src/lib/supabase.ts": {
+      supabase: {
+        rpc: (_, params) => ({
+          abortSignal(signal) {
+            summaryRequests.push({ signal, searchQuery: params.p_search });
+            return { returns: async () => ({ data: [] }) };
+          },
+        }),
       },
+    },
+    "src/lib/ledgerEntries.ts": {
       fetchLedgerEntriesPage: (bookId, query) =>
         new Promise((resolve, reject) => {
           requests.push({ bookId, query, resolve, reject });
@@ -49,6 +55,7 @@ function setup() {
   return {
     params,
     summaryRequests,
+    pause: () => subscription.onPause(),
     resync: async () => {
       subscription.onResync();
       await new Promise((resolve) => setTimeout(resolve, LedgerQueryConfig.realtimeRefreshDelayMs));
@@ -90,6 +97,50 @@ test("each search starts one totals query and explicit refresh still reloads tot
   ui.requests.at(-1).resolve({ entries: [], hasMore: false, nextCursor: null });
   await refresh;
   ui.unmount();
+});
+
+test("backgrounding cancels a scheduled list refresh without affecting the next resync", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ui = setup();
+  ui.params.searchQuery = "점심";
+  ui.render();
+  const beforePause = ui.resync();
+  ui.pause();
+  t.mock.timers.runAll();
+  await beforePause;
+  ui.render();
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.summaryRequests.length, 1);
+  const resumed = ui.resync();
+  t.mock.timers.runAll();
+  await resumed;
+  ui.render();
+  assert.equal(ui.requests.length, 2);
+  assert.equal(ui.summaryRequests.length, 2);
+  ui.unmount();
+});
+
+test("filter changes keep one channel per book and resync only the latest query", async () => {
+  const ui = setup();
+  ui.render();
+  const previous = ui.resync();
+  for (const value of ["점", "점심", "점심 식사"]) {
+    ui.params.searchQuery = value;
+    ui.render();
+  }
+  await previous;
+  assert.equal(ui.unsubscribed(), 0);
+  assert.equal(ui.requests.length, 4);
+  await ui.resync();
+  ui.render();
+  assert.equal(ui.requests.length, 5);
+  assert.equal(ui.requests.at(-1).query.searchQuery, "점심 식사");
+  assert.equal(ui.summaryRequests.at(-1).searchQuery, "점심 식사");
+  ui.params.activeBookId = "second";
+  ui.render();
+  assert.equal(ui.unsubscribed(), 1);
+  ui.unmount();
+  assert.equal(ui.unsubscribed(), 2);
 });
 
 test("member-only filtering paginates and changing members cancels old totals and late rows", async () => {

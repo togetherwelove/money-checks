@@ -192,8 +192,7 @@ export function useLedgerNotifications(userId: string): LedgerNotificationsState
         return;
       }
 
-      logAppError("LedgerNotifications", error, {
-        bookId,
+      logAppError("LedgerNotifications", {
         eventType: event.type,
         step: "send_push_notification_to_book_members",
       });

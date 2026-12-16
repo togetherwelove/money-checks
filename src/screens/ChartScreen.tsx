@@ -15,6 +15,7 @@ import { getCompactLabelTextStyle } from "../constants/uiStyles";
 import { CompactTextProps } from "../constants/textLayout";
 
 type ChartScreenProps = {
+  tutorial?: ReactNode;
   renderScreenTitle: (titleLabel: string) => ReactNode;
   showsBannerAd: boolean;
   reservesBannerAdSpace?: boolean;
@@ -23,6 +24,7 @@ type ChartScreenProps = {
 };
 
 export function ChartScreen({
+  tutorial,
   onOpenReportCategoryEntries,
   renderScreenTitle,
   showsBannerAd,
@@ -82,7 +84,9 @@ export function ChartScreen({
       state.isLoadingChartEntries ||
       (state.currentChartMonth.scope === "all" && state.isLoadingTotalSummary) ? (
         <ScreenLoadingOverlay />
-      ) : null}
+      ) : (
+        tutorial
+      )}
     </View>
   );
 }

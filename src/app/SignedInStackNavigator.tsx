@@ -1,6 +1,7 @@
 import { getSupportContactSheetOptions } from "./supportContactSheetOptions";
 import { chartDetailOptions, homeSheetOptions } from "./homeSheetOptions";
 import { ChartMonthTitle } from "../components/chartScreen/ChartMonthTitle";
+import { ScreenTutorial } from "../components/tutorial/ScreenTutorial";
 import { primaryHeaderOptions } from "./primaryHeaderOptions";
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
@@ -36,7 +37,6 @@ import { AllMenuScreen } from "../screens/AllMenuScreen";
 import { AssetsScreen } from "../screens/AssetsScreen";
 import { AppSettingsScreen } from "../screens/AppSettingsScreen";
 import { ChartScreen } from "../screens/ChartScreen";
-import { EntryNativeSheetScreen } from "../screens/EntryNativeSheetScreen";
 import { HelpFaqScreen } from "../screens/HelpFaqScreen";
 import { HelpScreen } from "../screens/HelpScreen";
 import { HomeScreen } from "../screens/HomeScreen";
@@ -47,7 +47,11 @@ import { SupportScreen } from "../screens/SupportScreen";
 import type { InstallmentPrepaymentHandler } from "../types/installmentTransactions";
 import type { LedgerEntry } from "../types/ledger";
 import type { LedgerEntryDeleteHandler } from "../types/ledgerEntryDeletion";
-import type { SignedInStackParamList, SignedInStackScreen } from "./signedInNavigation";
+import type {
+  HomeSheetScreen,
+  SignedInStackParamList,
+  SignedInStackScreen,
+} from "./signedInNavigation";
 
 const Stack = createNativeStackNavigator<SignedInStackParamList>();
 const getSignedInStackScreenOptions = createThemeValue(
@@ -65,17 +69,9 @@ const getSignedInStackScreenOptions = createThemeValue(
     headerStyle: { backgroundColor: getAppColors().screenBackground },
   }),
 );
-const getEntryNativeSheetOptions = createThemeValue(
-  (): NativeStackNavigationOptions => ({
-    animation: "slide_from_bottom",
-    contentStyle: { backgroundColor: getAppColors().transparent },
-    gestureEnabled: false,
-    headerShown: false,
-    presentation: "transparentModal",
-  }),
-);
 
 export type SignedInStackNavigatorProps = {
+  tutorialSheet?: HomeSheetScreen;
   headerActions: ReactElement;
   entryAppend: ReactNode;
   isClipboardSuggestionVisible: boolean;
@@ -104,7 +100,6 @@ export type SignedInStackNavigatorProps = {
   onChangeNotificationThresholdPeriod: (period: NotificationThresholdPeriod) => void;
   onChangeNotificationThreshold: (key: NotificationThresholdKey, value: string) => void;
   onDeleteSelectedEntry: LedgerEntryDeleteHandler;
-  onDiscardEntryDraft: () => void;
   onEditSelectedEntryFromAllEntries: (entry: LedgerEntry) => void;
   onAddFrequentEntry?: (entry: LedgerEntry) => void;
   onDuplicateEntry: (entry: LedgerEntry) => void;
@@ -118,8 +113,6 @@ export type SignedInStackNavigatorProps = {
   onRequestNotificationPermission: () => Promise<boolean>;
   onRequestAdTrackingPermission: () => void;
   onRestorePurchases: () => Promise<void>;
-  onSaveEntry: () => Promise<boolean>;
-  onScreenAppear?: () => void;
   onSelectCalendarDate: (isoDate: string) => void;
   onPrepayInstallmentEntry: InstallmentPrepaymentHandler;
   onToggleCalendarHeatmap: (isEnabled: boolean) => void;
@@ -141,6 +134,7 @@ export type SignedInStackNavigatorProps = {
 };
 
 export function SignedInStackNavigator({
+  tutorialSheet,
   headerActions,
   entryAppend,
   isClipboardSuggestionVisible,
@@ -169,7 +163,6 @@ export function SignedInStackNavigator({
   onChangeNotificationThresholdPeriod,
   onChangeNotificationThreshold,
   onDeleteSelectedEntry,
-  onDiscardEntryDraft,
   onEditSelectedEntryFromAllEntries,
   onAddFrequentEntry,
   onDuplicateEntry,
@@ -183,8 +176,6 @@ export function SignedInStackNavigator({
   onRequestNotificationPermission,
   onRequestAdTrackingPermission,
   onRestorePurchases,
-  onSaveEntry,
-  onScreenAppear,
   onSelectCalendarDate,
   onPrepayInstallmentEntry,
   onToggleCalendarHeatmap,
@@ -226,13 +217,9 @@ export function SignedInStackNavigator({
         transitionStart: (event) => {
           if (event.data.closing) Keyboard.dismiss();
         },
-        transitionEnd: (event) => {
-          if (!event.data.closing) onScreenAppear?.();
-        },
       }}
       screenOptions={({ route }) => {
         const screen = route.name;
-        if (screen === "entry-sheet") return getEntryNativeSheetOptions();
         const isHome = screen === "calendar";
         const isSearch = route.name === "all-entries" && route.params?.autoFocusSearch === true;
         return {
@@ -258,6 +245,8 @@ export function SignedInStackNavigator({
             userId={userId}
             bookId={ledgerState.activeBook?.id ?? null}
             setHeaderOptions={navigation.setOptions}
+            onClose={navigation.goBack}
+            tutorial={tutorialSheet === "assets" && <ScreenTutorial screen="assets" />}
           />
         )}
       </Stack.Screen>
@@ -297,18 +286,6 @@ export function SignedInStackNavigator({
           />
         )}
       </Stack.Screen>
-      <Stack.Screen name="entry-sheet" options={getEntryNativeSheetOptions()}>
-        {({ route }) => (
-          <EntryNativeSheetScreen
-            autoFocusContent={route.params?.autoFocusContent ?? false}
-            currentUserId={userId}
-            onDiscard={onDiscardEntryDraft}
-            onSaveEntry={onSaveEntry}
-            onPrepayInstallmentEntry={onPrepayInstallmentEntry}
-            state={ledgerState}
-          />
-        )}
-      </Stack.Screen>
       <Stack.Screen name="all-entries">
         {({ route, navigation }) =>
           renderEntries(
@@ -343,6 +320,15 @@ export function SignedInStackNavigator({
             renderEntries(route.params.reportCategoryFilter)
           ) : (
             <ChartScreen
+              tutorial={
+                tutorialSheet === "charts" && (
+                  <ScreenTutorial
+                    key={ledgerState.currentChartMonth.key}
+                    screen="charts"
+                    allPeriods={ledgerState.currentChartMonth.scope === "all"}
+                  />
+                )
+              }
               onOpenReportCategoryEntries={onOpenReportCategoryEntries}
               renderScreenTitle={() => null}
               showsBannerAd={showsBannerAd}

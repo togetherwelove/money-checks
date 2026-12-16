@@ -5,11 +5,16 @@ import type { ExpoConfig } from "expo/config";
 
 import appBrand from "./app-brand.json";
 import easProject from "./eas-project.json";
+import recovery from "./password-recovery.json";
+import androidChannel from "./src/notifications/config/androidChannel.json";
 
 const admobAppIdPattern = /^ca-app-pub-\d+~\d+$/;
 const androidAdMobTestAppId = "ca-app-pub-3940256099942544~3347511713";
 const isDevelopmentVariant = process.env.APP_VARIANT === "development";
-const appScheme = isDevelopmentVariant ? "moneychecks-dev" : "moneychecks";
+const appScheme = isDevelopmentVariant ? recovery.developmentScheme : recovery.scheme;
+const applicationId = isDevelopmentVariant
+  ? `${recovery.applicationId}.dev`
+  : recovery.applicationId;
 const appName = isDevelopmentVariant ? "알뜰 (개발)" : "알뜰";
 
 function readRequiredAdMobAppId(environmentVariableName: string, fallbackAppId?: string) {
@@ -52,6 +57,9 @@ const splashScreenConfig = {
     : appBrand.appIconBackground,
 };
 const iosGoogleServicesFilePath = resolveIosGoogleServicesFilePath(isDevelopmentVariant);
+const androidGoogleServicesFilePath = isDevelopmentVariant
+  ? process.env.GOOGLE_SERVICES_JSON_DEV
+  : process.env.GOOGLE_SERVICES_JSON;
 const iosDevelopmentRegion = "ko";
 const iosBundleLocalizations = ["ko"] as const;
 const iosUserTrackingPermission =
@@ -84,10 +92,21 @@ const config: ExpoConfig = {
       projectId: easProject.projectId,
     },
   },
+  android: {
+    package: applicationId,
+    googleServicesFile: androidGoogleServicesFilePath?.trim() || undefined,
+    intentFilters: [
+      {
+        action: "VIEW",
+        autoVerify: true,
+        data: [{ scheme: "https", host: recovery.host, path: recovery.path }],
+        category: ["BROWSABLE", "DEFAULT"],
+      },
+    ],
+  },
   ios: {
-    bundleIdentifier: isDevelopmentVariant
-      ? "com.chanwook.moneychecks.dev"
-      : "com.chanwook.moneychecks",
+    bundleIdentifier: applicationId,
+    associatedDomains: [`applinks:${recovery.host}`],
     googleServicesFile: iosGoogleServicesFilePath,
     infoPlist: {
       CFBundleDevelopmentRegion: iosDevelopmentRegion,
@@ -118,6 +137,7 @@ const config: ExpoConfig = {
     [
       "expo-notifications",
       {
+        defaultChannel: androidChannel.id,
         enableBackgroundRemoteNotifications: true,
       },
     ],

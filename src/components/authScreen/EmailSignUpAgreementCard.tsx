@@ -1,5 +1,9 @@
 import { createThemeValue } from "../../lib/appTheme";
 import { useAppTheme } from "../../hooks/useAppTheme";
+import type { useSignUpAgreements } from "../../hooks/useSignUpAgreements";
+import { LegalLinks } from "../../constants/legal";
+import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
+import { openExternalLink } from "../../lib/openExternalLink";
 import { Feather } from "../AppIcons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -11,66 +15,53 @@ import { ActionButton } from "../ActionButton";
 import { TextLinkButton } from "../TextLinkButton";
 
 type EmailSignUpAgreementCardProps = {
-  hasAgreedToPrivacy: boolean;
-  hasAgreedToTerms: boolean;
+  agreements: ReturnType<typeof useSignUpAgreements>;
   onBack: () => void;
   onNext: () => void;
-  onOpenPrivacyPolicy: () => void;
-  onOpenTermsOfUse: () => void;
-  onToggleAll: () => void;
-  onTogglePrivacy: () => void;
-  onToggleTerms: () => void;
 };
 
 export function EmailSignUpAgreementCard({
-  hasAgreedToPrivacy,
-  hasAgreedToTerms,
+  agreements,
   onBack,
   onNext,
-  onOpenPrivacyPolicy,
-  onOpenTermsOfUse,
-  onToggleAll,
-  onTogglePrivacy,
-  onToggleTerms,
 }: EmailSignUpAgreementCardProps) {
-  const styles = getStyles();
   useAppTheme();
-  const hasAgreedToAll = hasAgreedToTerms && hasAgreedToPrivacy;
-
+  const styles = getStyles();
+  const copy = EmailAuthCopy.signUp;
   return (
     <View style={styles.card}>
       <AgreementRow
-        checked={hasAgreedToAll}
-        label={EmailAuthCopy.signUp.agreementAllLabel}
-        onPress={onToggleAll}
+        checked={agreements.all}
+        label={copy.agreementAllLabel}
+        onPress={agreements.toggleAll}
       />
-      <View style={styles.divider} />
+      <View accessible={false} style={getSettingsGroupStyles().innerDivider} />
       <AgreementRow
-        checked={hasAgreedToTerms}
-        label={EmailAuthCopy.signUp.agreementTermsLabel}
-        onPress={onToggleTerms}
-        onPressView={onOpenTermsOfUse}
-        required
+        checked={agreements.terms}
+        label={copy.agreementTermsLabel}
+        onPress={agreements.toggleTerms}
+        linkLabel={copy.agreementTermsViewLabel}
+        url={LegalLinks.termsOfUseUrl}
       />
       <AgreementRow
-        checked={hasAgreedToPrivacy}
-        label={EmailAuthCopy.signUp.agreementPrivacyLabel}
-        onPress={onTogglePrivacy}
-        onPressView={onOpenPrivacyPolicy}
-        required
+        checked={agreements.privacy}
+        label={copy.agreementPrivacyLabel}
+        onPress={agreements.togglePrivacy}
+        linkLabel={copy.agreementPrivacyViewLabel}
+        url={LegalLinks.privacyPolicyUrl}
       />
       <View style={styles.actionGroup}>
         <ActionButton
-          disabled={!hasAgreedToAll}
+          disabled={!agreements.all}
           fullWidth
-          label={EmailAuthCopy.signUp.agreementNextAction}
+          label={copy.agreementNextAction}
           onPress={onNext}
           size="large"
           variant="primary"
         />
         <ActionButton
           fullWidth
-          label={EmailAuthCopy.signUp.backAction}
+          label={copy.backAction}
           onPress={onBack}
           size="large"
           variant="secondary"
@@ -84,22 +75,24 @@ type AgreementRowProps = {
   checked: boolean;
   label: string;
   onPress: () => void;
-  onPressView?: () => void;
-  required?: boolean;
+  linkLabel?: string;
+  url?: string;
 };
 
-function AgreementRow({
-  checked,
-  label,
-  onPress,
-  onPressView,
-  required = false,
-}: AgreementRowProps) {
+function AgreementRow({ checked, label, onPress, linkLabel, url }: AgreementRowProps) {
   const styles = getStyles();
   useAppTheme();
   return (
     <View style={styles.row}>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={onPress}>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityLabel={
+          url ? `${EmailAuthCopy.signUp.agreementRequiredPrefix} ${label}` : label
+        }
+        accessibilityState={{ checked }}
+        onPress={onPress}
+        style={styles.labelButton}
+      >
         <View style={[styles.checkbox, checked ? styles.checkedBox : null]}>
           {checked ? (
             <Feather
@@ -109,10 +102,8 @@ function AgreementRow({
             />
           ) : null}
         </View>
-      </Pressable>
-      <Pressable onPress={onPress} style={styles.labelButton}>
         <Text {...ReadingTextProps} style={styles.label}>
-          {required ? (
+          {url ? (
             <Text {...ReadingTextProps} style={styles.requiredPrefix}>
               [{EmailAuthCopy.signUp.agreementRequiredPrefix}]{" "}
             </Text>
@@ -120,8 +111,14 @@ function AgreementRow({
           {label}
         </Text>
       </Pressable>
-      {onPressView ? (
-        <TextLinkButton label={EmailAuthCopy.signUp.agreementViewAction} onPress={onPressView} />
+      {url ? (
+        <TextLinkButton
+          align="center"
+          accessibilityLabel={linkLabel}
+          accessibilityRole="link"
+          label={EmailAuthCopy.signUp.agreementViewAction}
+          onPress={() => void openExternalLink(url, EmailAuthCopy.legalLinkError)}
+        />
       ) : null}
     </View>
   );
@@ -154,9 +151,13 @@ const getStyles = createThemeValue(() =>
     },
     labelButton: {
       flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: EmailSignUpAgreementUi.rowGap,
       minWidth: 0,
     },
     label: {
+      flexShrink: 1,
       color: getAppColors().text,
       fontSize: EmailSignUpAgreementUi.labelFontSize,
       fontWeight: "700",
@@ -164,10 +165,6 @@ const getStyles = createThemeValue(() =>
     },
     requiredPrefix: {
       color: getAppColors().primary,
-    },
-    divider: {
-      height: EmailSignUpAgreementUi.dividerHeight,
-      backgroundColor: getAppColors().border,
     },
     actionGroup: {
       gap: EmailSignUpAgreementUi.actionGroupGap,

@@ -9,6 +9,8 @@ type MoneyChecksWidgetModule = {
 
 const moneyChecksWidget = NativeModules.MoneyChecksWidget as MoneyChecksWidgetModule | undefined;
 
+export const isLedgerWidgetSupported = Boolean(moneyChecksWidget);
+
 export async function clearLedgerWidgetSummary(): Promise<void> {
   await moneyChecksWidget?.clearSummary();
 }

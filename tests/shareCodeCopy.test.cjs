@@ -162,10 +162,6 @@ test("rapid taps start a single copy flow, retain its lock through the question,
     },
     "src/components/ActionButton.tsx": { ActionButton: "Button" },
     "src/components/IconActionButton.tsx": { IconActionButton: "IconButton" },
-    "src/components/LedgerBookJoinRequests.tsx": { LedgerBookJoinRequests: "Requests" },
-    "src/components/sharedLedgerPanel/sharedLedgerPanelStyles.ts": {
-      getSharedLedgerPanelStyles: () => ({}),
-    },
   });
   const { SharedLedgerBookCard } = load(
     "src/components/sharedLedgerPanel/SharedLedgerBookCard.tsx",
@@ -178,11 +174,13 @@ test("rapid taps start a single copy flow, retain its lock through the question,
         : [];
   const props = {
     activeBook: { id: "a", shareCode: "CODE1234" },
-    pendingJoinRequests: [],
     onBeforeCopyShareCode() {},
   };
   const render = (extra) => h.render(() => SharedLedgerBookCard({ ...props, ...extra }));
-  const button = (tree) => nodes(tree).find((node) => node.type === "Button");
+  const { SettingsIconButton } = load("src/components/appSettings/SettingsIconButton.tsx");
+  const button = (tree) =>
+    SettingsIconButton(nodes(tree).find((node) => node.type === SettingsIconButton).props);
+  assert.equal(render({ activeBook: null }), null);
   const initial = button(render());
   assert.equal(initial.props.shape, "capsule");
   assert.equal(initial.props.variant, "secondary");

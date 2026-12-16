@@ -1,6 +1,6 @@
 import { useTrackedTask } from "./useTrackedTask";
 import { createLedgerEntryActions } from "./ledgerScreenState/ledgerEntryActions";
-import { useLedgerEditor } from "./ledgerScreenState/useLedgerEditor";
+import { useLedgerDateSelection } from "./ledgerScreenState/useLedgerDateSelection";
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowDimensions } from "react-native";
@@ -32,6 +32,7 @@ import { useLedgerBookTotalSummary } from "./useLedgerBookTotalSummary";
 export type { LedgerScreenState } from "./ledgerScreenState/types";
 
 type LedgerScreenStateOptions = {
+  isChartVisible: boolean;
   calendarSummaryBaseDay?: number | null;
   calendarSummaryMode?: CalendarSummaryMode;
   onReadOnlyEditBlocked?: () => void;
@@ -41,6 +42,7 @@ type LedgerScreenStateOptions = {
 export function useLedgerScreenState(
   session: Session,
   {
+    isChartVisible,
     calendarSummaryBaseDay = null,
     calendarSummaryMode = CalendarSummaryModes.monthly,
     onReadOnlyEditBlocked,
@@ -54,7 +56,9 @@ export function useLedgerScreenState(
   const [visibleMonth, setVisibleMonth] = useState(actualToday);
   const [visibleChartMonth, setVisibleChartMonth] = useState(actualToday);
   const [allChartEntries, setAllChartEntries] = useState<LedgerEntry[] | null>(null);
+  const [loadedChartBookId, setLoadedChartBookId] = useState<string | null>(null);
   const [ledgerMutationRevision, setLedgerMutationRevision] = useState(0);
+  const invalidateSummary = useCallback(() => setLedgerMutationRevision((value) => value + 1), []);
   const { taskCount: busyTaskCount, trackTask: trackBusyTask } = useTrackedTask();
   const {
     activeBook,
@@ -74,16 +78,7 @@ export function useLedgerScreenState(
     switchLedgerBook,
     transferSharedLedgerOwnership,
   } = useActiveLedgerBook(session.user.id, trackBusyTask, initialBootstrapMonth);
-  const editor = useLedgerEditor(session.user.id, activeBook?.id ?? null, setVisibleMonth);
-  const {
-    draft,
-    editingEntryId,
-    selectedDate,
-    resetEditor,
-    prepareDraftEntry,
-    handleSelectDate,
-    handleEditEntry,
-  } = editor;
+  const { selectedDate, handleSelectDate } = useLedgerDateSelection(setVisibleMonth);
   const isReadOnlyDueToPlanLimit =
     Boolean(activeBook) &&
     !isLedgerBookEditableWithinPlanLimit(subscriptionTier, accessibleBooks, activeBook?.id);
@@ -101,7 +96,12 @@ export function useLedgerScreenState(
     pendingJoinRequests,
     rejectLedgerJoinRequest,
   } = useLedgerJoinRequests(activeBook, accessibleBooks, session.user.id, trackBusyTask);
-  const entryData = useLedgerEntries(activeBook?.id ?? null, visibleMonth, initialEntryBootstrap);
+  const entryData = useLedgerEntries(
+    activeBook?.id ?? null,
+    visibleMonth,
+    initialEntryBootstrap,
+    invalidateSummary,
+  );
   const {
     entries,
     entriesError,
@@ -131,14 +131,6 @@ export function useLedgerScreenState(
     selectedEntries,
     selectedEntriesError,
   } = selectedDateData;
-  const totalSummaryRefreshKey = useMemo(
-    () =>
-      JSON.stringify([
-        buildLedgerEntryListSignature(Object.values(entryCache).flat()),
-        ledgerMutationRevision,
-      ]),
-    [entryCache, ledgerMutationRevision],
-  );
   const selectedMonthSummaryRange = useMemo(
     () =>
       calendarSummaryBaseDay
@@ -161,7 +153,7 @@ export function useLedgerScreenState(
   const { isLoadingTotalSummary, totalLedgerSummary } = useLedgerBookTotalSummary(
     activeBook?.id ?? null,
     isTotalSummaryEnabled,
-    totalSummaryRefreshKey,
+    ledgerMutationRevision,
     totalSummaryDateFrom,
     totalSummaryDateTo,
   );
@@ -174,13 +166,16 @@ export function useLedgerScreenState(
     () => getMonthlyInsightsFromCache(entryCache, visibleMonth),
     [entryCache, visibleMonth],
   );
+  const chartBookId =
+    isChartVisible && calendarSummaryMode === CalendarSummaryModes.all ? activeBook?.id : null;
+  const chartEntries = chartBookId && loadedChartBookId === chartBookId ? allChartEntries : null;
   const chartDataOptions = useMemo(
     () => ({
-      allEntries: allChartEntries ?? undefined,
+      allEntries: chartEntries ?? [],
       calendarSummaryBaseDay,
       calendarSummaryMode,
     }),
-    [allChartEntries, calendarSummaryBaseDay, calendarSummaryMode],
+    [chartEntries, calendarSummaryBaseDay, calendarSummaryMode],
   );
   const previousMonthPage = useMemo<MonthPage>(
     () => getMonthPageFromCache(entryCache, addMonths(visibleMonth, -1), calendarFontScale),
@@ -213,33 +208,31 @@ export function useLedgerScreenState(
   );
 
   useEffect(() => {
-    const activeBookId = activeBook?.id ?? null;
-    if (calendarSummaryMode !== CalendarSummaryModes.all || !activeBookId) {
+    if (!chartBookId) {
+      setLoadedChartBookId(null);
       setAllChartEntries(null);
       return;
     }
 
-    let isMounted = true;
-    void fetchLedgerEntriesSummary(activeBookId)
+    const controller = new AbortController();
+    void fetchLedgerEntriesSummary(chartBookId, undefined, undefined, controller.signal)
       .then((nextEntries) => {
-        if (isMounted) {
-          setAllChartEntries(nextEntries);
-        }
+        if (controller.signal.aborted) return;
+        setLoadedChartBookId(chartBookId);
+        setAllChartEntries(nextEntries);
       })
       .catch((error) => {
+        if (controller.signal.aborted) return;
         logAppError("LedgerScreenState", error, {
-          activeBookId,
+          activeBookId: chartBookId,
           step: "fetch_all_chart_entries",
         });
-        if (isMounted) {
-          setAllChartEntries([]);
-        }
+        setLoadedChartBookId(chartBookId);
+        setAllChartEntries([]);
       });
 
-    return () => {
-      isMounted = false;
-    };
-  }, [activeBook?.id, calendarSummaryMode, totalSummaryRefreshKey]);
+    return () => controller.abort();
+  }, [chartBookId, ledgerMutationRevision]);
 
   const {
     handleSaveEntry,
@@ -250,7 +243,7 @@ export function useLedgerScreenState(
     session,
     activeBook,
     entries,
-    editor,
+    handleSelectDate,
     trackBusyTask,
     blockReadOnlyEditIfNeeded,
     entryData,
@@ -261,7 +254,6 @@ export function useLedgerScreenState(
 
   const errorMessage = activeBookError ?? entriesError ?? selectedEntriesError;
   const handleRefreshLedger = async (invalidateCachedMonths = false) => {
-    if (invalidateCachedMonths) setLedgerMutationRevision((currentRevision) => currentRevision + 1);
     await Promise.all([refreshLedger(invalidateCachedMonths), refreshSelectedDateEntries()]);
   };
 
@@ -269,13 +261,11 @@ export function useLedgerScreenState(
     activeBook,
     accessibleBooks,
     currentChartMonth,
-    draft,
-    editingEntryId,
     errorMessage,
     entries,
     isBusy: busyTaskCount > 0,
     isLoading: isLoadingBook || isLoadingEntries,
-    isLoadingChartEntries,
+    isLoadingChartEntries: isLoadingChartEntries || (Boolean(chartBookId) && chartEntries === null),
     isLoadingSelectedDateEntries,
     isLoadingTotalSummary,
     isReadOnlyDueToPlanLimit,
@@ -314,16 +304,9 @@ export function useLedgerScreenState(
     totalLedgerSummary,
     visibleMonth,
     handleDeleteEntry,
-    handleEditEntry,
     handleSaveEntry,
     prepayInstallmentEntry,
     previewInstallmentPrepayment,
     handleSelectDate,
-    prepareDraftEntry,
-    resetEditor,
-    updateDraftField: editor.updateDraftField,
-    updateDraftInstallmentMonths: editor.updateDraftInstallmentMonths,
-    updateDraftPhotoAttachments: editor.updateDraftPhotoAttachments,
-    updateDraftType: editor.updateDraftType,
   };
 }

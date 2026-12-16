@@ -6,9 +6,6 @@ import { SubscriptionPageDesign as Design } from "./subscriptionPage";
 
 export const getSubscriptionPageStyles = createThemeValue(() =>
   StyleSheet.create({
-    screen: { flex: 1, backgroundColor: getAppColors().screenBackground },
-    content: { ...getSettingsGroupStyles().page, flexGrow: 1 },
-    sections: { gap: Group.sectionGap },
     intro: {
       gap: Group.titleGap,
       paddingHorizontal: Group.horizontalPadding,
@@ -20,21 +17,13 @@ export const getSubscriptionPageStyles = createThemeValue(() =>
       lineHeight: Design.headlineLineHeight,
       fontWeight: "600",
     },
-    description: {
-      color: getAppColors().mutedText,
-      fontSize: Group.descriptionFontSize,
-      lineHeight: Group.descriptionLineHeight,
-    },
+    description: getSettingsGroupStyles().description,
     benefits: { paddingHorizontal: Group.horizontalPadding },
     benefit: {
       flexDirection: "row",
       alignItems: "center",
       gap: Group.contentGap,
       paddingVertical: Design.benefitVerticalPadding,
-    },
-    benefitDivider: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: getAppColors().border,
     },
     benefitContent: { flex: 1, minWidth: 0, gap: Group.textGap },
     benefitTitle: { ...getSettingsGroupStyles().label, fontWeight: "500" },
@@ -50,10 +39,11 @@ export const getSubscriptionPageStyles = createThemeValue(() =>
       gap: Group.verticalPadding,
     },
     planHeading: {
+      ...getSettingsGroupStyles().valueRow,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: Group.contentGap,
+      columnGap: Group.contentGap,
     },
     planTitle: { ...getSettingsGroupStyles().label, fontWeight: "600" },
     price: {
@@ -70,11 +60,7 @@ export const getSubscriptionPageStyles = createThemeValue(() =>
     },
     details: { gap: Group.titleGap, paddingHorizontal: Group.horizontalPadding },
     legalLinks: {
-      flexDirection: "row",
-      justifyContent: "center",
-      flexWrap: "wrap",
-      columnGap: Group.contentGap,
-      rowGap: Group.titleGap,
+      ...getSettingsGroupStyles().linkRow,
       paddingTop: Group.titleGap,
     },
   }),

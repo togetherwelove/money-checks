@@ -24,7 +24,10 @@ function setup(values = new Map()) {
     react: h.react,
     "react-native": {
       AppState: state,
-      Alert: { alert: (title, message, buttons) => alerts.push({ title, message, buttons }) },
+      Alert: {
+        alert: (title, message, buttons, config) =>
+          alerts.push({ title, message, buttons, config }),
+      },
     },
     "src/lib/appStorage.ts": { appStorage: storage },
     "src/lib/logAppError.ts": { logAppError: (_, __, context) => errors.push(context.step) },
@@ -40,8 +43,11 @@ function setup(values = new Map()) {
   const options = { userId: "first", isFree: true, ready: true };
   const render = (guest) =>
     h.render(() => {
-      const pending = useDailyFirstEntryAdNotice(options);
-      if (guest) useResumeGuestEntry({ ...guest, ready: options.ready && !pending });
+      const pending = useDailyFirstEntryAdNotice({
+        ...options,
+        ready: options.ready && !guest?.date,
+      });
+      if (guest) useResumeGuestEntry({ ...guest, ready: options.ready });
       return pending;
     });
   return {
@@ -85,6 +91,7 @@ test("the first free home visit shows one notice per account, separate from ad c
   assert.match(notice.title, /하루 한 번/);
   assert.match(notice.message, /매일 첫 내역이 저장된 후.*광고.*닫아도.*계속 등록/);
   assert.doesNotMatch(notice.message, /끝까지|시청을 완료/);
+  assert.match(notice.message, /자동으로 건너뛰어요/);
   assert.equal(notice.buttons.length, 1);
   ui.changeState("background");
   ui.changeState("active");
@@ -163,11 +170,24 @@ test("the initial push permission check is distinct from unsupported devices and
   }
 });
 
-test("guest registration resumes exactly once after confirmation even if persistence fails", () => {
+test("dismissing a notice still settles it if persistence fails", () => {
   const ui = setup();
   ui.storage.setItem = () => {
-    throw new Error("disk full");
+    throw Error("disk full");
   };
+  ui.render();
+  ui.runIdle();
+  const [notice] = ui.alerts;
+  assert.equal(notice.config.cancelable, true);
+  notice.config.onDismiss();
+  notice.buttons[0].onPress();
+  assert.equal(ui.render(), false);
+  assert.deepEqual(ui.errors, ["save_entry_ad_notice"]);
+  ui.unmount();
+});
+
+test("guest registration resumes once without waiting for a notice or ad", () => {
+  const ui = setup();
   const events = [];
   const guest = {
     date: "2026-12-13",
@@ -177,17 +197,13 @@ test("guest registration resumes exactly once after confirmation even if persist
   };
   ui.changeState("background");
   ui.render(guest);
-  ui.changeState("active");
-  ui.runIdle();
-  ui.render(guest);
   assert.deepEqual(events, []);
-  ui.alerts[0].buttons[0].onPress();
-  ui.render(guest);
+  ui.changeState("active");
+  assert.equal(ui.render(guest), true);
   ui.render(guest);
   ui.runIdle();
   assert.deepEqual(events, ["consume", "open"]);
-  assert.equal(ui.alerts.length, 1);
-  assert.deepEqual(ui.errors, ["save_entry_ad_notice"]);
+  assert.equal(ui.alerts.length, 0);
   ui.unmount();
   assert.equal(ui.listeners.size, 0);
 });

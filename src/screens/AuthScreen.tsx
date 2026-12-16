@@ -2,7 +2,7 @@ import { AppFontSize, AppLineHeight } from "../constants/typography";
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { useEffect, useRef, useState } from "react";
-import { BackHandler, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { GuestCopy } from "../constants/guest";
 import { TextLinkButton } from "../components/TextLinkButton";
 
@@ -10,7 +10,6 @@ import { KeyboardAwareScrollView } from "../components/KeyboardAwareScrollView";
 import { AuthLandingCard } from "../components/authScreen/AuthLandingCard";
 import { EmailSignInCard } from "../components/authScreen/EmailSignInCard";
 import { EmailSignUpAgreementCard } from "../components/authScreen/EmailSignUpAgreementCard";
-import { PasswordResetRequestCard } from "../components/authScreen/PasswordResetRequestCard";
 import {
   SignUpCaptchaChallenge as AuthCaptchaChallenge,
   type SignUpCaptchaChallengeHandle as AuthCaptchaChallengeHandle,
@@ -19,7 +18,7 @@ import { getAppColors } from "../constants/colors";
 import { EmailAuthCopy } from "../constants/emailAuth";
 import { KeyboardLayout } from "../constants/keyboard";
 import { AppLayout } from "../constants/layout";
-import { LegalLinks } from "../constants/legal";
+import { useSignUpAgreements } from "../hooks/useSignUpAgreements";
 import { AppMessages } from "../constants/messages";
 import { ResponsivePageContentStyle } from "../constants/uiStyles";
 import {
@@ -36,36 +35,35 @@ import {
   isGoogleSignInCancelled,
   signInWithGoogle,
 } from "../lib/auth/googleSignIn";
-import {
-  requestEmailPasswordReset,
-  resolvePasswordResetErrorMessage,
-} from "../lib/auth/passwordReset";
 import { showNativeToast } from "../lib/nativeToast";
 import { SignUpScreen } from "./SignUpScreen";
 
 type AuthScreenProps = {
   initialErrorMessage?: string | null;
+  initialEmail?: string | null;
+  onPasswordReset: (email: string) => void;
   onClose?: () => void;
 };
 
-type AuthScreenMode =
-  | "landing"
-  | "email-sign-in"
-  | "password-reset-request"
-  | "sign-up"
-  | "social-agreement";
+type AuthScreenMode = "landing" | "email-sign-in" | "sign-up" | "social-agreement";
 type SocialSignInProvider = "apple" | "google";
 
-export function AuthScreen({ initialErrorMessage = null, onClose }: AuthScreenProps) {
+export function AuthScreen({
+  initialEmail = null,
+  initialErrorMessage = null,
+  onClose,
+  onPasswordReset,
+}: AuthScreenProps) {
   const styles = getStyles();
   useAppTheme();
-  const [email, setEmail] = useState("");
-  const [hasAgreedToSocialPrivacy, setHasAgreedToSocialPrivacy] = useState(false);
-  const [hasAgreedToSocialTerms, setHasAgreedToSocialTerms] = useState(false);
+  const [email, setEmail] = useState(initialEmail ?? "");
+  const agreements = useSignUpAgreements();
   const [password, setPassword] = useState("");
   const [pendingSocialSignInProvider, setPendingSocialSignInProvider] =
     useState<SocialSignInProvider | null>(null);
-  const [screen, setScreen] = useState<AuthScreenMode>("landing");
+  const [screen, setScreen] = useState<AuthScreenMode>(
+    initialEmail === null ? "landing" : "email-sign-in",
+  );
   const [isEmailSignInSubmitting, setIsEmailSignInSubmitting] = useState(false);
   const [isSocialSubmitting, setIsSocialSubmitting] = useState(false);
   const [isSignUpBusy, setIsSignUpBusy] = useState(false);
@@ -112,16 +110,6 @@ export function AuthScreen({ initialErrorMessage = null, onClose }: AuthScreenPr
     }
   };
 
-  const handleRequestPasswordReset = async () => {
-    try {
-      await requestEmailPasswordReset(email);
-      showNativeToast(EmailAuthCopy.passwordReset.requestSuccess);
-      setScreen("email-sign-in");
-    } catch (error) {
-      showNativeToast(resolvePasswordResetErrorMessage(error));
-    }
-  };
-
   const handleGoogleSignIn = async () => {
     try {
       await signInWithGoogle();
@@ -148,20 +136,6 @@ export function AuthScreen({ initialErrorMessage = null, onClose }: AuthScreenPr
     }
   };
 
-  const handleOpenLegalLink = async (url: string) => {
-    try {
-      await Linking.openURL(url);
-    } catch {
-      showNativeToast(EmailAuthCopy.legalLinkError);
-    }
-  };
-
-  const handleToggleAllSocialAgreements = () => {
-    const shouldAgree = !(hasAgreedToSocialTerms && hasAgreedToSocialPrivacy);
-    setHasAgreedToSocialTerms(shouldAgree);
-    setHasAgreedToSocialPrivacy(shouldAgree);
-  };
-
   const handleOpenSocialAgreement = (provider: SocialSignInProvider) => {
     setPendingSocialSignInProvider(provider);
     setScreen("social-agreement");
@@ -170,8 +144,7 @@ export function AuthScreen({ initialErrorMessage = null, onClose }: AuthScreenPr
   const handleBackFromSocialAgreement = () => {
     if (isSocialSubmitting) return;
     setPendingSocialSignInProvider(null);
-    setHasAgreedToSocialTerms(false);
-    setHasAgreedToSocialPrivacy(false);
+    agreements.reset();
     setScreen("landing");
   };
 
@@ -239,7 +212,7 @@ export function AuthScreen({ initialErrorMessage = null, onClose }: AuthScreenPr
                 onChangePassword={setPassword}
                 onOpenPasswordReset={() => {
                   setPassword("");
-                  setScreen("password-reset-request");
+                  onPasswordReset(email);
                 }}
                 onOpenSignUp={() => {
                   setPassword("");
@@ -263,41 +236,11 @@ export function AuthScreen({ initialErrorMessage = null, onClose }: AuthScreenPr
                 <Text style={styles.backLinkText}>다른 방법으로 로그인</Text>
               </Pressable>
             </>
-          ) : screen === "password-reset-request" ? (
-            <>
-              <PasswordResetRequestCard
-                email={email}
-                onBack={() => {
-                  setScreen("email-sign-in");
-                }}
-                onChangeEmail={setEmail}
-                onSubmit={handleRequestPasswordReset}
-                statusMessage={null}
-              />
-              <Pressable
-                onPress={() => {
-                  setScreen("landing");
-                }}
-                style={styles.backLinkButton}
-              >
-                <Text style={styles.backLinkText}>다른 방법으로 로그인</Text>
-              </Pressable>
-            </>
           ) : screen === "social-agreement" ? (
             <EmailSignUpAgreementCard
-              hasAgreedToPrivacy={hasAgreedToSocialPrivacy}
-              hasAgreedToTerms={hasAgreedToSocialTerms}
+              agreements={agreements}
               onBack={handleBackFromSocialAgreement}
               onNext={handleContinueSocialSignIn}
-              onOpenPrivacyPolicy={() => {
-                void handleOpenLegalLink(LegalLinks.privacyPolicyUrl);
-              }}
-              onOpenTermsOfUse={() => {
-                void handleOpenLegalLink(LegalLinks.termsOfUseUrl);
-              }}
-              onToggleAll={handleToggleAllSocialAgreements}
-              onTogglePrivacy={() => setHasAgreedToSocialPrivacy((currentValue) => !currentValue)}
-              onToggleTerms={() => setHasAgreedToSocialTerms((currentValue) => !currentValue)}
             />
           ) : (
             <AuthLandingCard
@@ -328,10 +271,6 @@ function resolveAuthScreenTitle(
 ): string {
   if (screen === "email-sign-in") {
     return EmailAuthCopy.signIn.emailTitle;
-  }
-
-  if (screen === "password-reset-request") {
-    return EmailAuthCopy.passwordReset.requestTitle;
   }
 
   if (screen === "social-agreement") {

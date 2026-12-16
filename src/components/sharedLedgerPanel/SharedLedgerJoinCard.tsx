@@ -1,14 +1,11 @@
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { AppMessages } from "../../constants/messages";
+import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
 import { AppTextBreakProps } from "../../constants/textLayout";
-import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/settingsGroupStyles";
-import { getAppColors } from "../../constants/colors";
-import { LedgerBookManagementCopy } from "../../constants/ledgerBookManagement";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { tutorialTargets } from "../../lib/tutorialTargets";
-import { AppMessages } from "../../constants/messages";
-import { ActionButton } from "../ActionButton";
-import { Feather } from "../AppIcons";
-import { getSharedLedgerPanelStyles } from "./sharedLedgerPanelStyles";
+import { SettingsIconButton } from "../appSettings/SettingsIconButton";
+import { useShareCodePrompt } from "./useShareCodePrompt";
 
 type SharedLedgerJoinCardProps = {
   disabled?: boolean;
@@ -24,55 +21,28 @@ export function SharedLedgerJoinCard({
   shareCodeInput,
 }: SharedLedgerJoinCardProps) {
   useAppTheme();
-  const openShareCodePrompt = () =>
-    new Promise<void>((resolve) => {
-      Alert.prompt(
-        AppMessages.accountJoinPlaceholder,
-        undefined,
-        [
-          {
-            text: LedgerBookManagementCopy.cancelAction,
-            style: "cancel",
-            onPress: () => resolve(),
-          },
-          {
-            text: AppMessages.accountJoinAction,
-            onPress: async (value?: string) => {
-              const nextShareCode = value ?? "";
-              try {
-                onChangeShareCodeInput(nextShareCode);
-                await onJoin(nextShareCode);
-              } finally {
-                resolve();
-              }
-            },
-          },
-        ],
-        "plain-text",
-        shareCodeInput,
-        "ascii-capable",
-      );
-    });
+  const { open, dialog } = useShareCodePrompt();
+  const styles = getSettingsGroupStyles();
+  const join = async () => {
+    if (disabled) return;
+    const code = await open(shareCodeInput);
+    if (code === null) return;
+    onChangeShareCodeInput(code);
+    await onJoin(code);
+  };
+
   return (
-    <View {...tutorialTargets.join} style={getSettingsGroupStyles().section}>
-      <ActionButton
+    <View {...tutorialTargets.join} style={styles.section}>
+      <SettingsIconButton
         disabled={disabled}
-        shape="capsule"
-        variant="secondary"
+        icon="users"
         label={AppMessages.accountJoinTitle}
-        onPress={openShareCodePrompt}
-        labelContent={
-          <View style={getSharedLedgerPanelStyles().capsuleActionContent}>
-            <Feather name="users" size={SettingsGroupDesign.iconSize} color={getAppColors().text} />
-            <Text style={getSharedLedgerPanelStyles().capsuleActionText}>
-              {AppMessages.accountJoinTitle}
-            </Text>
-          </View>
-        }
+        onPress={join}
       />
-      <Text {...AppTextBreakProps} style={getSettingsGroupStyles().caption}>
+      <Text {...AppTextBreakProps} style={styles.caption}>
         {AppMessages.accountJoinSubtitle}
       </Text>
+      {dialog}
     </View>
   );
 }

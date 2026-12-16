@@ -1,102 +1,63 @@
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { View } from "react-native";
 import { AllMenuIcons } from "../../constants/allMenu";
-import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/settingsGroupStyles";
-import { useAppTheme } from "../../hooks/useAppTheme";
-import type { Ref } from "react";
-import { Pressable, Text, View, type ViewInstance } from "react-native";
-import { AppSettingsUi } from "../../constants/appSettings";
-import { getAppSettingsRowStyles } from "../../constants/appSettingsStyles";
 import { getAppColors } from "../../constants/colors";
 import { NotificationBadgeCopy } from "../../constants/notificationBadges";
-import { CompactTextProps } from "../../constants/textLayout";
-import type { CategoryIconName } from "../../types/category";
+import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/settingsGroupStyles";
+import { useAppTheme } from "../../hooks/useAppTheme";
+import type { ComponentProps } from "react";
 import { Feather } from "../AppIcons";
+import { SettingsRow, type SettingsRowProps } from "./SettingsRow";
+
+type SettingsActionRowProps = Omit<SettingsRowProps, "leading" | "trailing"> & {
+  leadingIcon?: ComponentProps<typeof Feather>["name"] | typeof AllMenuIcons.excelExport;
+  trailingIcon?: "chevron-right" | "chevron-up" | "chevron-down" | "external-link" | null;
+  hasBadge?: boolean;
+  onPress: () => void;
+};
 
 export function SettingsActionRow({
-  tutorialRef,
-  label,
-  disabled = false,
-  hasBadge = false,
-  embeddedInNativeRow = false,
-  grouped = false,
-  isLast = false,
   leadingIcon,
   trailingIcon = "chevron-right",
-  onPress,
-}: {
-  tutorialRef?: Ref<ViewInstance>;
-  label: string;
-  disabled?: boolean;
-  hasBadge?: boolean;
-  embeddedInNativeRow?: boolean;
-  grouped?: boolean;
-  isLast?: boolean;
-  leadingIcon?: CategoryIconName | typeof AllMenuIcons.excelExport;
-  trailingIcon?: "chevron-right" | "download" | null;
-  onPress: () => void;
-}) {
+  hasBadge,
+  accessibilityLabel,
+  ...row
+}: SettingsActionRowProps) {
   useAppTheme();
+  const styles = getSettingsGroupStyles();
+  const colors = getAppColors();
+  const size = SettingsGroupDesign.iconSize;
+  const label = accessibilityLabel ?? row.label;
+
   return (
-    <Pressable
-      ref={tutorialRef}
-      accessibilityRole="button"
+    <SettingsRow
+      {...row}
       accessibilityLabel={
-        hasBadge ? `${label}, ${NotificationBadgeCopy.unreadBookAccessibilityLabel}` : undefined
+        hasBadge ? `${label}, ${NotificationBadgeCopy.unreadBookAccessibilityLabel}` : label
       }
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        getAppSettingsRowStyles().row,
-        isLast && getAppSettingsRowStyles().lastRow,
-        embeddedInNativeRow && getAppSettingsRowStyles().embeddedAction,
-        grouped && getSettingsGroupStyles().row,
-        disabled && getAppSettingsRowStyles().disabled,
-        pressed && getAppSettingsRowStyles().pressed,
-      ]}
-    >
-      {leadingIcon === AllMenuIcons.excelExport ? (
-        <MaterialCommunityIcons
-          name={AllMenuIcons.excelExport}
-          size={grouped ? SettingsGroupDesign.iconSize : AppSettingsUi.selectionChevronIconSize}
-          color={getAppColors().text}
-        />
-      ) : leadingIcon ? (
-        <Feather
-          name={leadingIcon}
-          size={grouped ? SettingsGroupDesign.iconSize : AppSettingsUi.selectionChevronIconSize}
-          color={getAppColors().text}
-        />
-      ) : (
-        <View
-          accessible={false}
-          style={
-            grouped
-              ? getSettingsGroupStyles().leadingIconSpace
-              : getAppSettingsRowStyles().leadingIconSpace
-          }
-        />
-      )}
-      <View
-        style={[getAppSettingsRowStyles().textBlock, grouped && getSettingsGroupStyles().textBlock]}
-      >
-        <Text
-          {...CompactTextProps}
-          style={[getAppSettingsRowStyles().title, grouped && getSettingsGroupStyles().label]}
-        >
-          {label}
-        </Text>
-      </View>
-      {hasBadge ? (
-        <View accessible={false} style={getAppSettingsRowStyles().notificationDot} />
-      ) : null}
-      {trailingIcon ? (
-        <Feather
-          name={trailingIcon}
-          size={grouped ? SettingsGroupDesign.iconSize : AppSettingsUi.selectionChevronIconSize}
-          color={getAppColors().mutedStrongText}
-        />
-      ) : null}
-    </Pressable>
+      leading={
+        leadingIcon ? (
+          <View style={styles.iconSlot}>
+            {leadingIcon === AllMenuIcons.excelExport ? (
+              <MaterialCommunityIcons
+                name={AllMenuIcons.excelExport}
+                size={size}
+                color={colors.text}
+              />
+            ) : (
+              <Feather name={leadingIcon} size={size} color={colors.text} />
+            )}
+          </View>
+        ) : null
+      }
+      trailing={
+        <>
+          {hasBadge ? <View accessible={false} style={styles.notificationDot} /> : null}
+          {trailingIcon ? (
+            <Feather name={trailingIcon} size={size} color={colors.mutedStrongText} />
+          ) : null}
+        </>
+      }
+    />
   );
 }

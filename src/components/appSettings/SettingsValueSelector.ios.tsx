@@ -1,24 +1,46 @@
+import { Picker, Text } from "@expo/ui/swift-ui";
+import { pickerStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
+import { AppSettingsCopy } from "../../constants/appSettings";
+import {
+  CalendarSummaryBaseDay,
+  CalendarSummaryBaseDayOptions,
+} from "../../constants/calendarSummary";
+import { getAppColors } from "../../constants/colors";
 import { getNativeSettingsGroupStyles } from "../../constants/nativeSettingsGroupStyles.ios";
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { Host, Picker, Text } from "@expo/ui/swift-ui";
-import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
+import { createThemeValue } from "../../lib/appTheme";
+import { NativeSettingsGroup } from "./NativeSettingsGroup.ios";
+import type {
+  SettingsValueSelectorProps,
+  SummaryBaseDaySettingProps,
+} from "./SettingsValueSelector";
 
-export function SettingsValueSelector<Value extends string>({
+const getMenuPicker = createThemeValue(() => [
+  ...getNativeSettingsGroupStyles().row,
+  pickerStyle("menu"),
+  tint(getAppColors().mutedText),
+]);
+
+const baseDayOptions = [
+  { value: CalendarSummaryBaseDay.unselected, label: AppSettingsCopy.summaryBaseDayPlaceholder },
+  ...CalendarSummaryBaseDayOptions,
+];
+
+export function SettingsValueSelector<Value extends string | number>({
+  label,
+  description,
   value,
   options,
   onChange,
-}: {
-  value: Value;
-  options: readonly { label: string; value: Value }[];
-  onChange: (value: Value) => void;
-}) {
-  const colorScheme = useAppTheme();
+}: SettingsValueSelectorProps<Value>) {
+  useAppTheme();
   return (
-    <Host matchContents colorScheme={colorScheme}>
+    <NativeSettingsGroup description={description}>
       <Picker
+        label={label}
         selection={value}
         onSelectionChange={onChange}
-        modifiers={[...getNativeSettingsGroupStyles().title, pickerStyle("menu")]}
+        modifiers={getMenuPicker()}
       >
         {options.map((option) => (
           <Text key={option.value} modifiers={[tag(option.value)]}>
@@ -26,6 +48,19 @@ export function SettingsValueSelector<Value extends string>({
           </Text>
         ))}
       </Picker>
-    </Host>
+    </NativeSettingsGroup>
+  );
+}
+
+export function SummaryBaseDaySetting({ value, onChange }: SummaryBaseDaySettingProps) {
+  return (
+    <SettingsValueSelector
+      label={AppSettingsCopy.summaryBaseDayTitle}
+      options={baseDayOptions}
+      value={value ?? CalendarSummaryBaseDay.unselected}
+      onChange={(day) => {
+        if (day >= CalendarSummaryBaseDay.min && day <= CalendarSummaryBaseDay.max) onChange(day);
+      }}
+    />
   );
 }

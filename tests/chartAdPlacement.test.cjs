@@ -26,12 +26,14 @@ test("chart has one stable ad outside paging and scrolling across month and scop
   });
   const { ChartScreen } = load("src/screens/ChartScreen.tsx");
   const props = {
+    tutorial: jsx("Tutorial", {}),
     showsBannerAd: true,
     renderScreenTitle: () => null,
     state: { currentChartMonth: { scope: "periodic", key: "2026-10" } },
   };
   const render = () => h.render(() => ChartScreen(props));
   const first = render();
+  assert.equal(first.props.children[2], props.tutorial);
   const adSlot = first.props.children[0];
   const ad = adSlot.props.children;
   assert.equal(ad.type, "Ad");
@@ -67,4 +69,6 @@ test("chart has one stable ad outside paging and scrolling across month and scop
   props.state.isLoadingChartEntries = false;
   props.state.isLoadingTotalSummary = true;
   assert.equal(render().props.children[2].type, "LocalLoading");
+  props.state.isLoadingTotalSummary = false;
+  assert.equal(render().props.children[2], props.tutorial);
 });

@@ -1,97 +1,106 @@
+import { createClient } from "@supabase/supabase-js";
+import { validate as validateEmail } from "email-validator";
+
 import { AppLinks } from "../../constants/appLinks";
-import { EmailAuthCopy } from "../../constants/emailAuth";
-import { supabase } from "../supabase";
+import { AuthRequirements } from "../../constants/authRequirements";
+import { EmailOtpTiming } from "../../constants/emailOtp";
+import { supabase, supabasePublishableKey, supabaseUrl } from "../supabase";
+import { supabaseFetchWithClockSkewRetry } from "../supabaseFetch";
+import { calculateRemainingEmailOtpCooldownSeconds } from "./emailOtpCooldown";
 import { normalizeEmail } from "./emailPasswordAuth";
-import { resolveGoogleAuthSession } from "./googleAuthSession";
+import { isPasswordValid } from "./passwordValidation";
+import { RECOVERY_TYPE } from "./recovery/token";
 
-const PASSWORD_RESET_RECOVERY_TYPE = "recovery";
-const PASSWORD_RESET_REDIRECT_URLS = [
-  new URL(AppLinks.passwordResetUrl),
-  new URL(AppLinks.legacyPasswordResetUrl),
-] as const;
+type RecoveryProof = { email: string; token: string } | { token_hash: string };
+export type VerifiedRecovery = Awaited<ReturnType<typeof verifyPasswordRecovery>>;
 
-let lastCompletedPasswordRecoveryUrl: string | null = null;
+const accountSpecificErrors = new Set([
+  "user_not_found",
+  "email_not_confirmed",
+  "user_banned",
+  "over_email_send_rate_limit",
+]);
+const expiredRecovery = { code: "otp_expired" };
+let nextRequestAt = 0;
 
-export function resolvePasswordResetRedirectUri(): string {
-  return AppLinks.passwordResetUrl;
+export function isRecoveryEmailValid(email: string) {
+  return validateEmail(normalizeEmail(email));
 }
 
-export function isPasswordRecoveryRedirectUrl(redirectUrl: string): boolean {
-  try {
-    const parsedRedirectUrl = new URL(redirectUrl);
-    const urlType = readUrlParam(parsedRedirectUrl, "type");
-
-    return urlType === PASSWORD_RESET_RECOVERY_TYPE && isKnownPasswordResetUrl(parsedRedirectUrl);
-  } catch {
-    return false;
-  }
+export function recoveryCooldownSeconds() {
+  return calculateRemainingEmailOtpCooldownSeconds(nextRequestAt, Date.now());
 }
 
-export async function requestEmailPasswordReset(email: string): Promise<void> {
+export async function requestEmailPasswordReset(email: string, captchaToken: string) {
+  if (!isRecoveryEmailValid(email)) throw { code: "email_address_invalid" };
+  if (!captchaToken) throw { code: "captcha_failed" };
+  if (recoveryCooldownSeconds()) throw { code: "over_request_rate_limit" };
+
   const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), {
-    redirectTo: resolvePasswordResetRedirectUri(),
+    captchaToken,
+    redirectTo: AppLinks.passwordResetUrl,
   });
-
-  if (error) {
+  // An address-specific refusal must have the same UI and cooldown as a sent email.
+  if (error && !accountSpecificErrors.has(error.code ?? "")) {
+    if (error.status === 429) nextRequestAt = Date.now() + EmailOtpTiming.recoveryResendCooldownMs;
     throw error;
   }
+  nextRequestAt = Date.now() + EmailOtpTiming.recoveryResendCooldownMs;
 }
 
-export async function completePasswordRecoveryRedirect(redirectUrl: string): Promise<void> {
-  if (!isPasswordRecoveryRedirectUrl(redirectUrl)) {
-    return;
+export async function verifyPasswordRecovery(proof: RecoveryProof) {
+  if (
+    "token" in proof &&
+    (!isRecoveryEmailValid(proof.email) ||
+      proof.token.length !== AuthRequirements.emailOtpLength ||
+      !/^\d+$/.test(proof.token))
+  ) {
+    throw expiredRecovery;
   }
 
-  if (lastCompletedPasswordRecoveryUrl === redirectUrl) {
-    return;
-  }
-
-  const recoverySession = resolveGoogleAuthSession(redirectUrl);
-  const { error } = await supabase.auth.setSession({
-    access_token: recoverySession.accessToken,
-    refresh_token: recoverySession.refreshToken,
+  // verifyOtp signs its client in. Never let it unlock the ledger or persist a recovery session.
+  const { auth } = createClient(supabaseUrl, supabasePublishableKey, {
+    auth: {
+      storageKey: "password-recovery",
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      persistSession: false,
+    },
+    global: { fetch: supabaseFetchWithClockSkewRetry },
   });
-
-  if (error) {
-    throw error;
-  }
-
-  lastCompletedPasswordRecoveryUrl = redirectUrl;
-}
-
-export async function updateEmailPassword(newPassword: string): Promise<void> {
-  const { error } = await supabase.auth.updateUser({
-    password: newPassword,
+  // The SDK can attach a visibility listener even when automatic refresh is disabled.
+  await auth.initialize();
+  await auth.stopAutoRefresh();
+  const { data, error } = await auth.verifyOtp({
+    type: RECOVERY_TYPE,
+    ...("token_hash" in proof
+      ? { token_hash: proof.token_hash }
+      : { email: normalizeEmail(proof.email), token: proof.token }),
   });
-
-  if (error) {
-    throw error;
-  }
-}
-
-function readUrlParam(url: URL, key: string): string | null {
-  const searchValue = url.searchParams.get(key);
-  if (searchValue) {
-    return searchValue;
+  if (error) throw error;
+  const { session } = data;
+  let closed = false;
+  async function close(scope: "local" | "global" = "local") {
+    if (closed) return;
+    closed = true;
+    await auth.signOut({ scope }).catch(() => undefined);
   }
 
-  return new URLSearchParams(url.hash.replace(/^#/, "")).get(key);
-}
-
-function isKnownPasswordResetUrl(parsedRedirectUrl: URL): boolean {
-  return PASSWORD_RESET_REDIRECT_URLS.some((knownUrl) => {
-    return (
-      parsedRedirectUrl.protocol === knownUrl.protocol &&
-      parsedRedirectUrl.host === knownUrl.host &&
-      parsedRedirectUrl.pathname === knownUrl.pathname
-    );
-  });
-}
-
-export function resolvePasswordResetErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
+  if (!session?.access_token || !session.user?.email) {
+    if (session) await close();
+    throw expiredRecovery;
   }
 
-  return EmailAuthCopy.passwordReset.errorFallback;
+  return {
+    email: session.user.email,
+    close,
+    async updatePassword(password: string) {
+      if (closed || (session.expires_at && Date.now() >= session.expires_at * 1000))
+        throw expiredRecovery;
+      if (!isPasswordValid(password)) throw { code: "weak_password" };
+      const { error } = await auth.updateUser({ password });
+      if (error) throw error;
+      await close("global");
+    },
+  };
 }

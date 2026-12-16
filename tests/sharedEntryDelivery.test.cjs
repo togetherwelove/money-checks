@@ -4,6 +4,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
 const ts = require("typescript");
+const { modules } = require("./annualReportHelpers.cjs");
 
 function load(file, mocks = {}, globals = {}) {
   const exports = {};
@@ -27,20 +28,18 @@ function load(file, mocks = {}, globals = {}) {
   return exports;
 }
 
-test("entry subscription refreshes on connection and resume, and releases resources", () => {
+test("entry subscription merges resume and reconnect and releases pending work", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const topics = new Set();
   let stateChanged,
     statusChanged,
+    rowChanged,
+    changes = 0,
+    pauses = 0,
     removedListener = 0,
     removedChannel = 0,
     refreshes = 0;
-  const channel = {
-    on: () => channel,
-    subscribe: (callback) => {
-      statusChanged = callback;
-      return channel;
-    },
-  };
-  const { subscribeToLedgerEntryChanges } = load("src/lib/ledgerEntryRealtime.ts", {
+  const read = modules({
     "react-native": {
       AppState: {
         currentState: "active",
@@ -50,29 +49,85 @@ test("entry subscription refreshes on connection and resume, and releases resour
         },
       },
     },
-    "../constants/ledgerQueries": load("src/constants/ledgerQueries.ts"),
-    "./supabase": { supabase: { channel: () => channel, removeChannel: () => removedChannel++ } },
+    "src/lib/supabase.ts": {
+      supabase: {
+        channel(topic) {
+          assert.ok(!topics.has(topic), "reopening must not reuse a closing channel");
+          topics.add(topic);
+          return {
+            on(_, filter, callback) {
+              assert.equal(filter.filter, "book_id=eq.book");
+              rowChanged = callback;
+              return this;
+            },
+            subscribe(callback) {
+              statusChanged = callback;
+              return this;
+            },
+          };
+        },
+        removeChannel: () => removedChannel++,
+      },
+    },
   });
+  const { realtimeRefreshDelayMs } = read("src/constants/ledgerQueries.ts").LedgerQueryConfig;
+  const { subscribeToLedgerEntryChanges } = read("src/lib/ledgerEntryRealtime.ts");
   const dispose = subscribeToLedgerEntryChanges({
     bookId: "book",
     channelScope: "calendar",
-    onChange: () => {},
+    onChange: () => changes++,
+    onPause: () => pauses++,
     onResync: () => refreshes++,
   });
   statusChanged("SUBSCRIBED");
   stateChanged("active");
+  assert.equal(refreshes, 1);
+  const oldStatus = statusChanged;
+  const oldChange = rowChanged;
+  stateChanged("inactive");
+  assert.equal(removedChannel, 0);
   stateChanged("background");
+  stateChanged("background");
+  assert.equal(removedChannel, 1);
+  assert.equal(pauses, 1);
   stateChanged("active");
+  stateChanged("active");
+  assert.equal(topics.size, 2);
+  oldStatus("SUBSCRIBED");
+  oldChange({});
+  rowChanged({});
+  assert.equal(changes, 1);
   statusChanged("CHANNEL_ERROR");
   statusChanged("SUBSCRIBED");
+  t.mock.timers.tick(realtimeRefreshDelayMs);
+  assert.equal(refreshes, 2);
+  stateChanged("background");
+  statusChanged("SUBSCRIBED");
+  assert.equal(refreshes, 2);
+  stateChanged("active");
+  t.mock.timers.tick(realtimeRefreshDelayMs);
   assert.equal(refreshes, 3);
+  stateChanged("background");
+  stateChanged("active");
+  t.mock.timers.tick(realtimeRefreshDelayMs);
+  assert.equal(refreshes, 4);
+  // A later reconnect can cover changes missed after the fallback read.
+  statusChanged("SUBSCRIBED");
+  assert.equal(refreshes, 5);
+  stateChanged("background");
+  stateChanged("active");
+  stateChanged("background");
+  t.mock.timers.tick(realtimeRefreshDelayMs);
+  assert.equal(refreshes, 5);
+  stateChanged("active");
   dispose();
   statusChanged("SUBSCRIBED");
   stateChanged("background");
   stateChanged("active");
-  assert.equal(refreshes, 3);
+  t.mock.timers.tick(realtimeRefreshDelayMs);
+  assert.equal(refreshes, 5);
   assert.equal(removedListener, 1);
-  assert.equal(removedChannel, 1);
+  assert.equal(removedChannel, topics.size);
 });
 
 test("threshold, widget and individual notification failures do not suppress other entries", async () => {

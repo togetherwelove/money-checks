@@ -1,6 +1,10 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
+const missingTotals = { data: null, error: { code: "PGRST202" } };
+const legacyServer = {
+  supabase: { rpc: () => ({ abortSignal: () => ({ returns: async () => missingTotals }) }) },
+};
 const query = {
   activeBookId: "book",
   selectedCategoryIds: ["food"],
@@ -16,11 +20,92 @@ const row = (id, amount, type = "expense", currency = "KRW") => ({
   currency,
 });
 
+test("aggregate totals request only currency sums and never load enriched pages on failure", async () => {
+  for (const failure of [null, "42501", "57014", "aborted", "missing-data"]) {
+    const controller = new AbortController();
+    const calls = [];
+    const result = [{ currency: "KRW", income: 0, expense: 120.5 }];
+    let pages = 0;
+    const load = modules({
+      "src/lib/ledgerEntries.ts": {
+        fetchEnrichedLedgerEntryRows: async () => {
+          pages++;
+          return [];
+        },
+      },
+      "src/lib/supabase.ts": {
+        supabase: {
+          rpc(name, params) {
+            calls.push({ name, params });
+            return {
+              abortSignal(signal) {
+                assert.equal(signal, controller.signal);
+                return {
+                  returns: async () => {
+                    if (failure === "aborted") controller.abort();
+                    if (failure === "missing-data") return { data: null, error: null };
+                    return failure && !signal.aborted
+                      ? { error: { code: failure } }
+                      : { data: result };
+                  },
+                };
+              },
+            };
+          },
+        },
+      },
+    });
+    const { fetchFilteredLedgerTotals } = load("src/lib/filteredLedgerTotals.ts");
+    const request = fetchFilteredLedgerTotals(
+      { ...query, memberKeys: ["id:target"], searchQuery: " 커피 ", entryTypeFilter: "expense" },
+      controller.signal,
+    );
+    if (failure) await assert.rejects(request);
+    else assert.deepEqual(await request, result);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].name, "get_filtered_ledger_totals");
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[0].params)), {
+      p_book_id: "book",
+      p_category_ids: ["food"],
+      p_default_currency: "KRW",
+      p_date_from: "2026-01-01",
+      p_date_to: "2026-01-31",
+      p_search: "커피",
+      p_entry_type: "expense",
+      p_member_ids: ["target"],
+    });
+    assert.equal(pages, 0);
+  }
+});
+
+test("a missing aggregate RPC is probed once and name-only filters retain the original path", async () => {
+  let probes = 0;
+  const load = modules({
+    "src/lib/supabase.ts": {
+      supabase: {
+        rpc() {
+          probes++;
+          return legacyServer.supabase.rpc();
+        },
+      },
+    },
+    "src/lib/ledgerEntries.ts": { fetchEnrichedLedgerEntryRows: async () => [] },
+  });
+  const { fetchFilteredLedgerTotals } = load("src/lib/filteredLedgerTotals.ts");
+  const { signal } = new AbortController();
+  await fetchFilteredLedgerTotals({ ...query, memberKeys: ["name:이전 사용자"] }, signal);
+  assert.equal(probes, 0);
+  await fetchFilteredLedgerTotals(query, signal);
+  await fetchFilteredLedgerTotals(query, signal);
+  assert.equal(probes, 1);
+});
+
 test("totals cover every page including server-capped pages, preserve query bounds, separate currencies and add decimals accurately", async () => {
   const rows = Array.from({ length: 1205 }, (_, i) => row(i, "0.1"));
   rows.push(row(1205, "4.5", "income"), row(1206, "2.5", "expense", "USD"));
   const calls = [];
   const load = modules({
+    "src/lib/supabase.ts": legacyServer,
     "src/lib/ledgerEntries.ts": {
       fetchEnrichedLedgerEntryRows: async (book, params) => {
         calls.push({ book, params });
@@ -48,6 +133,7 @@ test("search pagination advances raw offsets even when all entries on an interme
   const pages = [[row(1, 10, "income")], [row(2, 20)], []],
     calls = [];
   const load = modules({
+    "src/lib/supabase.ts": legacyServer,
     "src/lib/ledgerEntries.ts": {
       fetchEnrichedLedgerEntryRows: async (_, params) => {
         calls.push(params);
@@ -72,6 +158,7 @@ test("failed, repeated or cancelled pages never publish a partial total", async 
     const controller = new AbortController();
     let calls = 0;
     const load = modules({
+      "src/lib/supabase.ts": legacyServer,
       "src/lib/ledgerEntries.ts": {
         fetchEnrichedLedgerEntryRows: async () => {
           if (++calls === 1) return [row(1, 100)];
@@ -148,7 +235,8 @@ test("type-filtered list pages scan past opposite-type rows and preserve date bo
       },
       "src/lib/supabase.ts": {
         supabase: {
-          rpc: (_, params) => {
+          rpc: (name, params) => {
+            if (name === "get_filtered_ledger_totals") return legacyServer.supabase.rpc();
             calls.push(params);
             const start = searchQuery
               ? params.page_offset

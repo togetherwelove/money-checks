@@ -17,6 +17,13 @@ import { ActionButton } from "../ActionButton";
 import { TextLinkButton } from "../TextLinkButton";
 
 type EmailSignUpOtpCardProps = {
+  copy?: {
+    otpTitle: string;
+    otpSubtitle: string;
+    verifyOtpAction: string;
+    editCredentialsAction: string;
+  };
+  submitLabel?: string;
   email: string;
   onChangeToken: (value: string) => void;
   onEditCredentials: () => void;
@@ -31,6 +38,8 @@ type EmailSignUpOtpCardProps = {
 };
 
 export function EmailSignUpOtpCard({
+  copy = EmailAuthCopy.signUp,
+  submitLabel,
   email,
   onChangeToken,
   onEditCredentials,
@@ -52,8 +61,8 @@ export function EmailSignUpOtpCard({
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <Text style={styles.title}>{EmailAuthCopy.signUp.otpTitle}</Text>
-        <Text style={styles.subtitle}>{EmailAuthCopy.signUp.otpSubtitle}</Text>
+        <Text style={styles.title}>{copy.otpTitle}</Text>
+        <Text style={styles.subtitle}>{copy.otpSubtitle}</Text>
       </View>
       <View style={styles.emailBox}>
         <Text style={styles.emailLabel}>{EmailAuthCopy.signUp.emailLabel}</Text>
@@ -65,7 +74,7 @@ export function EmailSignUpOtpCard({
           autoCapitalize="none"
           autoComplete="one-time-code"
           importantForAutofill="yes"
-          editable={!submitting}
+          editable={!submitting && !resending}
           keyboardType="number-pad"
           maxLength={AuthRequirements.emailOtpLength}
           onChangeText={onChangeToken}
@@ -77,9 +86,9 @@ export function EmailSignUpOtpCard({
       </View>
       <View style={styles.actionGroup}>
         <ActionButton
-          disabled={!canSubmit || submitting}
+          disabled={!canSubmit || submitting || resending}
           fullWidth
-          label={EmailAuthCopy.signUp.verifyOtpAction}
+          label={submitLabel ?? copy.verifyOtpAction}
           loading={submitting}
           onPress={onSubmit}
           size="large"
@@ -97,12 +106,16 @@ export function EmailSignUpOtpCard({
           <TextLinkButton
             align="center"
             disabled={submitting || resending}
-            label={EmailAuthCopy.signUp.editCredentialsAction}
+            label={copy.editCredentialsAction}
             onPress={onEditCredentials}
           />
         </View>
       </View>
-      {statusMessage ? <Text style={styles.status}>{statusMessage}</Text> : null}
+      {statusMessage ? (
+        <Text accessibilityLiveRegion="polite" style={styles.status}>
+          {statusMessage}
+        </Text>
+      ) : null}
     </View>
   );
 }

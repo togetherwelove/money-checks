@@ -11,7 +11,6 @@ function navigator(onDismissKeyboard = () => {}, props = {}, os = "ios") {
     "Assets",
     "AppSettings",
     "Chart",
-    "EntryNativeSheet",
     "Help",
     "HelpFaq",
     "Home",
@@ -36,6 +35,7 @@ function navigator(onDismissKeyboard = () => {}, props = {}, os = "ios") {
       Keyboard: { dismiss: onDismissKeyboard },
     },
     "src/components/chartScreen/ChartMonthTitle.tsx": { ChartMonthTitle: "MonthTitle" },
+    "src/components/tutorial/ScreenTutorial.tsx": { ScreenTutorial: "Tutorial" },
     "src/components/IconActionButton.tsx": { IconActionButton: "Action" },
     "@react-navigation/native-stack": {
       createNativeStackNavigator: () => ({ Navigator: "Navigator", Screen: "Screen" }),
@@ -60,10 +60,7 @@ test("home shares the native header without duplicating the calendar title", () 
         ? screen.props.options({ route, navigation: { goBack() {} } })
         : {}),
     };
-    if (name === "entry-sheet") {
-      assert.equal(options.headerShown, false);
-      continue;
-    }
+    assert.notEqual(name, "entry-sheet");
     assert.equal(options.headerShown, true);
     assert.equal(options.headerTitleAlign, "center");
     assert.equal(options.headerBackVisible, !["calendar", "charts", "assets"].includes(name));
@@ -131,6 +128,26 @@ test("home keeps search and menu while both native sheets close to the same cale
     navigation.isFocused = () => false;
     home.props.onOpenSheet("assets");
     assert.equal(opened.length, 2);
+  }
+});
+
+test("only the active sheet owns its tutorial and chart details never inherit it", () => {
+  for (const tutorialSheet of [undefined, "charts", "assets"]) {
+    const tree = navigator(undefined, {
+      tutorialSheet,
+      ledgerState: { currentChartMonth: { key: "all", scope: "all" } },
+    });
+    const content = (name, params) =>
+      tree.props.children
+        .find((s) => s.props.name === name)
+        .props.children({ route: { name, params }, navigation: { setOptions() {} } });
+    for (const name of ["charts", "assets"]) {
+      const guide = content(name).props.tutorial;
+      assert.equal(Boolean(guide), tutorialSheet === name);
+      if (guide) assert.equal(guide.props.screen, name);
+      if (guide && name === "charts") assert.equal(guide.props.allPeriods, true);
+    }
+    assert.equal(content("charts", { reportCategoryFilter: {} }).props.tutorial, undefined);
   }
 });
 
@@ -205,7 +222,6 @@ test("calendar starts without animation and child screens retain their transitio
   ]) {
     assert.equal(options(name).animation, "slide_from_right");
   }
-  assert.equal(options("entry-sheet").animation, "slide_from_bottom");
 });
 
 test("back transitions dismiss the keyboard without cancelling autofocus when opening a screen", () => {
@@ -217,15 +233,10 @@ test("back transitions dismiss the keyboard without cancelling autofocus when op
   assert.equal(dismissals, 1);
 });
 
-test("the returning screen signals arrival only after its opening transition ends", () => {
-  let appearances = 0;
-  const tree = navigator(undefined, { onScreenAppear: () => appearances++ });
-  const { transitionStart, transitionEnd } = tree.props.screenListeners;
-  transitionStart({ data: { closing: false } });
-  transitionEnd({ data: { closing: true } });
-  assert.equal(appearances, 0);
-  transitionEnd({ data: { closing: false } });
-  assert.equal(appearances, 1);
+test("stack navigation never triggers a deferred entry ad", () => {
+  const tree = navigator();
+  assert.equal(tree.props.screenListeners.transitionEnd, undefined);
+  assert.ok(tree.props.children.every((item) => item.props.name !== "entry-sheet"));
 });
 
 test("Today is left of the two grouped icons and each action respects disabled state", () => {

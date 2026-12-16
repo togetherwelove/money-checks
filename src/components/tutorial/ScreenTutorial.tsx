@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  BackHandler,
   Modal,
   Pressable,
   ScrollView,
@@ -9,6 +10,8 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { isHomeSheetScreen } from "../../app/signedInNavigation";
 import { getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
 import {
@@ -50,6 +53,19 @@ export function ScreenTutorial({
   const [requestedIndex, setIndex] = useState(0);
   const description = useRef<ViewInstance>(null);
   useAppTheme();
+  const finish = useCallback(() => {
+    finishTutorial(screen);
+    setFinished(true);
+    onFinish?.();
+  }, [screen, onFinish]);
+  useEffect(() => {
+    if (finished || !isHomeSheetScreen(screen)) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      finish();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [finished, screen, finish]);
   if (finished) return null;
   const styles = getStyles();
   const steps = ScreenTutorials[screen].filter(
@@ -67,11 +83,6 @@ export function ScreenTutorial({
       : step.target === "append" && clipboard
         ? Copy.clipboardEntry
         : step.body;
-  const finish = () => {
-    finishTutorial(screen);
-    setFinished(true);
-    onFinish?.();
-  };
   const content = (
     <TutorialSpotlight target={step.target} footerHeight={footerHeight} onSkip={finish}>
       <View style={styles.card}>
@@ -137,6 +148,10 @@ export function ScreenTutorial({
     </TutorialSpotlight>
   );
   if (screen === "entry") return content;
+  if (isHomeSheetScreen(screen)) {
+    // Use the sheet's own safe area below its native header at every detent.
+    return <SafeAreaProvider style={StyleSheet.absoluteFill}>{content}</SafeAreaProvider>;
+  }
   return (
     <Modal
       transparent

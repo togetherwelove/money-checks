@@ -7,6 +7,7 @@ export const CUSTOM_CATEGORY_MAX_NAME_LENGTH = 12;
 
 export const CategoryCustomizerCopy = {
   saveAction: "저장",
+  cancelAction: "취소",
   discardOrderTitle: "순서 변경 취소",
   discardOrderMessage: "저장하지 않은 순서 변경을 취소하고 다른 탭으로 이동할까요?",
   keepEditingAction: "계속 편집",
@@ -19,8 +20,6 @@ export const CategoryCustomizerCopy = {
   createModalTitle: "새 분류 추가",
   createNameLabel: "이름",
   deleteAction: "삭제",
-  deleteConfirmMessage: "이 분류를 삭제할까요?",
-  deleteConfirmTitle: "분류 삭제",
   duplicateError: "같은 분류 이름은 사용할 수 없어요.",
   emptyError: "분류 이름을 입력해 주세요.",
   manageAction: "관리",

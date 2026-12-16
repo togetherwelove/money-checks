@@ -2,7 +2,9 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
 
-function environment({ system = "light", storage = new Map(), overrides = {} } = {}) {
+const { nodes, renderTree } = require("./settingsViews.cjs");
+
+function environment({ system = "light", storage = new Map(), overrides = {}, platform } = {}) {
   let forced = "auto";
   const appearanceListeners = new Set();
   const h = hooks();
@@ -20,37 +22,41 @@ function environment({ system = "light", storage = new Map(), overrides = {} } =
   const emit = () => {
     for (const listener of appearanceListeners) listener({ colorScheme: currentScheme() });
   };
-  const load = modules({
-    "src/lib/appTheme.ts": undefined,
-    "src/hooks/useAppTheme.ts": undefined,
-    "src/lib/appStorage.ts": {
-      appStorage: {
-        getItem: (key) => storage.get(key) ?? null,
-        setItem: (key, value) => storage.set(key, value),
-      },
-    },
-    react: h.react,
-    "react/jsx-runtime": {
-      jsx: (type, props) => ({ type, props }),
-      jsxs: (type, props) => ({ type, props }),
-    },
-    "react-native": {
-      Appearance: {
-        getColorScheme: currentScheme,
-        setColorScheme: (value) => {
-          forced = value;
-          emit();
-        },
-        addChangeListener: (listener) => {
-          appearanceListeners.add(listener);
-          return { remove: () => appearanceListeners.delete(listener) };
+  const load = modules(
+    {
+      "src/lib/appTheme.ts": undefined,
+      "src/hooks/useAppTheme.ts": undefined,
+      "src/lib/appStorage.ts": {
+        appStorage: {
+          getItem: (key) => storage.get(key) ?? null,
+          setItem: (key, value) => storage.set(key, value),
         },
       },
-      StyleSheet: { create: (styles) => styles },
-      View: "View",
+      react: { ...require("react"), ...h.react },
+      "react/jsx-runtime": {
+        jsx: (type, props) => ({ type, props }),
+        jsxs: (type, props) => ({ type, props }),
+      },
+      "react-native": {
+        Appearance: {
+          getColorScheme: currentScheme,
+          setColorScheme: (value) => {
+            forced = value;
+            emit();
+          },
+          addChangeListener: (listener) => {
+            appearanceListeners.add(listener);
+            return { remove: () => appearanceListeners.delete(listener) };
+          },
+        },
+        StyleSheet: { create: (styles) => styles },
+        View: "View",
+      },
+      ...overrides,
     },
-    ...overrides,
-  });
+    {},
+    platform,
+  );
   return {
     load,
     h,
@@ -161,9 +167,11 @@ test("a mounted theme consumer updates colors while retaining its input state", 
 test("iOS settings expose all three modes and update the native host without remounting", () => {
   const modifier = (value) => ({ value });
   const e = environment({
+    platform: "ios",
     overrides: {
+      "react/jsx-runtime": require("react/jsx-runtime"),
       "@expo/ui/swift-ui": Object.fromEntries(
-        ["Host", "List", "Picker", "RNHostView", "Section", "Text", "VStack"].map((name) => [
+        ["Host", "List", "Picker", "RNHostView", "Divider", "Text", "VStack"].map((name) => [
           name,
           name,
         ]),
@@ -177,15 +185,9 @@ test("iOS settings expose all three modes and update the native host without rem
       },
     },
   });
-  const { AppSettingsScreen } = e.load("src/screens/AppSettingsScreen.ios.tsx");
+  const { AppSettingsScreen } = e.load("src/screens/AppSettingsScreen.tsx");
   const props = { calendarSummaryMode: "selected-month", isPlusActive: false };
-  const render = () => e.h.render(() => AppSettingsScreen(props));
-  const nodes = (node) =>
-    Array.isArray(node)
-      ? node.flatMap(nodes)
-      : node?.props
-        ? [node, ...nodes(node.props.children)]
-        : [];
+  const render = () => e.h.render(() => renderTree(AppSettingsScreen(props)));
   const findSelector = (tree) =>
     nodes(tree).find((node) => node.type === "Picker" && node.props.label === "화면 모드");
   let tree = render();

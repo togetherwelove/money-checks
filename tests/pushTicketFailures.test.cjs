@@ -32,6 +32,7 @@ async function send(
   { status = 200, tokenError = null, cleanupError = null, expoTokens = ["first", "second"] } = {},
 ) {
   const deleted = [];
+  const sent = [];
   let fetches = 0;
   const { handleSendPushNotificationsRequest } = load(
     "supabase/functions/send-push-notifications/sendPushNotificationsHandler.ts",
@@ -40,8 +41,9 @@ async function send(
       "./expoPushTickets.ts": load("supabase/functions/send-push-notifications/expoPushTickets.ts"),
     },
     {
-      fetch: async () => {
+      fetch: async (_, options) => {
         fetches++;
+        sent.push(...JSON.parse(options.body));
         return new Response(JSON.stringify(payload), { status });
       },
     },
@@ -51,7 +53,10 @@ async function send(
     rpc: async () => ({ data: true, error: null }),
     from: (table) => {
       const query = {
-        select: () => query,
+        select: (columns) => {
+          if (table === "push_device_tokens") assert.match(columns, /\bplatform\b/);
+          return query;
+        },
         in: () => query,
         delete: () => ({
           in: async (_, tokens) => {
@@ -63,7 +68,10 @@ async function send(
           resolve({
             data:
               table === "push_device_tokens"
-                ? expoTokens.map((id) => ({ expo_push_token: `ExpoPushToken[${id}]` }))
+                ? expoTokens.map((id, index) => ({
+                    expo_push_token: `ExpoPushToken[${id}]`,
+                    platform: index === 0 ? "android" : "ios",
+                  }))
                 : [],
             error: table === "push_device_tokens" ? tokenError : null,
           }),
@@ -87,8 +95,21 @@ async function send(
       supabaseUrl: "https://test.invalid",
     },
   );
-  return { status: response.status, body: await response.json(), deleted, fetches };
+  return { status: response.status, body: await response.json(), deleted, fetches, sent };
 }
+
+test("only Android recipients receive the app's configured notification channel", async () => {
+  const channel = require("../src/notifications/config/androidChannel.json");
+  const result = await send({
+    data: [
+      { status: "ok", id: "android-ticket" },
+      { status: "ok", id: "ios-ticket" },
+    ],
+  });
+  assert.equal(result.status, 200);
+  assert.equal(result.sent[0].channelId, channel.id);
+  assert.equal("channelId" in result.sent[1], false);
+});
 
 test("HTTP 200 ticket errors return failure and remove only unregistered tokens", async () => {
   const result = await send({

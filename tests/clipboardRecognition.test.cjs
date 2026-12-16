@@ -3,7 +3,7 @@ const test = require("node:test");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const ts = require("typescript");
-const { modules } = require("./annualReportHelpers.cjs");
+const { hooks, modules } = require("./annualReportHelpers.cjs");
 const flush = () => new Promise(setImmediate);
 
 test("automatic detection and explicit reads share one request per book and later reads are fresh", async () => {
@@ -90,6 +90,7 @@ test("+ opens immediately, asynchronous recognition does not reopen a dismissed 
   let opened = 0,
     finish;
   const drafts = [],
+    mounted = { current: true },
     scope = { current: "a" };
   const code = ts.transpileModule(`const handler = ${handler};`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
@@ -99,6 +100,7 @@ test("+ opens immediately, asynchronous recognition does not reopen a dismissed 
     ledgerState: { isReadOnlyDueToPlanLimit: false },
     lastHandledClipboardRef: { current: null },
     clipboardScopeRef: scope,
+    clipboardDetectionMountedRef: mounted,
     navigateToEntryFromCalendar: () => opened++,
     readAvailableCardSmsClipboardDraft: () =>
       new Promise((resolve) => {
@@ -118,6 +120,11 @@ test("+ opens immediately, asynchronous recognition does not reopen a dismissed 
   scope.current = "b";
   finish({ amount: "999" });
   await stale;
+  assert.equal(drafts.length, 1);
+  const closed = open();
+  mounted.current = false;
+  finish(draft);
+  await closed;
   assert.equal(drafts.length, 1);
 });
 
@@ -218,4 +225,43 @@ test("returning while data is loading defers clipboard detection until readiness
   assert.equal(pending.current, false);
   cleanup();
   assert.equal(removed, 1);
+});
+
+test("a cancelled widget read neither imports a draft nor opens a blank entry over another sheet", async () => {
+  for (const draft of [null, { amount: "8500", content: "Coffee", type: "expense" }]) {
+    const h = hooks();
+    const read = Promise.withResolvers();
+    const calls = [];
+    const load = modules({
+      react: h.react,
+      "react-native": {
+        AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
+      },
+      "src/lib/cardSmsClipboardImport.ts": { readCardSmsClipboardDraft: () => read.promise },
+      "src/utils/ledgerEntries.ts": { createDraft: () => ({}) },
+    });
+    const { useEntryClipboard } = load("src/hooks/useEntryClipboard.ts");
+    const ui = h.render(() =>
+      useEntryClipboard({
+        isSignedInInteractionReady: true,
+        isLedgerSheetPresented: false,
+        ledgerState: { activeBook: { id: "a" }, entries: [], selectedDate: "2026-01-15" },
+        entryComposerRef: {
+          current: { isBusy: () => false, importDraft: () => calls.push("import") },
+        },
+        navigateToEntryFromCalendar: () => calls.push("blank"),
+        setIsComposerVisible: () => calls.push("open"),
+      }),
+    );
+    const request = new AbortController();
+    const task = ui.handleOpenClipboardImportFromWidget(request.signal);
+    await flush();
+    request.abort();
+    read.resolve(draft);
+    await task;
+    assert.deepEqual(calls, []);
+    await ui.handleOpenClipboardImportFromWidget(new AbortController().signal);
+    assert.deepEqual(calls, draft ? ["open", "import"] : ["blank"]);
+    h.unmount();
+  }
 });

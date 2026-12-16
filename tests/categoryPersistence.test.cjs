@@ -104,6 +104,9 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 function environment() {
   const disk = new Map(),
     server = new Map(),
+    system = new Map(),
+    systemWrites = [],
+    cacheWrites = [],
     orders = new Map(),
     reads = [],
     writes = [],
@@ -112,12 +115,21 @@ function environment() {
   let timerId = 0;
   let nextRead,
     nextWrite,
+    nextSystemWrite,
+    failCache = false,
     removed = 0;
   const copy = load("src/constants/categoryCustomizer.ts", {});
   const storage = load("src/lib/categoryCustomizationStorage.ts", {
     "../constants/categoryCustomizer": copy,
     "./appStorage": {
-      appStorage: { getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, v) },
+      appStorage: {
+        getItem: (k) => disk.get(k) ?? null,
+        setItem: (k, v) => {
+          if (failCache) throw Error("disk full");
+          cacheWrites.push(k);
+          disk.set(k, v);
+        },
+      },
     },
   });
   const custom = load("src/lib/customCategories.ts", { "../constants/categoryCustomizer": copy });
@@ -142,7 +154,29 @@ function environment() {
       server.set(book + type, clone(categories));
       orders.set(book + type, clone(order));
     },
-    replaceLedgerBookSystemCategoryCustomizations: async () => {},
+    async replaceLedgerBookSystemCategoryCustomizations(book, type, params) {
+      const {
+        hiddenSystemCategoryIds,
+        systemCategoryIconOverrides,
+        systemCategoryLabelOverrides,
+        categoryOrderIds,
+      } = params;
+      systemWrites.push([book, type, clone(params)]);
+      if (nextSystemWrite) {
+        const write = nextSystemWrite;
+        nextSystemWrite = null;
+        await write;
+      }
+      system.set(
+        book + type,
+        clone({
+          hiddenSystemCategoryIds,
+          systemCategoryIconOverrides,
+          systemCategoryLabelOverrides,
+        }),
+      );
+      orders.set(book + type, clone(categoryOrderIds));
+    },
     logLedgerBookCategorySyncError: () => {},
     subscribeToLedgerBookCategoryChanges({ onChange }) {
       subscribers.add(onChange);
@@ -163,6 +197,7 @@ function environment() {
       hiddenSystemCategoryIds: [],
       systemCategoryIconOverrides: {},
       systemCategoryLabelOverrides: {},
+      ...system.get(book + type),
     };
   }
   function mount(book = "book-a", type = "expense") {
@@ -207,8 +242,17 @@ function environment() {
   }
   return {
     mount,
-    storage,
+    stored: (book = "book-a", type = "expense") =>
+      storage.loadStoredCategoryCustomization(type, book ? `book.${book}` : null),
     server,
+    systemWrites,
+    cacheWrites,
+    failCache() {
+      failCache = true;
+    },
+    delaySystemWrite(p) {
+      nextSystemWrite = p;
+    },
     writes,
     reads,
     snapshot,
@@ -267,7 +311,7 @@ test("failed server save is not published or cached and can be retried", async (
   assert.equal(await result, false);
   ui.render();
   assert.equal(ui.state.isSavingCategories, false);
-  assert.equal(e.storage.loadStoredCustomCategories("expense", "book.book-a").length, 0);
+  assert.equal(e.stored().customCategories.length, 0);
   assert.equal(await ui.state.saveCustomCategories([category("new")]), true);
   ui.render();
   assert.equal(ui.state.customCategories.length, 1);
@@ -284,7 +328,7 @@ test("stale refresh finishing after addition cannot erase the confirmed category
   read.resolve(e.snapshot("missing"));
   await ui.settle();
   assert.equal(ui.state.customCategories.length, 1);
-  assert.equal(e.storage.loadStoredCustomCategories("expense", "book.book-a").length, 1);
+  assert.equal(e.stored().customCategories.length, 1);
 });
 test("initial load blocks replacing existing remote categories with an empty local snapshot", async () => {
   const e = environment();
@@ -356,8 +400,8 @@ test("switching books during save cannot publish the previous book category in t
   assert.equal(await save, false);
   ui.render();
   assert.equal(ui.state.customCategories.length, 0);
-  assert.equal(e.storage.loadStoredCustomCategories("expense", "book.book-a").length, 1);
-  assert.equal(e.storage.loadStoredCustomCategories("expense", "book.book-b").length, 0);
+  assert.equal(e.stored().customCategories.length, 1);
+  assert.equal(e.stored("book-b").customCategories.length, 0);
 });
 test("local-only categories persist separately for income and expense", async () => {
   const e = environment(),
@@ -389,8 +433,6 @@ for (const entryType of ["expense", "income"])
       "react-native": { Text: "Text", View: "View", StyleSheet: { create: (s) => s } },
       "../../constants/categoryCustomizer": copy,
       "../../constants/appSettings": { AppSettingsCopy: {}, AppSettingsUi: {} },
-      "../../constants/appSettingsStyles": { AppSettingsRowStyles: {} },
-      "./SettingsCategoryOrderModal": { SettingsCategoryOrderModal: "SettingsCategoryOrderModal" },
       "../../constants/colors": { getAppColors: () => ({}) },
       "../AppIcons": { Feather: "Feather" },
       "../../constants/categories": {
@@ -417,12 +459,12 @@ for (const entryType of ["expense", "income"])
         },
       },
       "../ActionButton": { ActionButton: "ActionButton" },
-      "../categorySelector/CategoryCreateModal": { CategoryCreateModal: "CategoryCreateModal" },
+      "./CategoryCreateModal": { CategoryCreateModal: "CategoryCreateModal" },
     };
     const exports = {};
     vm.runInNewContext(
       ts.transpileModule(
-        fs.readFileSync("src/components/appSettings/SettingsCategoryCreateModal.tsx", "utf8"),
+        fs.readFileSync("src/components/categorySelector/CategoryEditor.tsx", "utf8"),
         { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
       ).outputText,
       {
@@ -437,7 +479,7 @@ for (const entryType of ["expense", "income"])
     );
     const render = () =>
       h.render(() =>
-        exports.SettingsCategoryCreateModal({
+        exports.CategoryEditor({
           categories: dependencies["../../hooks/useCustomCategories"].useCustomCategories(
             entryType,
             "book-a",
@@ -487,7 +529,7 @@ test("order saves immediately, survives closing the screen and reloads after res
   });
   await tick();
   assert.equal(finished, false);
-  assert.equal(e.storage.loadStoredCategoryOrderIds("expense", "book.book-a").length, 0);
+  assert.equal(e.stored().categoryOrderIds.length, 0);
   write.resolve();
   assert.equal(await save, true);
   ui.dispose();
@@ -510,10 +552,7 @@ test("failed order save reports failure, retains the confirmed order and permits
   assert.equal(await save, false);
   ui.render();
   assert.deepEqual(Array.from(ui.state.categoryOrderIds), ["first", "second"]);
-  assert.deepEqual(Array.from(e.storage.loadStoredCategoryOrderIds("expense", "book.book-a")), [
-    "first",
-    "second",
-  ]);
+  assert.deepEqual(Array.from(e.stored().categoryOrderIds), ["first", "second"]);
   assert.equal(await ui.state.saveCategoryOrderIds(["second", "first"]), true);
 });
 
@@ -655,4 +694,123 @@ test("category manager tabs protect unsaved order and disable changes during sav
   menu.props.onPressAction({ nativeEvent: { event: "delete" } });
   assert.deepEqual(edited, ["second"]);
   assert.deepEqual(deleted, ["second"]);
+});
+
+const systemEdit = {
+  systemCategoryIconOverrides: { food: "coffee" },
+  systemCategoryLabelOverrides: { food: "외식" },
+};
+
+test("system edits and hides publish once only after confirmation and survive failed retries", async () => {
+  const e = environment(),
+    ui = e.mount();
+  await ui.settle();
+  assert.equal(e.cacheWrites.length, 1);
+  const first = deferred();
+  e.delaySystemWrite(first.promise);
+  const save = ui.state.saveSystemCategoryCustomizations(systemEdit);
+  ui.render();
+  assert.equal(ui.state.isSavingCategories, true);
+  assert.equal(await ui.state.saveHiddenSystemCategoryIds(["book"]), false);
+  assert.equal(await ui.state.saveCustomCategories([category("new")]), false);
+  assert.equal(ui.state.systemCategoryLabelOverrides.food, undefined);
+  assert.equal(e.stored().systemCategoryIconOverrides.food, undefined);
+  first.reject(Error("offline"));
+  assert.equal(await save, false);
+  ui.render();
+  assert.equal(ui.state.isSavingCategories, false);
+  assert.equal(e.cacheWrites.length, 1);
+  assert.equal(e.systemWrites.length, 1);
+  assert.equal(await ui.state.saveSystemCategoryCustomizations(systemEdit), true);
+  ui.render();
+  assert.equal(e.cacheWrites.length, 2);
+  assert.equal(ui.state.systemCategoryLabelOverrides.food, "외식");
+  assert.equal(e.stored().systemCategoryIconOverrides.food, "coffee");
+  const hide = deferred();
+  e.delaySystemWrite(hide.promise);
+  const pending = ui.state.saveHiddenSystemCategoryIds(["book"]);
+  ui.render();
+  assert.equal(ui.state.hiddenSystemCategoryIds.length, 0);
+  hide.reject(Error("permission denied"));
+  assert.equal(await pending, false);
+  ui.render();
+  assert.equal(ui.state.hiddenSystemCategoryIds.length, 0);
+  assert.equal(e.stored().hiddenSystemCategoryIds.length, 0);
+  assert.equal(await ui.state.saveHiddenSystemCategoryIds(["book"]), true);
+  assert.equal(e.cacheWrites.length, 3);
+  ui.dispose();
+  const restarted = e.mount();
+  await restarted.settle();
+  assert.deepEqual(clone(restarted.state.hiddenSystemCategoryIds), ["book"]);
+  assert.equal(restarted.state.systemCategoryLabelOverrides.food, "외식");
+  assert.equal(restarted.state.systemCategoryIconOverrides.food, "coffee");
+  restarted.dispose();
+});
+
+test("a delayed refresh and queued reorder cannot revert a confirmed system edit", async () => {
+  const e = environment(),
+    ui = e.mount();
+  await ui.settle();
+  const read = deferred(),
+    write = deferred();
+  e.delayRead(read.promise);
+  e.notify();
+  e.flushTimers();
+  e.delaySystemWrite(write.promise);
+  const save = ui.state.saveSystemCategoryCustomizations(systemEdit);
+  const order = ui.state.saveCategoryOrderIds(["food", "book"]);
+  await tick();
+  assert.equal(e.systemWrites.length, 1);
+  write.resolve();
+  assert.equal(await save, true);
+  assert.equal(await order, true);
+  read.resolve(e.snapshot("missing"));
+  await ui.settle();
+  assert.equal(ui.state.isSavingCategories, false);
+  assert.equal(e.systemWrites[1][2].systemCategoryLabelOverrides.food, "외식");
+  assert.equal(ui.state.systemCategoryIconOverrides.food, "coffee");
+  assert.deepEqual(clone(e.stored().categoryOrderIds), ["food", "book"]);
+  ui.dispose();
+});
+
+test("initial reads, book changes and type switches isolate system category saves", async () => {
+  for (const key of ["book", "type"]) {
+    const e = environment(),
+      ui = e.mount();
+    assert.equal(await ui.state.saveSystemCategoryCustomizations(systemEdit), false);
+    ui.render();
+    await ui.settle();
+    assert.equal(e.systemWrites.length, 0);
+    const write = deferred();
+    e.delaySystemWrite(write.promise);
+    const save = ui.state.saveSystemCategoryCustomizations(systemEdit);
+    await tick();
+    ui.props[key] = key === "book" ? "book-b" : "income";
+    ui.render();
+    await ui.settle();
+    write.resolve();
+    assert.equal(await save, false);
+    ui.render();
+    assert.equal(ui.state.systemCategoryLabelOverrides.food, undefined);
+    assert.equal(
+      e.stored(ui.props.book, ui.props.type).systemCategoryIconOverrides.food,
+      undefined,
+    );
+    assert.equal(e.stored().systemCategoryIconOverrides.food, "coffee");
+    ui.dispose();
+  }
+});
+
+test("local cache errors block local-only edits but do not undo a confirmed server result", async () => {
+  for (const book of ["book-a", null]) {
+    const e = environment(),
+      ui = e.mount(book);
+    await ui.settle();
+    e.failCache();
+    assert.equal(await ui.state.saveSystemCategoryCustomizations(systemEdit), Boolean(book));
+    ui.render();
+    assert.equal(ui.state.systemCategoryLabelOverrides.food, book ? "외식" : undefined);
+    assert.equal(ui.state.isSavingCategories, false);
+    ui.dispose();
+  }
 });

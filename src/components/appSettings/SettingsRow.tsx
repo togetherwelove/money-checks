@@ -1,11 +1,27 @@
-import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import type { ReactNode, Ref } from "react";
+import {
+  Pressable,
+  Text,
+  View,
+  type PressableProps,
+  type StyleProp,
+  type TextProps,
+  type ViewInstance,
+  type ViewStyle,
+} from "react-native";
 import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
+import { AppTextBreakProps } from "../../constants/textLayout";
 import { useAppTheme } from "../../hooks/useAppTheme";
 
-type SettingsRowProps = {
+export type SettingsRowProps = Pick<
+  PressableProps,
+  "accessibilityLabel" | "accessibilityRole" | "accessibilityState" | "accessibilityValue"
+> & {
+  ref?: Ref<ViewInstance>;
   label: string;
-  labelAlign?: "left" | "right";
+  labelProps?: TextProps;
+  rowStyle?: StyleProp<ViewStyle>;
+  description?: string;
   leading?: ReactNode;
   labelAccessory?: ReactNode;
   trailing?: ReactNode;
@@ -15,65 +31,85 @@ type SettingsRowProps = {
 };
 
 export function SettingsRow({
+  ref,
   label,
-  labelAlign = "left",
+  labelProps,
+  rowStyle,
+  description,
   leading,
   labelAccessory,
   trailing,
   onPress,
-  disabled,
+  disabled = false,
   destructive,
+  accessibilityRole = "button",
+  accessibilityState,
+  ...accessibility
 }: SettingsRowProps) {
   useAppTheme();
   const styles = getSettingsGroupStyles();
+  const selected = accessibilityState?.selected;
+  const title = (
+    <Text
+      {...AppTextBreakProps}
+      {...labelProps}
+      style={[
+        styles.label,
+        Boolean(labelAccessory) && styles.accessoryLabel,
+        labelProps?.style,
+        selected && styles.selectedLabel,
+        destructive && styles.destructive,
+      ]}
+    >
+      {label}
+    </Text>
+  );
   const content = (
     <>
       {leading}
       <View style={styles.content}>
         {labelAccessory ? (
           <View style={styles.labelRow}>
-            <Text
-              style={[
-                styles.label,
-                styles.accessoryLabel,
-                labelAlign === "right" && styles.rightAlignedLabel,
-                destructive && styles.destructive,
-              ]}
-            >
-              {label}
-            </Text>
+            {title}
             {labelAccessory}
           </View>
         ) : (
-          <Text
-            style={[
-              styles.label,
-              labelAlign === "right" && styles.rightAlignedLabel,
-              destructive && styles.destructive,
-            ]}
-          >
-            {label}
-          </Text>
+          title
         )}
+        {description ? (
+          <Text {...AppTextBreakProps} style={styles.description}>
+            {description}
+          </Text>
+        ) : null}
       </View>
-      {trailing ? (
-        <View style={styles.trailing}>
-          {typeof trailing === "string" ? <Text style={styles.value}>{trailing}</Text> : trailing}
-        </View>
-      ) : null}
+      {typeof trailing === "string" ? <Text style={styles.value}>{trailing}</Text> : trailing}
     </>
   );
-  return onPress ? (
+
+  if (!onPress)
+    return (
+      <View ref={ref} style={[styles.row, rowStyle]}>
+        {content}
+      </View>
+    );
+
+  return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: Boolean(disabled) }}
+      {...accessibility}
+      ref={ref}
+      collapsable={ref ? false : undefined}
+      accessibilityRole={accessibilityRole}
+      accessibilityState={{ ...accessibilityState, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.row,
+        rowStyle,
+        (selected || (pressed && !disabled)) && styles.pressed,
+        disabled && styles.disabled,
+      ]}
     >
       {content}
     </Pressable>
-  ) : (
-    <View style={styles.row}>{content}</View>
   );
 }

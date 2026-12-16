@@ -1,11 +1,29 @@
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
 
+import androidChannel from "../../notifications/config/androidChannel.json";
 import { buildNotificationActionCategoryDefinitions } from "./notificationActions";
 import { syncPushDeviceToken } from "./pushDeviceTokens";
 
 export type NotificationPermissionState = "default" | "denied" | "granted" | "unsupported";
+
+const pushPlatform = Platform.OS === "android" || Platform.OS === "ios" ? Platform.OS : null;
+let channelSetup: ReturnType<typeof Notifications.setNotificationChannelAsync> | undefined;
+
+function prepareAndroidChannel() {
+  if (pushPlatform !== "android") return;
+  channelSetup ??= Notifications.setNotificationChannelAsync(androidChannel.id, {
+    name: androidChannel.name,
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: "default",
+  }).catch((error) => {
+    channelSetup = undefined;
+    throw error;
+  });
+  return channelSetup;
+}
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -17,7 +35,7 @@ Notifications.setNotificationHandler({
 });
 
 export function isPushNotificationSupported(): boolean {
-  return Device.isDevice;
+  return Device.isDevice && pushPlatform !== null;
 }
 
 export async function readPushNotificationPermission(): Promise<NotificationPermissionState> {
@@ -36,6 +54,7 @@ export async function requestPushNotificationPermission(
     return "unsupported";
   }
 
+  await prepareAndroidChannel();
   const settings = await Notifications.requestPermissionsAsync();
   const permissionState = mapExpoPermissionStatus(settings.status);
 
@@ -47,7 +66,7 @@ export async function requestPushNotificationPermission(
 }
 
 export async function syncPushRegistration(userId: string): Promise<void> {
-  if (!isPushNotificationSupported()) {
+  if (!pushPlatform || !isPushNotificationSupported()) {
     return;
   }
 
@@ -56,6 +75,7 @@ export async function syncPushRegistration(userId: string): Promise<void> {
     return;
   }
 
+  await prepareAndroidChannel();
   const projectId = resolveExpoProjectId();
   if (!projectId) {
     throw new Error("Expo project ID is required for push notifications.");
@@ -67,7 +87,7 @@ export async function syncPushRegistration(userId: string): Promise<void> {
     })
   ).data;
 
-  await syncPushDeviceToken(expoPushToken, "ios", userId);
+  await syncPushDeviceToken(expoPushToken, pushPlatform, userId);
 }
 
 export async function registerNotificationActionCategories(): Promise<void> {

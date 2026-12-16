@@ -1,59 +1,93 @@
-import { getSettingsGroupStyles } from "../../constants/settingsGroupStyles";
-import { useAppTheme } from "../../hooks/useAppTheme";
-import { Feather } from "../AppIcons";
+import { type ComponentRef, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
+import { AppSettingsCopy } from "../../constants/appSettings";
+import { CalendarSummaryBaseDayOptions } from "../../constants/calendarSummary";
 import { type MenuAction, MenuView, type NativeActionEvent } from "../AppMenu";
-import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { CalendarSummaryBaseDayPickerModal } from "./CalendarSummaryBaseDayPickerModal";
+import { SettingsGroup } from "./SettingsGroup";
+import { SettingsValueRow } from "./SettingsValueRow";
 
-import { AppSettingsUi } from "../../constants/appSettings";
-import { getAppColors } from "../../constants/colors";
-import { SettingValueActionStyle } from "../../constants/uiStyles";
-
-type SettingsValueSelectorProps<Value extends string> = {
+export type SettingsValueSelectorProps<Value extends string | number> = {
+  label: string;
+  description?: string;
   value: Value;
   options: readonly { label: string; value: Value }[];
   onChange: (value: Value) => void;
 };
 
-export function SettingsValueSelector<Value extends string>({
+export type SummaryBaseDaySettingProps = {
+  value: number | null;
+  onChange: (day: number) => void;
+};
+
+const activateMenu = "activate";
+const menuAccessibilityActions = [{ name: activateMenu }];
+
+export function SettingsValueSelector<Value extends string | number>({
+  label,
+  description,
   value,
   options,
   onChange,
 }: SettingsValueSelectorProps<Value>) {
-  useAppTheme();
-  const selectedOption = options.find((option) => option.value === value) ?? options[0];
-  const menuActions = useMemo<MenuAction[]>(
+  const menu = useRef<ComponentRef<typeof MenuView>>(null);
+  const selected = options.find((option) => option.value === value) ?? options[0];
+  const actions = useMemo<MenuAction[]>(
     () =>
       options.map((option) => ({
-        id: option.value,
+        id: String(option.value),
         state: option.value === value ? "on" : "off",
         title: option.label,
       })),
     [options, value],
   );
-  const handlePressAction = (event: NativeActionEvent) => {
-    const selectedMenuOption = options.find((option) => option.value === event.nativeEvent.event);
-    if (selectedMenuOption) {
-      onChange(selectedMenuOption.value);
-    }
+  const select = ({ nativeEvent }: NativeActionEvent) => {
+    const option = options.find((item) => String(item.value) === nativeEvent.event);
+    if (option) onChange(option.value);
   };
-
   return (
-    <MenuView actions={menuActions} onPressAction={handlePressAction} style={styles.container}>
-      <View accessibilityRole="button" style={SettingValueActionStyle}>
-        <Text style={getSettingsGroupStyles().value}>{selectedOption.label}</Text>
-        <Feather
-          color={getAppColors().mutedStrongText}
-          name="chevron-down"
-          size={AppSettingsUi.selectionChevronIconSize}
-        />
-      </View>
-    </MenuView>
+    <SettingsGroup description={description}>
+      <MenuView ref={menu} actions={actions} onPressAction={select} isAnchoredToRight>
+        <View
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityValue={{ text: selected.label }}
+          accessibilityActions={menuAccessibilityActions}
+          onAccessibilityAction={({ nativeEvent }) => {
+            if (nativeEvent.actionName === activateMenu) menu.current?.show();
+          }}
+        >
+          <SettingsValueRow label={label} value={selected.label} indicator="down" />
+        </View>
+      </MenuView>
+    </SettingsGroup>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flexShrink: 0,
-  },
-});
+export function SummaryBaseDaySetting({ value, onChange }: SummaryBaseDaySettingProps) {
+  const [isOpen, setOpen] = useState(false);
+  const selected = CalendarSummaryBaseDayOptions.find((option) => option.value === value);
+  const day = selected?.label ?? AppSettingsCopy.summaryBaseDayPlaceholder;
+  return (
+    <>
+      <SettingsGroup>
+        <SettingsValueRow
+          label={AppSettingsCopy.summaryBaseDayTitle}
+          onPress={() => setOpen(true)}
+          value={day}
+          indicator="down"
+        />
+      </SettingsGroup>
+      <CalendarSummaryBaseDayPickerModal
+        baseDay={value}
+        isOpen={isOpen}
+        onClose={() => setOpen(false)}
+        onSelect={(day) => {
+          onChange(day);
+          setOpen(false);
+        }}
+      />
+    </>
+  );
+}
