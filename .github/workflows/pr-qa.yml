@@ -46,7 +46,8 @@ jobs:
         if: "!cancelled() && steps.java.outcome == 'success'"
         shell: bash
         run: |
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
           node tests/prQa/build.cjs
           version=$(node -p 'require("./tests/prQa/device.json").maestroVersion')
           digest=$(node -p 'require("./tests/prQa/device.json").maestroSha256')

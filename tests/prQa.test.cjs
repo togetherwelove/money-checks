@@ -142,6 +142,8 @@ test("offline APK identity, screen completion checks and GitHub privilege bounda
   assert.match(qa, /contents: read/);
   assert.match(qa, /name: 변경 범위 검사/);
   assert.match(qa, new RegExp("avd-name: " + device.emulator));
+  assert.ok(qa.includes('"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"'));
+  assert.ok(qa.includes('"platforms;android-37.0"'));
   assert.match(qa, new RegExp("build-tools;" + device.buildTools));
   assert.doesNotMatch(qa, /: write|secrets\.|pull_request_target|schedule:|self-hosted/);
   assert.match(decision, /issue_comment:/);
