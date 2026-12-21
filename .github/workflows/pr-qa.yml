@@ -1,0 +1,75 @@
+name: PR QA
+run-name: 'QA #${{ github.event.pull_request.number }} ${{ github.event.pull_request.head.sha }} ${{ github.event.pull_request.base.sha }}'
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-qa-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  qa:
+    name: PR QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: 잠금 파일 기준 설치
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
+      - name: 변경 범위 검사
+        id: checks
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node tests/prQa/run.cjs "$BASE" "$HEAD"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: "!cancelled() && steps.checks.outputs.screens != ''"
+        id: java
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android QA APK
+        id: apk
+        if: "!cancelled() && steps.java.outcome == 'success'"
+        shell: bash
+        run: |
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+          node tests/prQa/build.cjs
+          version=$(node -p 'require("./tests/prQa/device.json").maestroVersion')
+          digest=$(node -p 'require("./tests/prQa/device.json").maestroSha256')
+          curl --fail --retry 3 --location --silent --show-error \
+            "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-$version/maestro.zip" \
+            -o "$RUNNER_TEMP/maestro.zip"
+          echo "$digest  $RUNNER_TEMP/maestro.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android 화면 검사
+        if: "!cancelled() && steps.apk.outcome == 'success'"
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          QA_BASE: ${{ github.event.pull_request.base.sha }}
+          QA_SCREENS: ${{ steps.checks.outputs.screens }}
+        with:
+          avd-name: MoneyChecksPR
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -no-metrics -timezone Asia/Seoul
+          script: node tests/prQa/emulator.cjs
