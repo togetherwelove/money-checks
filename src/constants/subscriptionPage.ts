@@ -1,5 +1,4 @@
 import { AppFontSize, AppLineHeight } from "./typography";
-import { CalendarHeatmapLevelCount } from "./calendarHeatmap";
 import { SubscriptionConfig } from "./subscription";
 import type { CategoryIconName } from "../types/category";
 
@@ -30,12 +29,6 @@ export const SubscriptionPageBenefits = [
     title: "함께 쓰는 우리의 기록",
     description: `가계부마다 최대 ${SubscriptionConfig.plusSharedMemberLimit}명까지 함께 기록할 수 있어요.`,
     value: `${SubscriptionConfig.plusSharedMemberLimit}명`,
-  },
-  {
-    icon: "calendar",
-    title: "배경색으로 보는 하루 지출",
-    description: "달력에서 지출이 많았던 날을 배경색으로 한눈에 볼 수 있어요.",
-    value: `${CalendarHeatmapLevelCount}단계`,
   },
 ] as const satisfies readonly {
   icon: CategoryIconName;

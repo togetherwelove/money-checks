@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { getAppColors } from "../../constants/colors";
 import { MenuSubscriptionCopy, MenuSubscriptionDesign } from "../../constants/allMenu";
-import { SettingsGroupDesign } from "../../constants/settingsGroupStyles";
+import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/settingsGroupStyles";
 import { SubscriptionMessages } from "../../constants/subscription";
 import {
   AppTextBreakProps,
@@ -43,15 +43,20 @@ export function MenuSubscriptionCard({ isPlusActive, onPress }: Props) {
   );
 }
 
+const cardBorderWidth = StyleSheet.hairlineWidth;
+
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
     banner: {
+      ...getSettingsGroupStyles().card,
+      backgroundColor: getAppColors().surfaceMuted,
+      borderWidth: cardBorderWidth,
       flexDirection: "row",
       flexWrap: "wrap",
       alignItems: "center",
       gap: SettingsGroupDesign.contentGap,
-      paddingHorizontal: SettingsGroupDesign.horizontalPadding,
-      paddingVertical: SettingsGroupDesign.verticalPadding,
+      paddingHorizontal: SettingsGroupDesign.horizontalPadding - cardBorderWidth,
+      paddingVertical: SettingsGroupDesign.verticalPadding - cardBorderWidth,
     },
     content: {
       flexGrow: 1,

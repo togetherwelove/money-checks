@@ -255,20 +255,25 @@ test("large expense labels and annual dates have readable contrast in both theme
   }
 });
 
-test("the five expense fills brighten in dark mode and darken in light with readable labels", () => {
+test("the five expense fills change brightness without changing label or today colors", () => {
   const { load } = environment();
   const { CalendarHeatmapPalette } = load("src/constants/calendarHeatmapPalette.ts");
   const { getAppColors } = load("src/constants/colors.ts");
   for (const scheme of ["light", "dark"]) {
     const palette = CalendarHeatmapPalette[scheme];
     assert.equal(palette.levels.length, 5);
-    const { primary, screenBackground } = getAppColors(scheme);
+    const { primary, screenBackground, text } = getAppColors(scheme);
     assert.ok(contrast(primary, screenBackground) >= 3);
     let previous = screenBackground;
     for (const tone of palette.levels) {
       const fill = tone.cell.backgroundColor;
       const change = luminance(fill) - luminance(previous);
       assert.ok(scheme === "dark" ? change > 0 : change < 0);
+      assert.equal(tone.text.color, text);
+      assert.equal(tone.weekend.color, palette.levels[0].weekend.color);
+      assert.equal(tone.income.color, palette.levels[0].income.color);
+      assert.equal(tone.todayBadge.backgroundColor, palette.todayBadge.backgroundColor);
+      assert.equal(tone.todayText.color, palette.todayText.color);
       for (const label of [tone.text, tone.weekend, tone.income]) {
         assert.ok(contrast(fill, label.color) >= 4.5);
       }

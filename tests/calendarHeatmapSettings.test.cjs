@@ -272,9 +272,12 @@ test("free accounts can preview all five background levels in both themes withou
       ...CalendarHeatmapPalette[scheme].levels.map((tone) => tone.cell.backgroundColor),
       undefined,
     ]);
-    const amounts = week
-      .filter((n) => n.type === "Text" && /^[+-]/.test(n.props.children))
-      .map((n) => n.props.children);
+    const { text } = picker.load("src/constants/colors.ts").getAppColors(scheme);
+    const amountLabels = week.filter((n) => n.type === "Text" && /^[+-]/.test(n.props.children));
+    for (const label of amountLabels) {
+      assert.equal(Object.assign({}, ...label.props.style).color, text);
+    }
+    const amounts = amountLabels.map((n) => n.props.children);
     assert.deepEqual(amounts, ["-2,000", "-5,000", "-10,000", "-20,000", "-50,000"]);
     picker.unmount();
   }

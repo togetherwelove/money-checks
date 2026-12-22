@@ -179,6 +179,25 @@ function calendarFixture(theme, heatmapMode = "highlight") {
 }
 
 for (const theme of ["light", "dark"]) {
+  test(`${theme} background levels keep weekday, weekend, today and amount colors fixed`, () => {
+    const { inspect, colors, state, load } = calendarFixture(theme, "background");
+    const { CalendarHeatmapLevelCount } = load("src/constants/calendarHeatmap.ts");
+    for (const day of [2, 5, 29]) {
+      const first = inspect(day, { marker: 1 });
+      for (let marker = 2; marker <= CalendarHeatmapLevelCount; marker++) {
+        const view = inspect(day, { marker });
+        assert.notEqual(
+          style(view.cell.props.style).backgroundColor,
+          style(first.cell.props.style).backgroundColor,
+        );
+        assert.equal(style(view.date.props.style).color, style(first.date.props.style).color);
+        assert.equal(style(view.expense.props.style).color, colors.text);
+        assert.equal(style(view.income.props.style).color, style(first.income.props.style).color);
+      }
+    }
+    state.unmount();
+  });
+
   test(`${theme} background selection keeps the brand color and only adds an inner line at levels 4 and 5`, () => {
     const { inspect, colors, state } = calendarFixture(theme, "background");
     for (const marker of [undefined, 1, 2, 3, 4, 5]) {
@@ -295,6 +314,7 @@ for (const theme of ["light", "dark"]) {
       const tone = palette.levels[level - 1];
       assert.equal(background, tone.cell.backgroundColor);
       assert.equal(month.cell.props.accessibilityHint, `지출 ${level}단계`);
+      if (day !== 29) assert.equal(style(date.props.style).color, colors.text);
       assert.equal(style(month.expense.props.style).color, tone.text.color);
       if (day === 3) assert.equal(style(month.selection.props.style).borderColor, colors.primary);
       if (day === 5) {
