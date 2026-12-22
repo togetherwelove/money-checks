@@ -35,7 +35,6 @@ export const getNativeSettingsGroupStyles = createThemeValue(() => ({
     background(getAppColors().surface),
     cornerRadius(SettingsGroupDesign.radius - SettingsGroupDesign.borderWidth),
   ],
-  divider: [padding({ leading: SettingsGroupDesign.horizontalPadding })],
   row: [
     padding({
       horizontal: SettingsGroupDesign.horizontalPadding,

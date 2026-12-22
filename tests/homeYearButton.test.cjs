@@ -149,9 +149,9 @@ test("guest home uses the shared year and month heading without a second stack t
     },
     "../lib/navigationTheme": { getAppNavigationTheme: () => ({}) },
     "../components/PrimaryHeaderActions": { PrimaryHeaderActions: "Actions" },
+    "react-native-safe-area-context": { SafeAreaProvider: "Provider", SafeAreaView: "Safe" },
     "../components/ActionButton": { ActionButton: "Action" },
     "../components/AppNativeHeaderTitle": { AppNativeHeaderTitle: "Title" },
-    "../components/LedgerEntryAppendRow": { LedgerEntryAppendRow: "Append" },
     "../components/tutorial/ScreenTutorial": { ScreenTutorial: "Tutorial" },
     "../contexts/BottomContentInsetContext": { BottomContentInsetContext: { Provider: "Inset" } },
     "../contexts/ExpenseTextColorContext": { ExpenseTextColorProvider: "Colors" },
@@ -160,11 +160,21 @@ test("guest home uses the shared year and month heading without a second stack t
     "../components/IconActionButton": { IconActionButton: "Action" },
   });
   const { GuestApp } = load("src/app/GuestApp.tsx");
-  const props = { selectedDate: "2027-01-01", onSelectDate() {}, onLogin() {} };
+  const props = { selectedDate: "2027-01-01", onSelectDate() {}, onLogin() {}, onRegister() {} };
   const app = state.render(() => GuestApp(props));
   const stack = app.props.children.props.children;
   assert.equal(stack.props.initialRouteName, "calendar");
   const [calendar, sheets] = stack.props.children;
+  const layout = stack.props.screenLayout;
+  assert.equal(layout({ route: { name: "calendar" }, children: calendar, options: {} }), calendar);
+  const sheet = layout({
+    route: { name: "charts" },
+    children: sheets[0],
+    options: { presentation: "formSheet" },
+  });
+  assert.equal(sheet.type, "Provider");
+  assert.deepEqual(Array.from(sheet.props.children.props.edges), ["left", "right"]);
+  assert.equal(sheet.props.children.props.children.props.children, sheets[0]);
   assert.equal(calendar.props.options.headerTitle, "");
   const opened = [];
   const navigation = { setOptions() {}, navigate: (name) => opened.push(name), goBack() {} };
@@ -173,7 +183,10 @@ test("guest home uses the shared year and month heading without a second stack t
   assert.equal(guide.props.screen, "calendar");
   assert.equal(home.props.state.selectedDate, props.selectedDate);
   assert.equal(home.props.onSelectCalendarDate, props.onSelectDate);
-  assert.equal(home.props.entryAppend.props.selectedDate, props.selectedDate);
+  assert.equal(home.props.entryAppend.selectedDate, props.selectedDate);
+  assert.equal(home.props.entryAppend.onAdd, props.onRegister);
+  assert.match(home.props.entryAppend.hintLabel, /로그인/);
+  assert.equal(home.props.entryAppend.disabled, false);
   assert.equal(home.props.setHeaderOptions, navigation.setOptions);
   assert.equal(calendar.props.options.headerRight().props.onSearch, props.onLogin);
   assert.equal(calendar.props.options.headerRight().props.onMenu, props.onLogin);

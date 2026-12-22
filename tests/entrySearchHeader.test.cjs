@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { hooks, modules } = require("./annualReportHelpers.cjs");
 
-function setup(reduceMotion = false) {
+function setup(reduceMotion = false, glassAvailable = true) {
   const h = hooks();
   const events = [];
   const jsx = (type, props) => ({ type, props });
@@ -10,7 +10,11 @@ function setup(reduceMotion = false) {
     react: h.react,
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native-safe-area-context": { SafeAreaView: "SafeArea" },
-    "expo-glass-effect": { GlassView: "Glass", isLiquidGlassAvailable: () => true },
+    "expo-glass-effect": {
+      GlassView: "Glass",
+      isLiquidGlassAvailable: () => glassAvailable,
+      isGlassEffectAPIAvailable: () => glassAvailable,
+    },
     "src/components/AppIcons.tsx": { Feather: "Icon" },
     "react-native": {
       View: "View",
@@ -37,18 +41,70 @@ function setup(reduceMotion = false) {
   return { load, events, ...h };
 }
 
-test("header buttons fill the same height as the search close button", () => {
+test("search and menu share one interactive capsule and keep the search close button height", () => {
   const { load, render, unmount } = setup();
   const { PrimaryHeaderActions } = load("src/components/PrimaryHeaderActions.tsx");
   const { EntrySearchHeader } = load("src/components/allEntries/EntrySearchHeader.tsx");
-  const [glass, actions] = PrimaryHeaderActions({}).props.children;
-  const { style } = glass.type(glass.props).props;
-  const [, close] = render(() => EntrySearchHeader({ value: "" })).props.children.props.children;
-  const closeHeight = close.props.style({})[0].height;
+  const actions = PrimaryHeaderActions({});
+  const glass = actions.type(actions.props);
+  assert.equal(glass.type, "Glass");
+  assert.equal(glass.props.isInteractive, true);
+  assert.equal(glass.props.glassEffectStyle, "regular");
+  assert.notEqual(glass.props.pointerEvents, "none");
+  assert.equal(glass.props.children.length, 2);
+  assert.equal(Object.assign({}, ...glass.props.style).borderRadius, 22);
+  const [field, capsule] = render(() => EntrySearchHeader({ value: "" })).props.children.props
+    .children;
+  const fieldBackground = field.props.children[0];
+  const fieldGlass = fieldBackground.type(fieldBackground.props);
+  assert.equal(fieldGlass.props.pointerEvents, "none");
+  assert.ok(!fieldGlass.props.isInteractive);
+  const closeGlass = capsule.type(capsule.props);
+  assert.equal(closeGlass.type, "Glass");
+  assert.equal(closeGlass.props.isInteractive, true);
+  assert.notEqual(closeGlass.props.pointerEvents, "none");
+  const close = closeGlass.props.children;
+  assert.equal(close.type, "Button");
+  assert.equal(close.props.accessibilityLabel, "검색 닫기");
+  assert.equal(close.props.children.props.name, "x");
+  const closeHeight = close.props.style.height;
   assert.equal(closeHeight, 44);
-  for (const button of actions) {
-    assert.equal(button.props.style({})[0].height - style.top - style.bottom, closeHeight);
+  assert.equal(close.props.style.width, closeHeight);
+  assert.equal(Object.assign({}, ...closeGlass.props.style).borderRadius, closeHeight / 2);
+  for (const button of glass.props.children) {
+    assert.equal(button.type, "Button");
+    assert.equal(button.props.style.height, closeHeight);
+    assert.equal(button.props.style.width, 44);
   }
+  unmount();
+});
+
+test("the header keeps its single solid surface and press feedback without Liquid Glass", () => {
+  const { load } = setup(false, false);
+  const { PrimaryHeaderActions } = load("src/components/PrimaryHeaderActions.tsx");
+  const actions = PrimaryHeaderActions({});
+  const group = actions.type(actions.props);
+  assert.equal(group.type, "View");
+  assert.ok(Object.assign({}, ...group.props.style).backgroundColor);
+  for (const button of group.props.children) {
+    const pressed = Object.assign({}, ...button.props.style({ pressed: true }));
+    assert.ok(pressed.opacity < 1);
+  }
+});
+
+test("search close keeps solid press feedback and dismisses the keyboard without Liquid Glass", () => {
+  const { load, events, render, unmount } = setup(false, false);
+  const { EntrySearchHeader } = load("src/components/allEntries/EntrySearchHeader.tsx");
+  const [, capsule] = render(() =>
+    EntrySearchHeader({ value: "", onClose: () => events.push("close") }),
+  ).props.children.props.children;
+  const surface = capsule.type(capsule.props);
+  assert.equal(surface.type, "View");
+  assert.ok(Object.assign({}, ...surface.props.style).backgroundColor);
+  const close = surface.props.children;
+  assert.ok(Object.assign({}, ...close.props.style({ pressed: true })).opacity < 1);
+  close.props.onPress();
+  assert.deepEqual(events, ["dismiss", "close"]);
   unmount();
 });
 
@@ -60,7 +116,7 @@ test("search and menu open independently with the corresponding unread indicator
       badges,
       onSearch: () => events.push("search"),
       onMenu: () => events.push("menu"),
-    }).props.children[1];
+    }).props.children;
   const [search, menu] = buttons(["all-entries"]);
   assert.equal(search.props.accessibilityLabel, "전체 내역 검색");
   assert.equal(search.props.children[0].props.name, "search");
@@ -94,11 +150,11 @@ for (const reduceMotion of [true, false]) {
     assert.deepEqual(events, [reduceMotion ? 0 : "start"]);
     input.props.ref.current = { focus: () => events.push("focus") };
     input.props.onChangeText("커피");
-    const [typed, close] = row("커피");
+    const [typed, capsule] = row("커피");
     assert.equal(typed.props.children.at(-1), "filter");
     typed.props.children[3].props.onPress();
     assert.deepEqual(events.slice(1), ["커피", "", "focus"]);
-    close.props.onPress();
+    capsule.props.children.props.onPress();
     unmount();
     assert.deepEqual(events.slice(-3), ["dismiss", "close", "stop"]);
   });

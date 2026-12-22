@@ -24,19 +24,11 @@ export function SettingsHeading({ title, count }: { title: string; count?: strin
   );
 }
 
-export function SettingsRows({
-  children,
-  inset = false,
-}: {
-  children: ReactNode;
-  inset?: boolean;
-}) {
+export function SettingsRows({ children }: { children: ReactNode }) {
   useAppTheme();
   const styles = getSettingsGroupStyles();
   return (
-    <SeparatedRows
-      divider={<View accessible={false} style={inset ? styles.divider : styles.innerDivider} />}
-    >
+    <SeparatedRows divider={<View accessible={false} style={styles.divider} />}>
       {children}
     </SeparatedRows>
   );
@@ -49,7 +41,7 @@ export function SettingsGroup({ title, description, children }: SettingsGroupPro
     <View style={styles.section}>
       {title ? <SettingsHeading title={title} /> : null}
       <View style={styles.card}>
-        <SettingsRows inset>{children}</SettingsRows>
+        <SettingsRows>{children}</SettingsRows>
       </View>
       {description ? (
         <Text {...AppTextBreakProps} style={styles.caption}>

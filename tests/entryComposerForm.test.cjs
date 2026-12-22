@@ -171,19 +171,18 @@ test("quick entry keeps the memo card directly below the category when details a
   assert.equal(open.find((node) => node.type === "Details").props.composer, composer);
   const [amount, , note] = fields(open);
   const memoCard = memoCardBelowCategory(open);
-  const detailsCard = open[0].props.children.at(-1);
-  assert.equal(nodes(detailsCard).includes(note), false);
-  assert.equal(memoCard.props.style, detailsCard.props.style);
+  const sections = open[0].props.children.at(-1);
+  assert.equal(nodes(sections).includes(note), false);
+  assert.equal(sections.type, "Details");
+  assert.equal(sections.props.expanded, true);
+  assert.equal(sections.props.children.type, "Assets");
   assert.equal(
     nodes(memoCard).some((n) => n.type === "Icon" || n.type === "Text"),
     false,
   );
-  const [assets, details] = detailsCard.props.children;
-  assert.equal(assets.type, "Assets");
-  assert.equal(details.type, "Details");
-  assert.ok(detailsCard.props.style.borderRadius > 0);
+  assert.ok(memoCard.props.style.borderRadius > 0);
   assert.equal(
-    detailsCard.props.style.backgroundColor,
+    memoCard.props.style.backgroundColor,
     load("src/constants/colors.ts").getAppColors().surfaceMuted,
   );
   assert.equal(note.props.placeholder, "메모");
@@ -249,6 +248,7 @@ test("repayment selection opens optional inputs and a blocking asset issue stays
   const folded = render({ detailsExpanded: false });
   assert.equal(folded.filter((n) => n.props.accessibilityLabel === "메모").length, 1);
   assert.equal(folded.find((n) => n.type === "Assets").props.visible, false);
+  assert.equal(folded.find((n) => n.type === "Details").props.expanded, false);
 });
 
 test("all fields and expanded details update the same draft", () => {

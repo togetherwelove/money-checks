@@ -8,10 +8,12 @@ export const AppSettingsCopy = {
   categoryBookUnavailable: "편집 가능한 가계부를 선택해 주세요.",
   expenseTextColorDescription: "앱 전체의 지출 텍스트 색상을 선택할 수 있어요.",
   expenseTextColorTitle: "지출 텍스트 색상",
-  heatmapDescription: "달력에 지출이 많은 날을 진하게 표시해요.",
-  heatmapSubscriptionAction: "달력 히트맵, Plus 구독 안내 보기",
-  heatmapTitle: "달력 히트맵",
-  plusBadge: "plus",
+  heatmapDescription: "매달 지출이 많았던 날을 한눈에 볼 수 있어요.",
+  heatmapPreview: "미리보기",
+  heatmapExampleAmount: "예시 금액",
+  heatmapApply: "달력 지출 표시 적용",
+  heatmapClose: "달력 지출 표시 설정 닫기",
+  heatmapTitle: "달력 지출 표시",
   summaryBaseDayPickerTitle: "요약 기준일",
   summaryBaseDayPlaceholder: "일자 지정",
   summaryBaseDayTitle: "기준일",
@@ -21,6 +23,5 @@ export const AppSettingsCopy = {
 export const AppSettingsUi = {
   summaryBaseDayWheelHeight: 216,
   summaryBaseDayDialogMaxWidth: 360,
-  plusLockIconSize: 12,
   selectionChevronIconSize: MenuDesign.controlIconSize,
 } as const;

@@ -1,7 +1,7 @@
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View, type ViewProps } from "react-native";
 import { BannerAd, BannerAdSize, TestIds } from "react-native-google-mobile-ads";
 
 import { AdMobBannerConfig, BannerAdLayout } from "../constants/ads";
@@ -14,6 +14,18 @@ import { logDevelopmentTrace } from "../lib/performanceTrace";
 type AppBannerAdProps = {
   variant?: "default" | "embedded";
 };
+
+export function BannerAdSlot({ children, style }: Pick<ViewProps, "children" | "style">) {
+  const [fits, setFits] = useState<boolean | null>(null);
+  return (
+    <View
+      onLayout={({ nativeEvent: { layout } }) => setFits(layout.width >= BannerAdLayout.width)}
+      style={fits === false ? undefined : style}
+    >
+      {fits ? children : null}
+    </View>
+  );
+}
 
 export function AppBannerAd({ variant = "default" }: AppBannerAdProps) {
   const styles = getStyles();

@@ -19,7 +19,7 @@ function setup(initial = {}) {
   const { useEntryAppendScroll } = load("src/hooks/useEntryAppendScroll.ts");
   const render = () =>
     state.render(() => {
-      const scroll = useEntryAppendScroll(params.scope, params.loading, params.count);
+      const scroll = useEntryAppendScroll(params.scope, params.loading, params.count, params.offer);
       scroll.ref.current = list;
       return scroll;
     });
@@ -80,6 +80,20 @@ test("empty, short and loading lists stay still and deferred data is positioned 
   assert.deepEqual(ui.calls, []);
   ui.params.loading = false;
   ui.render();
+  assert.deepEqual(ui.calls, [bottom]);
+  ui.unmount();
+});
+
+test("a compact window reveals a late inline clipboard offer until the user scrolls", () => {
+  const ui = setup({ count: 0 });
+  ui.measure();
+  assert.deepEqual(ui.calls, []);
+  ui.params.offer = true;
+  ui.measure();
+  assert.deepEqual(ui.calls, [bottom]);
+  ui.measure().onTouchStart();
+  ui.list.scrollHeight += 60;
+  ui.measure();
   assert.deepEqual(ui.calls, [bottom]);
   ui.unmount();
 });

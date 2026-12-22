@@ -1,38 +1,43 @@
-import { getCalendarDayUi } from "../constants/calendarDay";
-import { createThemeValue } from "../lib/appTheme";
+import {
+  CalendarExpenseHighlightLimit,
+  CalendarHeatmapLevelCount,
+  type CalendarHeatmapMode,
+  CalendarHeatmapModes,
+  type ExpenseMarker,
+} from "../constants/calendarHeatmap";
 import type { CalendarDay } from "../types/ledger";
 
-export type MonthHeatmap = ReadonlyMap<number, number>;
-export type YearHeatmap = ReadonlyMap<string, MonthHeatmap>;
+export type DailyExpenses = ReadonlyMap<number, number>;
+export type YearExpenses = ReadonlyMap<string, DailyExpenses>;
 
-const getExpenseStyles = createThemeValue(() =>
-  getCalendarDayUi().heatmapBackgroundColors.expense.map((backgroundColor) => ({
-    backgroundColor,
-  })),
-);
-
-export function getExpenseHeatmapStyle(level?: number) {
-  return level ? getExpenseStyles()[level - 1] : null;
-}
-
-export function buildMonthHeatmap(days: readonly CalendarDay[]): MonthHeatmap {
+export function collectDailyExpenses(days: readonly CalendarDay[]): DailyExpenses {
   const expenses = new Map<number, number>();
   for (const day of days) {
     if (day.isCurrentMonth && day.expense > 0) expenses.set(Number(day.dayNumber), day.expense);
   }
-  return rankDailyExpenses(expenses);
+  return expenses;
 }
 
-// Rank distinct daily totals within a single month so ties always share a shade.
-export function rankDailyExpenses(expenses: ReadonlyMap<number, number>): MonthHeatmap {
-  const totals = [...new Set(expenses.values())].filter((value) => value > 0).sort((a, b) => a - b);
-  const { heatmapLevelThresholds, heatmapBackgroundColors } = getCalendarDayUi();
-  const levels = new Map<number, number>();
-  for (const [day, amount] of expenses) {
-    if (amount <= 0) continue;
-    const ratio = totals.length === 1 ? 1 : totals.indexOf(amount) / (totals.length - 1);
-    const index = heatmapLevelThresholds.findIndex((threshold) => ratio <= threshold);
-    levels.set(day, index < 0 ? heatmapBackgroundColors.expense.length : index + 1);
+export function buildMonthHeatmap(
+  expenses: DailyExpenses,
+  mode: CalendarHeatmapMode,
+): ReadonlyMap<number, ExpenseMarker> {
+  const markers = new Map<number, ExpenseMarker>();
+  if (mode === CalendarHeatmapModes.off) return markers;
+  const days = Array.from(expenses).filter(([, amount]) => Number.isFinite(amount) && amount > 0);
+  if (mode === CalendarHeatmapModes.highlight) {
+    // Break ties by date so the annual and monthly calendars highlight the same days.
+    days.sort(([dayA, a], [dayB, b]) => b - a || dayA - dayB);
+    for (const [day] of days.slice(0, CalendarExpenseHighlightLimit)) markers.set(day, mode);
+    return markers;
   }
-  return levels;
+
+  // Rank distinct totals within this month. Ties share a shade, and only maxima get the last one.
+  const totals = [...new Set(days.map(([, amount]) => amount))].sort((a, b) => a - b);
+  const lastRank = totals.length - 1;
+  for (const [day, amount] of days) {
+    const rank = lastRank === 0 ? 1 : totals.indexOf(amount) / lastRank;
+    markers.set(day, 1 + Math.floor(rank * (CalendarHeatmapLevelCount - 1)));
+  }
+  return markers;
 }

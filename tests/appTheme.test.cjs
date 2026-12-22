@@ -90,6 +90,23 @@ test("system mode is the default, invalid saved values fall back, and explicit c
   assert.equal(environment({ storage: e.storage }).theme.getThemeMode(), "system");
 });
 
+test("an explicit preview reuses its own palette without changing the app's theme or cache", () => {
+  const { load, theme, storage } = environment();
+  const { getAppColors } = load("src/constants/colors.ts");
+  const values = theme.createThemeValue((scheme) => ({ colors: getAppColors(scheme) }));
+  const light = values();
+  const dark = values("dark");
+  assert.notEqual(light.colors, dark.colors);
+  assert.equal(values("dark"), dark);
+  assert.equal(values(), light);
+  assert.equal(getAppColors(), light.colors);
+  assert.equal(storage.size, 0);
+  theme.setThemeMode("dark");
+  assert.equal(values(), dark);
+  assert.equal(values("light"), light);
+  assert.equal(getAppColors(), dark.colors);
+});
+
 test("system changes apply only in system mode and returning to system uses the latest appearance", () => {
   const e = environment();
   const stop = e.theme.observeSystemTheme();
@@ -129,14 +146,14 @@ test("shared and derived styles use the current palette and reuse their identity
   assert.equal(light.backgroundColor, colors.getAppColors().screenBackground);
   assert.equal(light.borderColor, colors.getAppColors().border);
   const lightChart = colors.getAppChartColors();
-  const lightHeatmap = colors.getAppHeatmapColors();
+  const lightExpense = colors.getAppColors().expense;
   e.theme.setThemeMode("dark");
   const dark = styles.getGroupedSectionStyle();
   assert.notStrictEqual(light, dark);
   assert.equal(dark.backgroundColor, colors.getAppColors().screenBackground);
   assert.equal(dark.borderColor, colors.getAppColors().border);
   assert.notDeepEqual(colors.getAppChartColors(), lightChart);
-  assert.notDeepEqual(colors.getAppHeatmapColors(), lightHeatmap);
+  assert.notEqual(colors.getAppColors().expense, lightExpense);
   assert.strictEqual(styles.getGroupedSectionStyle(), dark);
   e.theme.setThemeMode("light");
   assert.strictEqual(styles.getGroupedSectionStyle(), light);
@@ -186,7 +203,7 @@ test("iOS settings expose all three modes and update the native host without rem
     },
   });
   const { AppSettingsScreen } = e.load("src/screens/AppSettingsScreen.tsx");
-  const props = { calendarSummaryMode: "selected-month", isPlusActive: false };
+  const props = { calendarSummaryMode: "selected-month", calendarHeatmapMode: "highlight" };
   const render = () => e.h.render(() => renderTree(AppSettingsScreen(props)));
   const findSelector = (tree) =>
     nodes(tree).find((node) => node.type === "Picker" && node.props.label === "화면 모드");
@@ -207,19 +224,66 @@ test("iOS settings expose all three modes and update the native host without rem
   e.h.unmount();
 });
 
+function luminance(hex) {
+  const rgb = hex
+    .slice(1)
+    .match(/../g)
+    .map((value) => Number.parseInt(value, 16) / 255);
+  const linear = rgb.map((value) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+  );
+  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+}
+
+function contrast(a, b) {
+  const first = luminance(a);
+  const second = luminance(b);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+test("large expense labels and annual dates have readable contrast in both themes", () => {
+  const { load } = environment();
+  const { getAppColors } = load("src/constants/colors.ts");
+  for (const mode of ["light", "dark"]) {
+    const colors = getAppColors(mode);
+    const fill = colors.calendarExpenseHighlight;
+    assert.ok(contrast(fill, colors.onCalendarExpenseHighlight) >= 4.5);
+    for (const surface of [colors.screenBackground, colors.surfaceMuted, colors.surfaceStrong]) {
+      assert.ok(contrast(fill, surface) >= 4.5);
+      assert.ok(contrast(colors.expense, surface) >= 3);
+    }
+  }
+});
+
+test("the five expense fills brighten in dark mode and darken in light with readable labels", () => {
+  const { load } = environment();
+  const { CalendarHeatmapPalette } = load("src/constants/calendarHeatmapPalette.ts");
+  const { getAppColors } = load("src/constants/colors.ts");
+  for (const scheme of ["light", "dark"]) {
+    const palette = CalendarHeatmapPalette[scheme];
+    assert.equal(palette.levels.length, 5);
+    const { primary, screenBackground } = getAppColors(scheme);
+    assert.ok(contrast(primary, screenBackground) >= 3);
+    let previous = screenBackground;
+    for (const tone of palette.levels) {
+      const fill = tone.cell.backgroundColor;
+      const change = luminance(fill) - luminance(previous);
+      assert.ok(scheme === "dark" ? change > 0 : change < 0);
+      for (const label of [tone.text, tone.weekend, tone.income]) {
+        assert.ok(contrast(fill, label.color) >= 4.5);
+      }
+      const adjacentLine = tone.needsSelectionInset ? screenBackground : primary;
+      assert.ok(contrast(fill, adjacentLine) >= 3);
+      assert.ok(contrast(fill, tone.todayBadge.backgroundColor) >= 3);
+      assert.ok(contrast(tone.todayBadge.backgroundColor, tone.todayText.color) >= 4.5);
+      previous = fill;
+    }
+  }
+});
+
 test("dark surfaces and filled buttons keep readable foreground contrast", () => {
   const e = environment();
   const { DarkColors: colors } = e.load("src/constants/colorPalettes.ts");
-  const luminance = (hex) => {
-    const rgb = hex
-      .slice(1)
-      .match(/../g)
-      .map((value) => Number.parseInt(value, 16) / 255);
-    const linear = rgb.map((value) =>
-      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
-    );
-    return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
-  };
   for (const background of [colors.screenBackground, colors.surface, colors.surfaceStrong]) {
     for (const foreground of [colors.text, colors.mutedText, colors.mutedStrongText]) {
       assert.ok((luminance(foreground) + 0.05) / (luminance(background) + 0.05) >= 4.5);

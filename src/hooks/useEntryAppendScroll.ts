@@ -4,7 +4,12 @@ import type { ScrollViewInstance } from "react-native";
 
 type EndAnchor = { entryCount: number | null; offset: number | null };
 
-export function useEntryAppendScroll(scope: string, isLoading: boolean, entryCount: number) {
+export function useEntryAppendScroll(
+  scope: string,
+  isLoading: boolean,
+  entryCount: number,
+  hasClipboardSuggestion = false,
+) {
   const ref = useRef<ScrollViewInstance>(null);
   const focused = useIsFocused();
   const anchor = useRef<EndAnchor | null>(null);
@@ -27,7 +32,7 @@ export function useEntryAppendScroll(scope: string, isLoading: boolean, entryCou
       cancelPendingScroll();
       return;
     }
-    if (isLoading || !entryCount) return;
+    if (isLoading || (!entryCount && !hasClipboardSuggestion)) return;
 
     const { clientHeight, scrollHeight } = list;
     if (clientHeight <= 0 || scrollHeight <= 0) return;
@@ -36,7 +41,7 @@ export function useEntryAppendScroll(scope: string, isLoading: boolean, entryCou
     current.entryCount = entryCount;
     current.offset = offset;
     if (offset > 0) list.scrollToEnd({ animated: false });
-  }, [cancelPendingScroll, isLoading, entryCount]);
+  }, [cancelPendingScroll, isLoading, entryCount, hasClipboardSuggestion]);
 
   useLayoutEffect(alignToEnd, [scope, focused, alignToEnd]);
 

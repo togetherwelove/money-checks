@@ -84,7 +84,12 @@ export function ScreenTutorial({
         ? Copy.clipboardEntry
         : step.body;
   const content = (
-    <TutorialSpotlight target={step.target} footerHeight={footerHeight} onSkip={finish}>
+    <TutorialSpotlight
+      key={step.target === "append" && clipboard ? step.target : undefined}
+      target={step.target}
+      footerHeight={footerHeight}
+      onSkip={finish}
+    >
       <View style={styles.card}>
         <ScrollView key={step.target} style={styles.scroll} bounces={false}>
           <View

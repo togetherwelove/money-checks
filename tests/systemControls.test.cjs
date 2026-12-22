@@ -115,7 +115,7 @@ test("system symbols cover every selectable category icon without changing store
   assert.equal(SystemIcons["refresh-cw"], "arrow.clockwise");
 });
 
-test("native display settings preserve summary, base day and paid feature gating", () => {
+test("native display settings preserve summary, base day and free expense highlighting", () => {
   const { AppSettingsScreen } = iosLoad("src/screens/AppSettingsScreen.tsx");
   const { AppSettingsCopy } = load("src/constants/appSettings.ts");
   const { CalendarSummaryModes } = load("src/constants/calendarSummary.ts");
@@ -123,8 +123,7 @@ test("native display settings preserve summary, base day and paid feature gating
   const props = {
     calendarSummaryMode: CalendarSummaryModes.selectedMonth,
     calendarSummaryBaseDay: 15,
-    isPlusActive: false,
-    isCalendarHeatmapEnabled: true,
+    calendarHeatmapMode: "highlight",
     onChangeCalendarSummaryBaseDay: (day) => calls.push(["day", day]),
   };
   const render = () => nodes(renderTree(AppSettingsScreen(props)));
@@ -154,8 +153,8 @@ test("native display settings preserve summary, base day and paid feature gating
   props.calendarSummaryMode = CalendarSummaryModes.monthly;
   assert.equal(render().some(isDay), false);
   const heatmap = all.find((node) => node.type === "Heatmap");
-  assert.equal(heatmap.props.isPlusActive, false);
-  assert.equal(heatmap.props.isEnabled, true);
+  assert.equal("isPlusActive" in heatmap.props, false);
+  assert.equal(heatmap.props.mode, "highlight");
   assert.equal(
     all.some((node) => node.type === "Toggle"),
     false,
@@ -593,7 +592,7 @@ test("all footer destination icons have native symbol equivalents", () => {
   }
 });
 
-test("additional info menus keep the value and chevron at the trailing edge outside the label", () => {
+test("additional info menus center the trailing value and chevron within the entire row", () => {
   const loadWithLargeText = modules({
     ...controlMocks,
     "react-native": {
@@ -611,6 +610,9 @@ test("additional info menus keep the value and chevron at the trailing edge outs
   assert.equal(tree.props.children[0].props.children, "대상 구성원");
   assert.equal(tree.props.children[0].props.style.flexShrink, 0);
   const host = tree.props.children[1];
+  assert.equal(tree.props.style.alignItems, "center");
+  assert.equal(host.props.style.height, tree.props.style.minHeight);
+  assert.equal(host.props.ignoreSafeArea, "all");
   assert.equal(host.props.style.flex, 1);
   assert.equal(host.props.alignment, "trailing");
   assert.equal(host.props.matchContents, undefined);
@@ -618,8 +620,11 @@ test("additional info menus keep the value and chevron at the trailing edge outs
   assert.equal(menu.props.testID, "대상 구성원");
   const trigger = menu.props.label;
   assert.equal(trigger.type, "HStack");
+  assert.equal(trigger.props.alignment, "center");
   const frame = trigger.props.modifiers.find((modifier) => modifier.name === "frame").value;
   assert.equal(frame.maxWidth, Infinity);
+  assert.equal(frame.minHeight, host.props.style.height);
+  assert.equal(frame.maxHeight, host.props.style.height);
   assert.equal(frame.alignment, "trailing");
   const [text, icon] = trigger.props.children;
   assert.equal(text.type, "Text");

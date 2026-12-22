@@ -3,13 +3,15 @@ const assert = require("node:assert/strict");
 const { jsx } = require("react/jsx-runtime");
 const { loadSettings, renderTree, nodes, native } = require("./settingsViews.cjs");
 
-test("menu and account divide only visible rows, starting at the icon or plain label", () => {
+test("menu and account divide only visible rows, across the full card width", () => {
   const load = loadSettings();
   const { SettingsGroup } = load("src/components/appSettings/SettingsGroup.tsx");
   const { SettingsRow } = load("src/components/appSettings/SettingsRow.tsx");
   const { SettingsMenuLinks } = load("src/components/appSettings/SettingsMenuLinks.tsx");
   const { buildAllMenuSections } = load("src/lib/menuItems.ts");
-  const { getSettingsGroupStyles } = load("src/constants/settingsGroupStyles.ts");
+  const { getSettingsGroupStyles, SettingsGroupDesign } = load(
+    "src/constants/settingsGroupStyles.ts",
+  );
   const { tutorialTargets } = load("src/lib/tutorialTargets.ts");
   const styles = getSettingsGroupStyles();
   const sections = buildAllMenuSections({
@@ -34,10 +36,16 @@ test("menu and account divide only visible rows, starting at the icon or plain l
     }),
   );
   assert.equal(dividers(account).length, 1);
-  assert.equal(styles.divider.marginStart, styles.row.paddingHorizontal);
+  assert.equal(styles.divider.marginStart ?? 0, 0);
+  assert.equal(styles.divider.marginEnd ?? 0, 0);
+  assert.equal(styles.row.paddingHorizontal, SettingsGroupDesign.horizontalPadding);
   assert.equal(styles.divider.height, native.StyleSheet.hairlineWidth);
   assert.equal(styles.row.borderBottomWidth ?? 0, 0);
   const buttons = menu.filter((n) => n.type === "Pressable");
+  const arrows = menu.filter((n) => n.props.name === "chevron-right");
+  assert.ok(arrows.length > 0 && arrows.length < buttons.length);
+  assert.ok(arrows.every((n) => n.props.size === SettingsGroupDesign.chevronSize));
+  assert.ok(SettingsGroupDesign.chevronSize < SettingsGroupDesign.iconSize);
   assert.equal(buttons[1].props.ref, tutorialTargets.sharing.ref);
   assert.equal(buttons[2].props.ref, tutorialTargets.categories.ref);
   assert.equal(buttons[1].props.collapsable, false);
@@ -103,6 +111,20 @@ test("help links and support packages keep the correct roles, enabled state and 
   tips[0].props.onPress();
   assert.equal(actions.at(-1), packages[0].identifier);
   assert.equal(support.filter((n) => n.type === "Inset").length, 1);
+});
+
+test("the expense display row centers the value without a lock or Plus badge", () => {
+  const load = loadSettings();
+  const { CalendarHeatmapSetting } = load("src/components/appSettings/CalendarHeatmapSetting.tsx");
+  const { SettingsGroupDesign } = load("src/constants/settingsGroupStyles.ts");
+  for (const mode of ["highlight", "background", "off"]) {
+    const tree = renderTree(CalendarHeatmapSetting({ mode, onOpen() {} }));
+    assert.ok(!nodes(tree).some((n) => n.props.name === "lock" || n.props.children === "plus"));
+    const row = Object.assign({}, ...tree.props.style({ pressed: false }));
+    assert.equal(row.minHeight, SettingsGroupDesign.rowMinHeight);
+    assert.equal(row.alignItems, "center");
+    assert.equal(row.alignContent, "center");
+  }
 });
 
 test("long values can move below their labels without shrinking icons or the tap target", () => {

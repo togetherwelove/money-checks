@@ -5,6 +5,7 @@ import { Platform, StyleSheet } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { RootSiblingParent } from "react-native-root-siblings";
 import { getAppColors } from "../constants/colors";
+import { ResponsivePageContentStyle } from "../constants/uiStyles";
 import { ComposerBlockingModal } from "./ComposerBlockingModal";
 import { EntryComposerHeader } from "./entryComposer/EntryComposerHeader";
 
@@ -65,7 +66,7 @@ export function NativeSelectionSheet({
       }}
     >
       <RootSiblingParent inactive={!isOpen}>
-        <SafeAreaProvider>
+        <SafeAreaProvider style={styles.background}>
           <SafeAreaView edges={["top", "bottom", "left", "right"]} style={styles.sheet}>
             {header ?? (
               <EntryComposerHeader
@@ -97,6 +98,7 @@ export function NativeSelectionSheet({
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    sheet: { flex: 1, backgroundColor: getAppColors().surface },
+    background: { backgroundColor: getAppColors().surface },
+    sheet: { ...ResponsivePageContentStyle, flex: 1 },
   }),
 );

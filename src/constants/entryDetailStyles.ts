@@ -1,11 +1,12 @@
 import { createThemeValue } from "../lib/appTheme";
 import { getMenuStyles } from "./menuStyles";
 import { getAppColors } from "./colors";
-import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
+import type { TextStyle, ViewStyle } from "react-native";
 
 import { EntryComposerUi } from "./entryComposer";
 import { AppLayout } from "./layout";
 import { MenuDesign } from "./menuDesign";
+import { getSettingsGroupStyles } from "./settingsGroupStyles";
 import { SettingValueActionStyle } from "./uiStyles";
 
 export const getEntryDetailLabelStyle = createThemeValue(
@@ -21,9 +22,12 @@ export const getEntryDetailValueStyle = createThemeValue(
 );
 export const getEntryDetailHintStyle = createThemeValue(
   (): TextStyle => ({
-    ...getMenuStyles().description,
-    fontWeight: "400",
+    ...getSettingsGroupStyles().caption,
+    paddingHorizontal: EntryComposerUi.detailsPadding,
   }),
+);
+export const getEntryDetailWarningStyle = createThemeValue(
+  (): TextStyle => ({ ...getEntryDetailHintStyle(), color: getAppColors().expense }),
 );
 export const getEntryDetailInputStyle = createThemeValue(
   (): TextStyle => ({
@@ -57,12 +61,19 @@ export const EntryDetailValueActionStyle: ViewStyle = {
   justifyContent: "flex-end",
 };
 
+export const EntryDetailSectionsStyle: ViewStyle = { gap: EntryComposerUi.sheetSectionGap };
+export const getEntryInputGroupStyle = createThemeValue(
+  (): ViewStyle => ({
+    backgroundColor: getAppColors().surfaceMuted,
+    borderRadius: AppLayout.cardRadius,
+    paddingHorizontal: EntryComposerUi.detailsPadding,
+  }),
+);
 export const getEntryDetailContainerStyle = createThemeValue(
   (): ViewStyle => ({
+    ...getEntryInputGroupStyle(),
     justifyContent: "center",
     minHeight: EntryComposerUi.fieldHeight + EntryComposerUi.detailsRowVerticalPadding * 2,
     paddingVertical: EntryComposerUi.detailsRowVerticalPadding,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: getAppColors().border,
   }),
 );

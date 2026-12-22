@@ -20,7 +20,7 @@ test("chart has one stable ad outside paging and scrolling across month and scop
     "@react-navigation/native": { useIsFocused: () => true },
     "src/components/ScreenLoadingOverlay.tsx": { ScreenLoadingOverlay: "LocalLoading" },
     "react-native": { View: "View", StyleSheet: { hairlineWidth: 1, create: (value) => value } },
-    "../components/AppBannerAd": { AppBannerAd: "Ad" },
+    "../components/AppBannerAd": { AppBannerAd: "Ad", BannerAdSlot: "Slot" },
     "../components/chartScreen/ChartMonthPager": { ChartMonthPager: "Pager" },
     "../components/chartScreen/ChartMonthPageContent": { ChartMonthPageContent: "Page" },
   });

@@ -334,11 +334,11 @@ test("member rows share inner dividers, keep five visible rows and limit owner c
       ),
     );
   const all = read();
-  assert.equal(all.filter((n) => n.props.style === styles.innerDivider).length, members.length - 1);
+  assert.equal(all.filter((n) => n.props.style === styles.divider).length, members.length - 1);
   assert.equal(all.filter((n) => n.props.style === styles.inlineRow).length, members.length);
   assert.equal(
     all.find((n) => n.type === "Scroll").props.style.maxHeight,
-    max * styles.row.minHeight + (max - 1) * styles.innerDivider.height,
+    max * styles.row.minHeight + (max - 1) * styles.divider.height,
   );
   assert.equal(all.filter((n) => n.type === "Pressable").length, 2 * (members.length - 1));
   assert.equal(read({ currentUserId: "1" }).filter((n) => n.type === "Pressable").length, 0);

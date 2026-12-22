@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
 
-const jsx = (type, props) => ({ type, props });
+const jsx = (type, props, key) => ({ type, props, key });
 const frame = { x: 0, y: 0, width: 390, height: 844 };
 const insets = { top: 47, bottom: 34, left: 0, right: 0 };
 
@@ -56,6 +56,9 @@ function mount(screen, storage = new Map(), options = {}) {
   return {
     get target() {
       return render().find((node) => node.type === "Spotlight")?.props.target;
+    },
+    get spotlightKey() {
+      return render().find((node) => node.type === "Spotlight")?.key;
     },
     get description() {
       return render().find((node) => node.props.accessible)?.props.accessibilityLabel;
@@ -162,9 +165,14 @@ test("only available features are explained, including when access changes mid-t
   assert.match(home.description, /오늘.*분석과 자산/);
   const menu = mount("all-menu", undefined, { canAdd: false });
   assert.match(menu.description, /1단계 중 1단계/);
-  const clipboard = mount("calendar", undefined, { clipboard: true });
+  const options = { clipboard: false };
+  const clipboard = mount("calendar", undefined, options);
   clipboard.press("다음");
-  assert.match(clipboard.description, /복사한/);
+  const originalSpotlight = clipboard.spotlightKey;
+  options.clipboard = true;
+  assert.notEqual(clipboard.spotlightKey, originalSpotlight);
+  assert.equal(clipboard.target, "append");
+  assert.match(clipboard.description, /내역 추가.*직접.*위.*복사한/);
   assert.doesNotMatch(mount("charts", undefined, { allPeriods: true }).description, /좌우/);
 });
 
@@ -271,20 +279,95 @@ test("a collapsed landscape sheet keeps the summary visible beside its explanati
   assert.ok(area.top + area.height <= sheet.height - safe.bottom);
 });
 
-function measurementHarness(t, footer, safe = insets) {
+function measurementHarness(t, footer, safe = insets, getFold = () => null) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const ui = hooks();
   const load = modules({
     react: { ...ui.react, useLayoutEffect: ui.react.useEffect },
     "react-native": { useWindowDimensions: () => ({ fontScale: 1 }) },
     "react-native-safe-area-context": { useSafeAreaInsets: () => safe },
+    "src/contexts/AppWindow.tsx": { useWindowDivision: getFold },
   });
   const { useTutorialTarget } = load("src/hooks/useTutorialTarget.ts");
-  const { tutorialTargets: targets } = load("src/lib/tutorialTargets.ts");
+  const {
+    tutorialTargets: targets,
+    calendarViewportRef,
+    clipboardSuggestionRef,
+  } = load("src/lib/tutorialTargets.ts");
   const { TutorialUi: config } = load("src/constants/screenTutorial.ts");
   const render = (target) => ui.render(() => useTutorialTarget(target, footer));
-  return { ui, targets, config, render };
+  return { ui, targets, config, render, calendarViewportRef, clipboardSuggestionRef };
 }
+
+test("home spotlights measure the two footer groups separately and include a pinned clipboard offer", (t) => {
+  const { ui, targets, config, render, clipboardSuggestionRef } = measurementHarness(t, 78);
+  const add = { x: 250, y: 766, width: 116, height: 44 };
+  const nav = { x: 24, y: 766, width: 152, height: 44 };
+  targets.append.ref.current = { getBoundingClientRect: () => add };
+  targets.tabs.ref.current = { getBoundingClientRect: () => nav };
+  const start = render("append");
+  start.root.current = { getBoundingClientRect: () => frame };
+  start.onLayout({ nativeEvent: { layout: frame } });
+  const hole = (target) => {
+    render(target);
+    t.mock.timers.tick(config.measureIntervalMs);
+    return render(target).layout.hole;
+  };
+  const padding = config.highlightPadding;
+  assert.equal(hole("append").x, add.x - padding);
+  assert.equal(hole("tabs").width, nav.width + padding * 2);
+  clipboardSuggestionRef.current = {
+    getBoundingClientRect: () => ({ x: 16, y: 690, width: 358, height: 64 }),
+  };
+  const both = hole("append");
+  assert.equal(both.y, 690 - padding);
+  assert.equal(both.x, 16 - padding);
+  assert.equal(both.y + both.height, add.y + add.height);
+  ui.unmount();
+});
+
+test("Duo guides use the opposite panel and clip the month to its scrolling viewport", (t) => {
+  let fold = { x: 386, y: 0, width: 22, height: 652 };
+  const safe = { top: 0, right: 48, bottom: 20, left: 12 };
+  const guide = measurementHarness(t, 64, safe, () => fold);
+  const frame = { x: 0, y: 0, width: 814, height: 652 };
+  const month = guide.render("calendar");
+  month.root.current = { getBoundingClientRect: () => frame };
+  month.onLayout({ nativeEvent: { layout: frame } });
+  const visible = { x: 12, y: 66, width: 374, height: 222 };
+  guide.calendarViewportRef.current = { getBoundingClientRect: () => visible };
+  guide.targets.calendar.ref.current = {
+    getBoundingClientRect: () => ({ ...visible, y: -20, height: 410 }),
+  };
+  const layout = (target) => {
+    guide.render(target);
+    t.mock.timers.tick(guide.config.measureIntervalMs);
+    return guide.render(target).layout;
+  };
+  const calendar = layout("calendar");
+  assert.ok(calendar.area.left >= fold.x + fold.width);
+  assert.equal(calendar.hole.y, visible.y - guide.config.highlightPadding);
+  assert.equal(calendar.hole.height, visible.height + guide.config.highlightPadding * 2);
+  guide.targets.append.ref.current = {
+    getBoundingClientRect: () => ({ x: 410, y: 120, width: 350, height: 60 }),
+  };
+  const append = layout("append");
+  assert.ok(frame.width - append.area.right <= fold.x);
+  assert.ok(append.hole.x >= frame.width - append.area.right);
+  fold = { x: 0, y: 300, width: 814, height: 20 };
+  const tabletop = layout("calendar");
+  assert.ok(tabletop.area.top >= fold.y + fold.height);
+  guide.targets.tabs.ref.current = {
+    getBoundingClientRect: () => ({ x: 36, y: 588, width: 152, height: 44 }),
+  };
+  const tabs = layout("tabs");
+  assert.ok(tabs.area.top + tabs.area.height <= fold.y);
+  assert.ok(tabs.hole.x >= safe.left && tabs.hole.x + tabs.hole.width <= frame.width - safe.right);
+  fold = null;
+  const flat = layout("tabs");
+  assert.ok(flat.area.height > tabs.area.height);
+  guide.ui.unmount();
+});
 
 test("moving sheets measure relative to the current overlay on opening, resizing and changing steps", (t) => {
   const { ui, targets, config, render } = measurementHarness(t, 0, { ...insets, top: 0 });
@@ -345,8 +428,12 @@ test("measurements wait for movement and stop polling on step changes or unmount
     },
   };
   assert.equal(render("append").layout, null);
-  const tabs = render("tabs").layout;
+  targets.tabs.ref.current = {
+    getBoundingClientRect: () => ({ x: 24, y: frame.height - footer, width: 152, height: 44 }),
+  };
+  render("tabs");
   t.mock.timers.tick(config.measureTimeoutMs);
+  const tabs = render("tabs").layout;
   assert.equal(appendPolls, 1);
   assert.equal(render("tabs").layout.hole.y, frame.height - footer - config.highlightPadding);
   assert.ok(tabs.area.top + tabs.area.height < tabs.hole.y);

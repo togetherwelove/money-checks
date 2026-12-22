@@ -10,13 +10,18 @@ type Props = {
   accessibilityLabel?: string;
 };
 
-export function Feather({
-  name,
-  size = SystemIconUi.size,
-  color,
-  style,
-  accessibilityLabel,
-}: Props) {
+export function Feather(props: Props) {
+  return renderSymbol(props, props.name);
+}
+
+export function MaterialCommunityIcons(props: Props) {
+  return renderSymbol(props, props.name === "plus-circle" ? "plus-circle-fill" : props.name);
+}
+
+function renderSymbol(
+  { size = SystemIconUi.size, color, style, accessibilityLabel }: Props,
+  name: string,
+) {
   const symbol = SystemIcons[name as keyof typeof SystemIcons] ?? "square.grid.2x2";
   return (
     <SymbolView
@@ -28,5 +33,3 @@ export function Feather({
     />
   );
 }
-
-export const MaterialCommunityIcons = Feather;

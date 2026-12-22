@@ -1,12 +1,17 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import type { ReactElement } from "react";
+import { StyleSheet, View } from "react-native";
 import { getAppColors } from "../constants/colors";
+import { AppLayout } from "../constants/layout";
 import { FooterTabBarUi as Ui } from "../constants/menu";
 import { useAppTheme } from "../hooks/useAppTheme";
+import { createThemeValue } from "../lib/appTheme";
 import type { FooterTabItem, FooterTabScreen } from "../lib/footerTabs";
+import { ActionCapsule } from "./ActionCapsule";
 import { MaterialCommunityIcons } from "./AppIcons";
-import { HeaderGlass } from "./HeaderGlass";
+import { FooterButton } from "./FooterGlass";
 
 type AppFooterTabBarProps = {
+  today?: ReactElement;
   activeScreen: FooterTabScreen;
   disabled: boolean;
   onSelectTab: (screen: FooterTabScreen) => void;
@@ -14,6 +19,7 @@ type AppFooterTabBarProps = {
 };
 
 export function AppFooterTabBar({
+  today,
   activeScreen,
   disabled,
   onSelectTab,
@@ -22,46 +28,37 @@ export function AppFooterTabBar({
   useAppTheme();
   const colors = getAppColors();
   return (
-    <View style={styles.group}>
-      <HeaderGlass />
+    <ActionCapsule disabled={disabled}>
+      {today}
+      {today ? <View pointerEvents="none" style={getStyles().divider} /> : null}
       {tabs.map((tab) => {
         const selected = tab.targetScreen === activeScreen;
         return (
-          <Pressable
+          <FooterButton
             key={tab.targetScreen}
-            accessibilityRole="button"
             accessibilityLabel={tab.label}
-            accessibilityState={{ selected, disabled }}
+            selected={selected}
             disabled={disabled}
-            onPress={() => {
-              if (!disabled) onSelectTab(tab.targetScreen);
-            }}
-            style={({ pressed }) => [
-              styles.button,
-              pressed && styles.pressed,
-              disabled && styles.disabled,
-            ]}
+            onPress={() => onSelectTab(tab.targetScreen)}
           >
             <MaterialCommunityIcons
               name={selected ? tab.activeIcon : tab.inactiveIcon}
               size={Ui.iconSize}
               color={selected ? colors.primary : colors.text}
             />
-          </Pressable>
+          </FooterButton>
         );
       })}
-    </View>
+    </ActionCapsule>
   );
 }
 
-const styles = StyleSheet.create({
-  group: { flexDirection: "row", alignItems: "center" },
-  button: {
-    width: Ui.buttonSize,
-    height: Ui.buttonSize,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pressed: { opacity: Ui.pressedOpacity },
-  disabled: { opacity: Ui.disabledOpacity },
-});
+const getStyles = createThemeValue(() =>
+  StyleSheet.create({
+    divider: {
+      height: Ui.dividerHeight,
+      width: AppLayout.dividerWidth,
+      backgroundColor: getAppColors().border,
+    },
+  }),
+);

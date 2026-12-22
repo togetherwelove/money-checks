@@ -1,3 +1,5 @@
+export const AppModalOrientations = ["portrait", "portrait-upside-down", "landscape"] as const;
+
 export const ModalCloseButtonUi = {
   accessibilityLabel: "닫기",
   touchSize: 44,

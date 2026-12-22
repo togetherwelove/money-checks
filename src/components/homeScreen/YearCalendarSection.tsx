@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import type { CalendarHeatmapMode } from "../../constants/calendarHeatmap";
 import { getAppColors } from "../../constants/colors";
 import { formatYearLabel } from "../../constants/ledgerDisplay";
 import { CompactTextProps } from "../../constants/textLayout";
@@ -8,13 +9,14 @@ import { YearCalendarUi } from "../../constants/yearCalendar";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { createThemeValue } from "../../lib/appTheme";
 import { getMonthKey } from "../../utils/calendar";
-import type { YearHeatmap } from "../../utils/calendarHeatmap";
+import type { YearExpenses } from "../../utils/calendarHeatmap";
 import { buildYearMonths, getDayInMonth, type YearGrid } from "../../utils/yearCalendar";
 import { YearCalendarMonth } from "./YearCalendarMonth";
 
 type Props = {
   year: number;
-  heatmap?: YearHeatmap;
+  heatmap?: YearExpenses;
+  heatmapMode: CalendarHeatmapMode;
   grid: YearGrid;
   today: Date;
   onSelectMonth: (month: Date) => void;
@@ -23,6 +25,7 @@ type Props = {
 export const YearCalendarSection = memo(function YearCalendarSection({
   year,
   heatmap,
+  heatmapMode,
   grid,
   today,
   onSelectMonth,
@@ -46,6 +49,7 @@ export const YearCalendarSection = memo(function YearCalendarSection({
           key={month.date.getMonth()}
           month={month}
           heatmap={heatmap?.get(getMonthKey(month.date))}
+          heatmapMode={heatmapMode}
           grid={grid}
           today={getDayInMonth(today, month.date)}
           onPress={onSelectMonth}

@@ -1,0 +1,26 @@
+appId: ${QA_APP}
+name: Guest calendar and return from sign-in
+env:
+  ADD_ENTRY: "내역 추가.*"
+  BACK_HOME: "메인으로 돌아가기"
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "${QA_SCREEN}"
+- extendedWaitUntil:
+    visible: "기록할 날짜를 골라요"
+    timeout: 20000
+- takeScreenshot: guest-tutorial
+- tapOn: "다음"
+- assertVisible: "여기서 내역을 추가해요"
+- tapOn: "건너뛰기"
+- assertVisible: "${ADD_ENTRY}"
+- takeScreenshot: guest-calendar
+- tapOn: "${ADD_ENTRY}"
+- assertVisible: "${BACK_HOME}"
+- takeScreenshot: guest-login
+- tapOn: "${BACK_HOME}"
+- assertVisible: "${ADD_ENTRY}"
+- assertNotVisible: "${BACK_HOME}"
+- takeScreenshot: guest-return

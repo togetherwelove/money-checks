@@ -43,7 +43,7 @@ export function getYearGrid(
     const center = Ui.yearHeadingHeight + Math.floor(index / Ui.columns) * rowHeight + height / 2;
     return Math.min(overflow, Math.max(0, center - viewport.height / 2));
   };
-  const diameter = Math.min(dayWidth, dayHeight);
+  const diameter = Math.min(dayWidth, dayHeight, AppFontSize.label / Ui.dayTextRatio);
   // The 12 months share the same seven columns and six possible week rows.
   const cells = Array.from({ length: CALENDAR_DAYS_PER_WEEK * CALENDAR_WEEK_ROWS }, (_, slot) => ({
     left: Ui.tilePadding + (slot % CALENDAR_DAYS_PER_WEEK) * dayWidth,
@@ -66,7 +66,7 @@ export function getYearGrid(
     cells,
     marker: { width: diameter, height: diameter, borderRadius: diameter / 2 },
     dayText: {
-      fontSize: Math.min(AppFontSize.label, diameter * Ui.dayTextRatio),
+      fontSize: diameter * Ui.dayTextRatio,
       lineHeight: Math.round(dayHeight),
     },
   };

@@ -1,16 +1,15 @@
 import { createThemeValue } from "../../lib/appTheme";
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 
 import { EntryComposerCopy as Copy } from "../../constants/entryComposer";
 import { EntryRegistrationCopy } from "../../constants/entryRegistration";
 import {
-  getEntryDetailContainerStyle,
   EntryDetailFieldStyle,
+  EntryDetailSectionsStyle,
   getEntryDetailLabelStyle,
   getEntryDetailValueStyle,
-  getEntryDetailHintStyle,
   EntryDetailRowStyle,
 } from "../../constants/entryDetailStyles";
 import { formatInstallmentLabel } from "../../lib/installments";
@@ -23,13 +22,19 @@ import { InstallmentPickerModal } from "../InstallmentPickerModal";
 import { ActionButton } from "../ActionButton";
 import { InstallmentConversionCopy } from "../../constants/installmentConversion";
 import { AssetLinkConfig } from "../../constants/assetLink";
+import { ONE_TIME_INSTALLMENT_MONTHS } from "../../utils/ledgerEntries";
+import { EntryDetailCard } from "./EntryDetailCard";
 
 export function EntryComposerDetails({
   composer,
   editing = false,
   onConvert,
   showDate = true,
+  expanded = true,
+  children: assetFields,
 }: {
+  children?: ReactNode;
+  expanded?: boolean;
   composer: ReturnType<typeof useEntryComposer>;
   editing?: boolean;
   onConvert?: () => void;
@@ -39,54 +44,60 @@ export function EntryComposerDetails({
   useAppTheme();
   const [installmentOpen, setInstallmentOpen] = useState(false);
   const { draft, members, update, pickPhotos } = composer;
+  const installment = draft.installmentMonths > ONE_TIME_INSTALLMENT_MONTHS;
+  const payment =
+    expanded && draft.categoryId !== AssetLinkConfig.loanCategoryId ? (
+      <EntryDetailCard
+        key={EntryRegistrationCopy.paymentMethodLabel}
+        description={editing && !onConvert ? Copy.paymentReadOnly : undefined}
+      >
+        {editing ? (
+          <View style={styles.paymentInfo}>
+            <View style={styles.paymentRow}>
+              <Text style={styles.label}>{EntryRegistrationCopy.paymentMethodLabel}</Text>
+              <Text style={styles.value}>{formatInstallmentLabel(draft.installmentMonths)}</Text>
+            </View>
+            {onConvert ? (
+              <ActionButton
+                label={InstallmentConversionCopy.action}
+                onPress={onConvert}
+                size="inline"
+              />
+            ) : null}
+          </View>
+        ) : (
+          <EntryInstallmentSelector
+            installmentMonths={draft.installmentMonths}
+            onSelectInstallmentMonths={(months) => update("installmentMonths", months)}
+            onRequestCustom={() => {
+              Keyboard.dismiss();
+              setInstallmentOpen(true);
+            }}
+          />
+        )}
+        <InstallmentPickerModal
+          isOpen={installmentOpen}
+          installmentMonths={draft.installmentMonths}
+          onClose={() => setInstallmentOpen(false)}
+          onSelectInstallmentMonths={(months) => update("installmentMonths", months)}
+        />
+      </EntryDetailCard>
+    ) : null;
   return (
-    <View style={styles.sections}>
-      {showDate ? (
-        <View style={styles.card}>
+    <View style={expanded ? EntryDetailSectionsStyle : styles.hidden}>
+      {expanded && showDate ? (
+        <EntryDetailCard>
           <EntryDateSelector
             selectedDate={draft.date}
             onSelectDate={(date) => update("date", date)}
           />
-        </View>
+        </EntryDetailCard>
       ) : null}
-      {draft.categoryId !== AssetLinkConfig.loanCategoryId ? (
-        <View style={styles.card}>
-          {editing ? (
-            <View style={styles.paymentInfo}>
-              <View style={styles.paymentRow}>
-                <Text style={styles.label}>{EntryRegistrationCopy.paymentMethodLabel}</Text>
-                <Text style={styles.value}>{formatInstallmentLabel(draft.installmentMonths)}</Text>
-              </View>
-              {onConvert ? (
-                <ActionButton
-                  label={InstallmentConversionCopy.action}
-                  onPress={onConvert}
-                  size="inline"
-                />
-              ) : (
-                <Text style={styles.hint}>{Copy.paymentReadOnly}</Text>
-              )}
-            </View>
-          ) : (
-            <EntryInstallmentSelector
-              installmentMonths={draft.installmentMonths}
-              onSelectInstallmentMonths={(months) => update("installmentMonths", months)}
-              onRequestCustom={() => {
-                Keyboard.dismiss();
-                setInstallmentOpen(true);
-              }}
-            />
-          )}
-          <InstallmentPickerModal
-            isOpen={installmentOpen}
-            installmentMonths={draft.installmentMonths}
-            onClose={() => setInstallmentOpen(false)}
-            onSelectInstallmentMonths={(months) => update("installmentMonths", months)}
-          />
-        </View>
-      ) : null}
-      {members.length > 1 ? (
-        <View style={styles.card}>
+      {installment ? payment : null}
+      {assetFields}
+      {installment ? null : payment}
+      {expanded && members.length > 1 ? (
+        <EntryDetailCard>
           <EntryTargetMemberSelector
             members={members}
             selectedMemberId={draft.targetMemberId}
@@ -95,35 +106,34 @@ export function EntryComposerDetails({
               update("targetMemberName", member.displayName);
             }}
           />
-        </View>
+        </EntryDetailCard>
       ) : null}
-      <View style={[styles.card, styles.lastRow]}>
-        <EntryPhotoAttachmentField
-          attachments={draft.photoAttachments}
-          onPickAttachments={() => {
-            void pickPhotos();
-          }}
-          onRemoveAttachment={(id) =>
-            update(
-              "photoAttachments",
-              draft.photoAttachments.filter((photo) => (photo.id ?? photo.uri) !== id),
-            )
-          }
-        />
-      </View>
+      {expanded ? (
+        <EntryDetailCard>
+          <EntryPhotoAttachmentField
+            attachments={draft.photoAttachments}
+            onPickAttachments={() => {
+              void pickPhotos();
+            }}
+            onRemoveAttachment={(id) =>
+              update(
+                "photoAttachments",
+                draft.photoAttachments.filter((photo) => (photo.id ?? photo.uri) !== id),
+              )
+            }
+          />
+        </EntryDetailCard>
+      ) : null}
     </View>
   );
 }
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    sections: { alignSelf: "stretch" },
-    card: getEntryDetailContainerStyle(),
-    lastRow: { borderBottomWidth: 0 },
+    hidden: { display: "none" },
     paymentInfo: EntryDetailFieldStyle,
     paymentRow: EntryDetailRowStyle,
     label: getEntryDetailLabelStyle(),
     value: getEntryDetailValueStyle(),
-    hint: getEntryDetailHintStyle(),
   }),
 );

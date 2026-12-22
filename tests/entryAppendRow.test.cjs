@@ -56,6 +56,7 @@ test("home requests entries in registration order both on load and refresh", asy
 });
 
 const load = modules({
+  "expo-glass-effect": { isLiquidGlassAvailable: () => false },
   "@react-navigation/native": { useIsFocused: () => focused },
   "react/jsx-runtime": { jsx, jsxs: jsx },
   "react-native": {
@@ -68,8 +69,7 @@ const load = modules({
     ActivityIndicator: "Loading",
     StyleSheet: { create: (x) => x },
   },
-  "src/components/AppIcons.tsx": { Feather: "Icon" },
-  "src/components/IconActionButton.tsx": { IconActionButton: "Dismiss" },
+  "src/components/AppIcons.tsx": { Feather: "Icon", MaterialCommunityIcons: "MaterialIcon" },
   "src/hooks/useClipboardExpansionAnimation.ts": { useClipboardExpansionAnimation: () => 1 },
   "src/hooks/useEntryAppendScroll.ts": {
     useEntryAppendScroll: () => ({
@@ -86,19 +86,17 @@ const load = modules({
   },
   "src/lib/currencyPreference.ts": currencyMock,
   "src/components/LedgerEntryList.tsx": { LedgerEntryList: "List" },
-  "src/components/AppFooterContentInset.tsx": { AppFooterContentInset: "Inset" },
   "src/components/ledgerEntryDeleteAlert.ts": { showLedgerEntryDeleteAlert() {} },
 });
-const { LedgerEntryAppendRow } = load("src/components/LedgerEntryAppendRow.tsx");
+const { LedgerEntryAddButton } = load("src/components/LedgerEntryAddButton.tsx");
 
 test("home refresh does not insert a loading spacer into empty or populated lists", () => {
   const { HomeTransactionList } = load("src/components/homeScreen/HomeTransactionList.tsx");
-  const append = jsx("Append", {});
   const renderList = (entries, isLoading) =>
     HomeTransactionList({
       entries,
       isLoading,
-      entryAppend: append,
+      selectedDate: "2026-12-21",
       onRefresh: async () => {},
     });
   assert.equal(nodes(renderList([], true)).filter((node) => node.type === "Loading").length, 1);
@@ -110,17 +108,12 @@ test("home refresh does not insert a loading spacer into empty or populated list
       const pulling = renderList(entries, true);
       assert.equal(pulling.props.refreshControl.props.refreshing, true);
       assert.equal(nodes(pulling).filter((node) => node.type === "Loading").length, 0);
-      assert.equal(
-        pulling.props.children[0]?.type ?? null,
-        initial.props.children[0]?.type ?? null,
-      );
-      assert.strictEqual(pulling.props.children[1], initial.props.children[1]);
+      const list = (tree) => nodes(tree).find((node) => node.type === "List");
+      assert.equal(list(pulling).props.entries, entries);
+      assert.equal(list(initial).props.entries, entries);
       isPullRefreshing = false;
       const completed = renderList(entries, false);
-      assert.equal(
-        completed.props.children[0]?.type ?? null,
-        initial.props.children[0]?.type ?? null,
-      );
+      assert.equal(list(completed).props.entries, entries);
     }
   } finally {
     isPullRefreshing = false;
@@ -221,8 +214,20 @@ test("all entries shows empty copy only after a successful refresh", async () =>
   const scrolls = [];
   results.ref.current = { scrollToOffset: ({ offset }) => scrolls.push(offset) };
   filter.onChangeSearchQuery("  커피  ");
-  search();
+  const filtered = search();
   assert.equal(queries.at(-1).searchQuery, "커피");
+  const totals = filtered.find((node) => node.type?.name === "AllEntriesTotals");
+  assert.ok(totals);
+  filtered[0].props.onLayout({ nativeEvent: { layout: { height: 310 } } });
+  const landscape = search();
+  assert.equal(
+    landscape.some((node) => node.type === totals.type),
+    false,
+  );
+  const listHeader = landscape.find((node) => node.type === "List").props.ListHeaderComponent;
+  assert.ok(nodes(listHeader).some((node) => node.type === totals.type));
+  landscape[0].props.onLayout({ nativeEvent: { layout: { height: 780 } } });
+  assert.ok(search().some((node) => node.type === totals.type));
   filter.onChangeSearchQuery("");
   search();
   assert.equal(queries.at(-1).searchQuery, "");
@@ -370,17 +375,20 @@ test("all entries shows empty copy only after a successful refresh", async () =>
 });
 function render(extra = {}) {
   const calls = [];
-  const tree = LedgerEntryAppendRow({
+  const action = LedgerEntryAddButton({
     selectedDate: "2026-10-27",
     disabled: false,
-    clipboardDraft: null,
+    compact: false,
     onAdd: () => calls.push("add"),
-    onApplyClipboard: () => calls.push("review"),
-    onDismissClipboard: () => calls.push("dismiss"),
     ...extra,
   });
-  return { tree, calls, action: nodes(tree).find((n) => n.type === "Pressable") };
+  return { action: action.type(action.props), calls };
 }
+
+function buttonStyle(button, pressed = false) {
+  return Object.assign({}, ...button.props.style({ pressed }).flat());
+}
+
 test("the background tab cannot take over the tutorial's add button reference", () => {
   const { tutorialTargets } = load("src/lib/tutorialTargets.ts");
   assert.equal(render().action.props.ref, tutorialTargets.append.ref);
@@ -391,43 +399,119 @@ test("the background tab cannot take over the tutorial's add button reference", 
     focused = true;
   }
 });
-test("the next-entry row opens the composer and identifies the selected date", () => {
-  const ui = render();
-  assert.match(ui.action.props.accessibilityLabel, /2026/);
-  assert.equal(nodes(ui.tree).find((n) => n.type === "Icon").props.name, "plus");
-  assert.deepEqual(ui.calls, []);
-  ui.action.props.onPress();
-  assert.deepEqual(ui.calls, ["add"]);
+
+test("the add capsule keeps its date, brand contrast, single-line label and guest guidance", () => {
+  const colors = load("src/constants/colors.ts").getAppColors();
+  const { action, calls } = render();
+  assert.equal(action.type, "Pressable");
+  assert.match(action.props.accessibilityLabel, /내역 추가.*2026년 10월 27일/);
+  const [icon, title] = action.props.children;
+  assert.equal(icon.props.name, "plus");
+  assert.equal(icon.props.color, colors.onPrimary);
+  assert.equal(title.props.children, "내역 추가");
+  assert.equal(title.props.numberOfLines, 1);
+  assert.equal(title.props.adjustsFontSizeToFit, true);
+  assert.equal(title.props.style[0].color, colors.onPrimary);
+  const normal = buttonStyle(action);
+  assert.equal(normal.height, 44);
+  assert.equal(normal.borderRadius, normal.height / 2);
+  assert.equal(normal.backgroundColor, colors.primary);
+  assert.ok(buttonStyle(action, true).opacity < 1);
+  const small = buttonStyle(render({ compact: true }).action);
+  assert.equal(small.height, normal.height);
+  assert.ok(small.paddingEnd < normal.paddingEnd);
+  assert.match(
+    render({ hintLabel: "로그인 후 등록" }).action.props.accessibilityHint,
+    /로그인 후 등록/,
+  );
+  assert.deepEqual(calls, []);
+  action.props.onPress();
+  assert.deepEqual(calls, ["add"]);
 });
-test("clipboard preview remains unsaved and delegates review and dismissal independently", () => {
-  const ui = render({
-    clipboardDraft: { amount: "8500", content: "Coffee", date: "2026-10-26", type: "expense" },
+
+test("the clipboard card and the fixed add button keep review, dismissal and dates independent", () => {
+  const { LedgerClipboardSuggestion } = load("src/components/LedgerClipboardSuggestion.tsx");
+  const { tutorialTargets } = load("src/lib/tutorialTargets.ts");
+  const { action, calls } = render();
+  const offer = LedgerClipboardSuggestion({
+    selectedDate: "2026-10-27",
+    draft: { amount: "8500", content: "Coffee", date: "2026-10-26", type: "expense" },
+    onReview: () => calls.push("review"),
+    onDismiss: () => calls.push("dismiss"),
   });
-  assert.match(ui.action.props.accessibilityLabel, /Coffee/);
-  assert.match(ui.action.props.accessibilityLabel, /8,500/);
-  assert.deepEqual(ui.calls, []);
+  const [review, dismiss] = offer.props.children;
+  assert.equal(action.props.ref, tutorialTargets.append.ref);
+  assert.equal(review.props.ref, undefined);
+  assert.match(action.props.accessibilityLabel, /내역 추가.*27일/);
+  assert.ok(nodes(offer).some((n) => n.props.children === "10월 26일 · 복사한 결제"));
+  assert.match(review.props.accessibilityLabel, /Coffee.*8,500.*26일.*확인 후 추가/);
+  assert.match(dismiss.props.accessibilityLabel, /닫기/);
+  assert.equal(buttonStyle(dismiss).width, 44);
+  assert.equal(buttonStyle(dismiss).height, 44);
+  for (const button of [review, dismiss]) {
+    assert.ok(buttonStyle(button, true).backgroundColor);
+    assert.notEqual(
+      buttonStyle(button, true).backgroundColor,
+      offer.props.style[0].backgroundColor,
+    );
+  }
   assert.ok(
-    nodes(ui.tree).some((n) =>
+    nodes(offer).some((n) =>
       n.props.style?.some?.((style) => style?.color === "expense-preference"),
     ),
   );
-  ui.action.props.onPress();
-  nodes(ui.tree)
-    .find((n) => n.type === "Dismiss")
-    .props.onPress();
-  assert.deepEqual(ui.calls, ["review", "dismiss"]);
+  assert.deepEqual(calls, []);
+  action.props.onPress();
+  review.props.onPress();
+  dismiss.props.onPress();
+  assert.deepEqual(calls, ["add", "review", "dismiss"]);
 });
-test("loading and unavailable ledger states block entry creation", () => {
-  for (const unavailableReason of [undefined, "no-book", "read-only"]) {
-    const ui = render({ disabled: true, unavailableReason });
-    assert.equal(ui.action.props.disabled, true);
-    ui.action.props.onPress();
-    assert.deepEqual(ui.calls, []);
+
+test("copied cancellations use the selected date if missing and keep a different year visible", () => {
+  const { LedgerClipboardSuggestion } = load("src/components/LedgerClipboardSuggestion.tsx");
+  const colors = load("src/constants/colors.ts").getAppColors();
+  for (const [date, expected] of [
+    [null, /10월 27일 · 복사한 결제 취소/],
+    ["2025-11-30", /2025년 11월 30일.*복사한 결제 취소/],
+  ]) {
+    const offer = LedgerClipboardSuggestion({
+      selectedDate: "2026-10-27",
+      draft: { amount: "8500", content: "Coffee", date, type: "income" },
+      onReview: assert.fail,
+      onDismiss: assert.fail,
+    });
+    assert.ok(nodes(offer).some((n) => n.type === "Text" && expected.test(n.props.children)));
+    assert.ok(nodes(offer).some((n) => n.props.style?.[1]?.color === colors.clipboardIncome));
   }
 });
-test("pull-to-refresh stays idle on render and preserves append placement and the refresh action", async () => {
+
+test("loading and unavailable ledgers explain the disabled add button in the list", () => {
+  const { EntryComposerCopy: copy } = load("src/constants/entryComposer.ts");
   const { HomeTransactionList } = load("src/components/homeScreen/HomeTransactionList.tsx");
-  const append = jsx("Append", {});
+  for (const hintLabel of [copy.loading, copy.selectBookHint, copy.unavailable]) {
+    const ui = render({ disabled: true, hintLabel });
+    assert.equal(ui.action.props.disabled, true);
+    assert.equal(ui.action.props.accessibilityHint, hintLabel);
+    ui.action.props.onPress();
+    assert.deepEqual(ui.calls, []);
+    const list = nodes(
+      HomeTransactionList({
+        entries: [],
+        isLoading: hintLabel === copy.loading,
+        selectedDate: "2026-10-27",
+        entryHint: hintLabel,
+        onRefresh: assert.fail,
+      }),
+    );
+    assert.ok(list.some((n) => n.type === "Text" && n.props.children === hintLabel));
+    assert.equal(
+      list.some((n) => n.type === "List"),
+      false,
+    );
+  }
+});
+test("pull-to-refresh keeps the selected day and count, without a duplicate add action", async () => {
+  const { HomeTransactionList } = load("src/components/homeScreen/HomeTransactionList.tsx");
   let refreshCalls = 0;
   const onRefresh = async () => {
     refreshCalls++;
@@ -436,7 +520,7 @@ test("pull-to-refresh stays idle on render and preserves append placement and th
     const callsBeforeRender = refreshCalls;
     const tree = HomeTransactionList({
       entries,
-      entryAppend: append,
+      selectedDate: "2026-12-21",
       isLoading: false,
       onRefresh,
     });
@@ -445,9 +529,19 @@ test("pull-to-refresh stays idle on render and preserves append placement and th
     assert.equal(tree.props.refreshControl.props.refreshing, false);
     assert.equal(tree.props.bounces, true);
     assert.equal(tree.props.alwaysBounceVertical, true);
-    assert.equal(tree.props.children[0]?.type ?? null, entries.length ? "List" : null);
-    assert.equal(tree.props.children[1], append);
-    assert.equal(tree.props.children[2].type, "Inset");
+    const content = nodes(tree);
+    assert.deepEqual(
+      content.filter((n) => n.type === "Text").map((n) => n.props.children),
+      ["12월 21일 월요일", `${entries.length}건`],
+    );
+    assert.equal(
+      content.some((n) => n.type === "Pressable"),
+      false,
+    );
+    assert.equal(content.find((n) => n.type === "List").props.entries, entries);
+    assert.equal(tree.props.style.maxWidth, 720);
+    assert.equal(tree.props.style.width, "100%");
+    assert.equal(tree.props.style.alignSelf, "center");
     const cancellationsBeforePull = cancelledScrolls;
     await tree.props.refreshControl.props.onRefresh();
     assert.equal(cancelledScrolls, cancellationsBeforePull + 1);

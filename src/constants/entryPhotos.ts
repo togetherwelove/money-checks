@@ -1,5 +1,6 @@
 export const ENTRY_PHOTO_BUCKET = "receipt-files";
 export const ENTRY_PHOTO_COMPRESSION_QUALITY = 0.72;
+export const ENTRY_PHOTO_PICKER_QUALITY = 0.8;
 export const ENTRY_PHOTO_LIMIT = 5;
 export const ENTRY_PHOTO_MAX_PIXEL_LENGTH = 2048;
 export const ENTRY_PHOTO_RANDOM_MAX = 1_000_000_000;

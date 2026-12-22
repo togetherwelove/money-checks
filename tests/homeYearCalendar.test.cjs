@@ -121,6 +121,7 @@ function mountYear(reduceMotion = false, monthIndex = 1) {
       },
     },
     "@react-navigation/native": { useIsFocused: () => focused },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 0 }) },
     "../AppFooterContentInset": { AppFooterContentInset: "Inset" },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "src/components/ModalCloseButton.tsx": { ModalCloseButton: "Close" },
@@ -428,7 +429,7 @@ test("only the dominant year loads, retaining the current year on ties and reusi
   assert.deepEqual(requested(), [2028]);
   assert.equal(levels(2028), app.props.heatmap.preview);
   assert.equal(levels(2029), undefined);
-  const complete = new Map([["2028-05", new Map([[1, 2]])]]);
+  const complete = new Map([["2028-05", new Map([[1, 100]])]]);
   app.heatmapRequests[0].resolve(complete);
   await new Promise(setImmediate);
   assert.equal(levels(2028), complete);

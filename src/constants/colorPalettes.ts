@@ -21,6 +21,11 @@ export const LightColors = {
   success: "#3CB371",
   expense: "#b8543c",
   expenseSoft: "#fbe8e2",
+  calendarExpenseHighlight: "#aa4029",
+  clipboardBackground: "#f4faf7",
+  clipboardBorder: "#cfdfd7",
+  clipboardIncome: "#178050",
+  onCalendarExpenseHighlight: FixedColors.white,
   calendarToday: "#d32f2f",
   // Foregrounds specify the surface they are intended to appear on.
   text: "#1f2a28",
@@ -49,6 +54,8 @@ export const LightChartColors = [
 
 export type ThemeColors = { [Key in keyof typeof LightColors]: string };
 
+const darkIncome = "#68cf99";
+
 export const DarkColors: ThemeColors = {
   ...LightColors,
   background: appBrand.darkScreenBackground,
@@ -65,10 +72,15 @@ export const DarkColors: ThemeColors = {
   onPrimary: "#10281f",
   onInverseSurface: appBrand.darkScreenBackground,
   accent: "#e89b80",
-  income: "#68cf99",
-  success: "#68cf99",
+  income: darkIncome,
+  success: darkIncome,
   expense: "#f09b82",
   expenseSoft: "#3c2822",
+  calendarExpenseHighlight: "#f49f84",
+  clipboardBackground: "#1b2e27",
+  clipboardBorder: "#345348",
+  clipboardIncome: darkIncome,
+  onCalendarExpenseHighlight: "#271813",
   calendarToday: "#ff6262",
   text: "#edf3ef",
   mutedText: "#b0beb6",
@@ -90,57 +102,3 @@ export const DarkChartColors = [
   "#bb9ac1",
   "#89afd1",
 ] as const;
-
-export const LightHeatmapColors = {
-  expense: [
-    "rgba(184, 84, 60, 0.07)",
-    "rgba(184, 84, 60, 0.1)",
-    "rgba(184, 84, 60, 0.14)",
-    "rgba(184, 84, 60, 0.19)",
-    "rgba(184, 84, 60, 0.24)",
-    "rgba(184, 84, 60, 0.3)",
-    "rgba(184, 84, 60, 0.36)",
-    "rgba(184, 84, 60, 0.43)",
-    "rgba(184, 84, 60, 0.5)",
-    "rgba(184, 84, 60, 0.58)",
-  ],
-  income: [
-    "rgba(29, 122, 99, 0.05)",
-    "rgba(29, 122, 99, 0.08)",
-    "rgba(29, 122, 99, 0.11)",
-    "rgba(29, 122, 99, 0.14)",
-    "rgba(29, 122, 99, 0.17)",
-    "rgba(29, 122, 99, 0.21)",
-    "rgba(29, 122, 99, 0.25)",
-    "rgba(29, 122, 99, 0.29)",
-    "rgba(29, 122, 99, 0.33)",
-    "rgba(29, 122, 99, 0.37)",
-  ],
-} as const;
-
-export const DarkHeatmapColors = {
-  expense: [
-    "rgba(240, 155, 130, 0.08)",
-    "rgba(240, 155, 130, 0.12)",
-    "rgba(240, 155, 130, 0.16)",
-    "rgba(240, 155, 130, 0.20)",
-    "rgba(240, 155, 130, 0.24)",
-    "rgba(240, 155, 130, 0.28)",
-    "rgba(240, 155, 130, 0.32)",
-    "rgba(240, 155, 130, 0.36)",
-    "rgba(240, 155, 130, 0.40)",
-    "rgba(240, 155, 130, 0.44)",
-  ],
-  income: [
-    "rgba(104, 207, 153, 0.06)",
-    "rgba(104, 207, 153, 0.09)",
-    "rgba(104, 207, 153, 0.12)",
-    "rgba(104, 207, 153, 0.15)",
-    "rgba(104, 207, 153, 0.18)",
-    "rgba(104, 207, 153, 0.21)",
-    "rgba(104, 207, 153, 0.24)",
-    "rgba(104, 207, 153, 0.27)",
-    "rgba(104, 207, 153, 0.30)",
-    "rgba(104, 207, 153, 0.33)",
-  ],
-} as const;

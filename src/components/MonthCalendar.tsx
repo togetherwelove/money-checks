@@ -4,13 +4,26 @@ import { memo, useCallback, useMemo } from "react";
 import { Pressable, type StyleProp, StyleSheet, Text, type TextStyle, View } from "react-native";
 
 import { getCalendarDayUi } from "../constants/calendarDay";
+import {
+  CalendarHeatmapCopy,
+  type CalendarHeatmapMode,
+  CalendarHeatmapModes,
+  type ExpenseMarker,
+  formatCalendarHeatmapLevel,
+} from "../constants/calendarHeatmap";
+import {
+  type CalendarHeatmapTone,
+  getCalendarHeatmapPalette,
+} from "../constants/calendarHeatmapPalette";
+import { ExpenseTextColorModes } from "../constants/expenseTextColor";
 import { getAppColors } from "../constants/colors";
+import type { AppColorScheme } from "../constants/theme";
 import { AppLayout } from "../constants/layout";
 import { useExpenseTextColor } from "../contexts/ExpenseTextColorContext";
 import type { CalendarDay } from "../types/ledger";
 import { formatAmountNumber } from "../utils/amount";
 import { parseIsoDate } from "../utils/calendar";
-import { buildMonthHeatmap, getExpenseHeatmapStyle } from "../utils/calendarHeatmap";
+import { buildMonthHeatmap, collectDailyExpenses } from "../utils/calendarHeatmap";
 import {
   CALENDAR_AMOUNT_SPACE_HEIGHT,
   CALENDAR_AMOUNT_PADDING_VERTICAL,
@@ -22,31 +35,40 @@ import {
   CALENDAR_DAY_NUMBER_PADDING_VERTICAL,
   CALENDAR_DAY_NUMBER_WIDTH,
   CALENDAR_WEEK_DIVIDER_WIDTH,
+  CalendarHeatmapSelection,
+  CalendarTodayBadge,
 } from "./monthCalendarPager/calendarLayout";
 import { CompactTextProps } from "../constants/textLayout";
 import { getVisibleCalendarWeeks } from "./monthCalendarPager/calendarWeekCount";
+import type { CalendarSelection } from "./monthCalendarPager/monthCalendarPagerTypes";
 
-type MonthCalendarProps = {
+type MonthCalendarProps = CalendarSelection & {
   days: CalendarDay[];
-  isHeatmapEnabled: boolean;
+  scheme?: AppColorScheme;
+  heatmapMode: CalendarHeatmapMode;
   isReadOnlyDueToPlanLimit?: boolean;
   onSelectDate: (isoDate: string) => void;
-  selectedDate: string;
 };
 
 function MonthCalendarComponent({
   days,
-  isHeatmapEnabled,
+  heatmapMode,
   isReadOnlyDueToPlanLimit = false,
   onSelectDate,
   selectedDate,
+  selectedWeekRef,
+  scheme: previewScheme,
 }: MonthCalendarProps) {
-  const styles = getStyles();
-  useAppTheme();
+  const appScheme = useAppTheme();
+  const scheme = previewScheme ?? appScheme;
+  const styles = getStyles(scheme);
   const visibleWeeks = useMemo(() => getVisibleCalendarWeeks(days), [days]);
-  const heatmapLevels = useMemo(
-    () => (isHeatmapEnabled ? buildMonthHeatmap(days) : null),
-    [days, isHeatmapEnabled],
+  const markers = useMemo(
+    () =>
+      heatmapMode === CalendarHeatmapModes.off
+        ? undefined
+        : buildMonthHeatmap(collectDailyExpenses(days), heatmapMode),
+    [days, heatmapMode],
   );
   const handleSelectDate = useCallback(
     (isoDate: string) => {
@@ -61,13 +83,20 @@ function MonthCalendarComponent({
         {visibleWeeks.map((week, weekIndex) => (
           <View
             key={week.map((day) => day.isoDate).join(":")}
-            style={[styles.weekRow, getWeekDividerStyle(weekIndex)]}
+            ref={
+              selectedWeekRef && week.some((day) => day.isoDate === selectedDate)
+                ? selectedWeekRef
+                : undefined
+            }
+            style={[styles.weekRow, weekIndex > 0 && styles.weekDivider]}
           >
             {week.map((day) => (
               <View key={day.isoDate} style={styles.daySlot}>
                 <DayCell
                   day={day}
-                  heatmapLevel={heatmapLevels?.get(Number(day.dayNumber)) ?? 0}
+                  scheme={scheme}
+                  marker={markers?.get(Number(day.dayNumber))}
+                  heatmapMode={heatmapMode}
                   isReadOnlyDueToPlanLimit={isReadOnlyDueToPlanLimit}
                   isSelected={day.isoDate === selectedDate}
                   onSelectDate={handleSelectDate}
@@ -89,19 +118,22 @@ function formatCalendarDayAmount(amount: number): string {
 
 const DayCell = memo(function DayCell({
   day,
-  heatmapLevel,
+  marker,
+  heatmapMode,
+  scheme,
   isReadOnlyDueToPlanLimit,
   isSelected,
   onSelectDate,
 }: {
   day: CalendarDay;
-  heatmapLevel: number;
+  marker?: ExpenseMarker;
+  heatmapMode: CalendarHeatmapMode;
+  scheme: AppColorScheme;
   isReadOnlyDueToPlanLimit: boolean;
   isSelected: boolean;
   onSelectDate: (isoDate: string) => void;
 }) {
-  const styles = getStyles();
-  useAppTheme();
+  const styles = getStyles(scheme);
   const handlePress = useCallback(() => {
     onSelectDate(day.isoDate);
   }, [day.isoDate, onSelectDate]);
@@ -122,68 +154,115 @@ const DayCell = memo(function DayCell({
   }
 
   const dayOfWeek = parseIsoDate(day.isoDate).getDay();
-  const isSunday = dayOfWeek === 0;
-  const isSaturday = dayOfWeek === 6;
-  const shouldApplyWeekendTint = !isSelected && !day.isToday;
+  const shouldTintWeekend = !isSelected && !day.isToday;
+  const palette = getCalendarHeatmapPalette(heatmapMode, scheme);
+  const tone = palette?.toneFor(marker);
+  const todayPalette = day.isToday ? (tone ?? palette) : undefined;
+  const highlightExpense = marker === CalendarHeatmapModes.highlight;
+  const dimDay = isReadOnlyDueToPlanLimit && !tone;
+  const readOnlyText = dimDay ? styles.readOnlyText : null;
 
   return (
     <Pressable
       onPress={handlePress}
+      accessibilityHint={
+        typeof marker === "number"
+          ? formatCalendarHeatmapLevel(marker)
+          : highlightExpense
+            ? CalendarHeatmapCopy.highlight.label
+            : undefined
+      }
       style={[
         styles.dayCell,
-        getExpenseHeatmapStyle(heatmapLevel),
-        isSelected ? styles.selectedDayCell : null,
-        day.isToday && isSelected ? styles.selectedTodayDayCell : null,
-        isReadOnlyDueToPlanLimit ? styles.readOnlyDayCell : null,
+        tone?.cell,
+        isSelected &&
+          !palette &&
+          (day.isToday ? styles.selectedTodayDayCell : styles.selectedDayCell),
+        dimDay && styles.readOnlyDayCell,
       ]}
     >
+      {isSelected && palette ? (
+        <View pointerEvents="none" style={styles.heatmapSelection}>
+          {tone?.needsSelectionInset ? <View style={styles.selectionInset} /> : null}
+        </View>
+      ) : null}
       <View style={styles.dayContent}>
         <View style={styles.dayNumberWrap}>
+          {todayPalette ? (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.todayBadge,
+                day.dayNumber.length > 1 && styles.todayCapsule,
+                todayPalette.todayBadge,
+              ]}
+            />
+          ) : null}
           <Text
             {...CompactTextProps}
             style={[
               styles.dayNumber,
-              shouldApplyWeekendTint && isSunday && styles.sundayNumber,
-              shouldApplyWeekendTint && isSaturday && styles.saturdayNumber,
-              day.isToday && !isSelected ? styles.todayNumber : null,
-              isSelected ? styles.selectedDayNumber : null,
-              day.isToday && isSelected ? styles.selectedTodayNumber : null,
-              isReadOnlyDueToPlanLimit && !isSelected ? styles.readOnlyDayNumber : null,
+              tone?.text,
+              shouldTintWeekend && dayOfWeek === 0 && (tone?.weekend ?? styles.sundayNumber),
+              shouldTintWeekend && dayOfWeek === 6 && (tone?.weekend ?? styles.saturdayNumber),
+              isSelected && !tone && styles.selectedDayNumber,
+              day.isToday && styles.todayNumber,
+              !isSelected && readOnlyText,
+              todayPalette && styles.todayBadgeNumber,
+              todayPalette?.todayText,
             ]}
           >
             {day.dayNumber}
           </Text>
         </View>
-        <DayAmountLines day={day} isReadOnlyDueToPlanLimit={isReadOnlyDueToPlanLimit} />
+        <DayAmountLines
+          day={day}
+          styles={styles}
+          readOnlyText={readOnlyText}
+          highlightExpense={highlightExpense}
+          tone={tone}
+        />
       </View>
     </Pressable>
   );
 });
 
+type CalendarStyles = ReturnType<typeof getStyles>;
+
 function DayAmountLines({
   day,
-  isReadOnlyDueToPlanLimit,
+  styles,
+  readOnlyText,
+  highlightExpense,
+  tone,
 }: {
   day: CalendarDay;
-  isReadOnlyDueToPlanLimit: boolean;
+  styles: CalendarStyles;
+  readOnlyText: TextStyle | null;
+  highlightExpense: boolean;
+  tone?: CalendarHeatmapTone;
 }) {
-  const styles = getStyles();
-  useAppTheme();
-  const expenseTextStyle = useExpenseTextColor().textStyle;
+  const { mode } = useExpenseTextColor();
+  const expenseStyle =
+    mode === ExpenseTextColorModes.expense ? styles.expenseText : styles.standardText;
 
   return (
     <View style={styles.amounts}>
       <AmountLine
+        styles={styles}
         amount={day.income}
-        isReadOnlyDueToPlanLimit={isReadOnlyDueToPlanLimit}
         prefix="+"
-        textStyle={styles.incomeText}
+        textStyle={tone?.income ?? readOnlyText ?? styles.incomeText}
       />
       <AmountLine
+        styles={styles}
         amount={day.expense}
-        isReadOnlyDueToPlanLimit={isReadOnlyDueToPlanLimit}
         prefix="-"
-        textStyle={expenseTextStyle}
+        textStyle={
+          highlightExpense
+            ? styles.highlightedExpense
+            : (tone?.text ?? readOnlyText ?? expenseStyle)
+        }
       />
     </View>
   );
@@ -191,17 +270,15 @@ function DayAmountLines({
 
 function AmountLine({
   amount,
-  isReadOnlyDueToPlanLimit,
+  styles,
   prefix,
   textStyle,
 }: {
   amount: number;
-  isReadOnlyDueToPlanLimit: boolean;
+  styles: CalendarStyles;
   prefix: string;
   textStyle: StyleProp<TextStyle>;
 }) {
-  const styles = getStyles();
-  useAppTheme();
   if (amount <= 0) {
     return (
       <Text
@@ -221,31 +298,25 @@ function AmountLine({
       adjustsFontSizeToFit
       minimumFontScale={getCalendarDayUi().amountMinimumScale}
       numberOfLines={1}
-      style={[
-        styles.amountText,
-        textStyle,
-        isReadOnlyDueToPlanLimit ? styles.readOnlyAmountText : null,
-      ]}
+      style={[styles.amountText, textStyle]}
     >
       {`${prefix}${formatCalendarDayAmount(amount)}`}
     </Text>
   );
 }
 
-function getWeekDividerStyle(weekIndex: number) {
-  return weekIndex > 0 ? getStyles().weekDivider : null;
-}
-
-const getStyles = createThemeValue(() =>
-  StyleSheet.create({
+const getStyles = createThemeValue((scheme: AppColorScheme) => {
+  const colors = getAppColors(scheme);
+  const dayUi = getCalendarDayUi(scheme);
+  return StyleSheet.create({
     container: {
       width: "100%",
     },
     readOnlyContainer: {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor: getAppColors().border,
-      backgroundColor: getAppColors().surfaceMuted,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
     },
     grid: {
       width: "100%",
@@ -260,19 +331,30 @@ const getStyles = createThemeValue(() =>
     dayCell: {
       position: "relative",
       borderWidth: CALENDAR_DAY_CELL_BORDER_WIDTH,
-      borderColor: getAppColors().transparent,
+      borderColor: colors.transparent,
     },
     selectedDayCell: {
-      borderColor: getAppColors().primary,
+      borderColor: colors.primary,
     },
     selectedTodayDayCell: {
-      borderColor: getAppColors().accent,
+      borderColor: colors.accent,
+    },
+    heatmapSelection: {
+      position: "absolute",
+      inset: -CALENDAR_DAY_CELL_BORDER_WIDTH,
+      borderWidth: CalendarHeatmapSelection.borderWidth,
+      borderColor: colors.primary,
+    },
+    selectionInset: {
+      flex: 1,
+      borderWidth: CalendarHeatmapSelection.insetWidth,
+      borderColor: colors.screenBackground,
     },
     readOnlyDayCell: {
-      opacity: getCalendarDayUi().readOnlyDayOpacity,
+      opacity: dayUi.readOnlyDayOpacity,
     },
     weekDivider: {
-      borderTopColor: getAppColors().border,
+      borderTopColor: colors.border,
       borderTopWidth: CALENDAR_WEEK_DIVIDER_WIDTH,
     },
     dayContent: {
@@ -285,16 +367,17 @@ const getStyles = createThemeValue(() =>
       alignItems: "center",
       minHeight: CALENDAR_DAY_NUMBER_HEIGHT,
       justifyContent: "center",
-      width: CALENDAR_DAY_NUMBER_WIDTH,
+      width: "100%",
     },
     dayNumber: {
-      color: getAppColors().text,
+      minWidth: CALENDAR_DAY_NUMBER_HEIGHT,
+      maxWidth: CALENDAR_DAY_NUMBER_WIDTH,
+      color: colors.text,
       borderWidth: CALENDAR_DAY_NUMBER_BORDER_WIDTH,
-      borderColor: getAppColors().transparent,
+      borderColor: colors.transparent,
       paddingHorizontal: 0,
       paddingVertical: CALENDAR_DAY_NUMBER_PADDING_VERTICAL,
-      borderRadius: 999,
-      fontSize: getCalendarDayUi().dayNumberFontSize,
+      fontSize: dayUi.dayNumberFontSize,
       lineHeight: CALENDAR_DAY_NUMBER_LINE_HEIGHT,
       includeFontPadding: false,
       textAlignVertical: "center",
@@ -302,24 +385,30 @@ const getStyles = createThemeValue(() =>
       textAlign: "center",
     },
     todayNumber: {
-      color: getAppColors().accent,
+      color: colors.accent,
     },
+    todayBadge: {
+      position: "absolute",
+      height: CalendarTodayBadge.height,
+      aspectRatio: 1,
+      maxWidth: "100%",
+      borderRadius: AppLayout.calendarCellRadius,
+    },
+    todayCapsule: { aspectRatio: CalendarTodayBadge.capsuleAspectRatio },
+    todayBadgeNumber: { fontSize: CalendarTodayBadge.fontSize },
     selectedDayNumber: {
-      color: getAppColors().primary,
+      color: colors.primary,
     },
-    selectedTodayNumber: {
-      color: getAppColors().accent,
-    },
-    readOnlyDayNumber: {
-      color: getAppColors().mutedText,
+    readOnlyText: {
+      color: colors.mutedText,
     },
     sundayNumber: {
-      color: getCalendarDayUi().sundayTextColor,
-      opacity: getCalendarDayUi().weekendTextOpacity,
+      color: dayUi.sundayTextColor,
+      opacity: dayUi.weekendTextOpacity,
     },
     saturdayNumber: {
-      color: getCalendarDayUi().saturdayTextColor,
-      opacity: getCalendarDayUi().weekendTextOpacity,
+      color: dayUi.saturdayTextColor,
+      opacity: dayUi.weekendTextOpacity,
     },
     amounts: {
       width: "100%",
@@ -329,23 +418,30 @@ const getStyles = createThemeValue(() =>
       paddingVertical: CALENDAR_AMOUNT_PADDING_VERTICAL,
     },
     emptyAmountLine: {
-      color: getAppColors().transparent,
+      color: colors.transparent,
     },
     amountText: {
       maxWidth: "100%",
-      fontSize: getCalendarDayUi().amountFontSize,
-      lineHeight: getCalendarDayUi().amountLineHeight,
+      fontSize: dayUi.amountFontSize,
+      lineHeight: dayUi.amountLineHeight,
       includeFontPadding: false,
       textAlignVertical: "center",
       letterSpacing: -0.2,
       fontWeight: "600",
       textAlign: "center",
     },
+    standardText: { color: colors.text },
+    expenseText: { color: colors.expense },
+    highlightedExpense: {
+      width: "100%",
+      borderRadius: AppLayout.compactGap,
+      overflow: "hidden",
+      backgroundColor: colors.calendarExpenseHighlight,
+      color: colors.onCalendarExpenseHighlight,
+      fontWeight: "700",
+    },
     incomeText: {
-      color: getAppColors().income,
+      color: colors.income,
     },
-    readOnlyAmountText: {
-      color: getAppColors().mutedText,
-    },
-  }),
-);
+  });
+});

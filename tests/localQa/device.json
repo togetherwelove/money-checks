@@ -1,0 +1,17 @@
+{
+  "name": "MoneyChecksQA_API35",
+  "port": 5582,
+  "androidApi": 35,
+  "package": "com.chanwook.moneychecks.qa",
+  "maestroVersion": "2.14.0",
+  "appName": "알뜰 QA",
+  "scheme": "moneychecks-qa",
+  "screen": {
+    "guest": "qa-guest",
+    "composer": "qa-composer"
+  },
+  "fontScale": {
+    "standard": "1.0",
+    "large": "1.3"
+  }
+}

@@ -40,11 +40,14 @@ export function observeSystemTheme() {
 }
 
 /** Evaluate shared styles once per palette, without freezing colors at module load. */
-export function createThemeValue<Value>(create: () => Value): () => Value {
+export function createThemeValue<Value>(create: () => Value): () => Value;
+export function createThemeValue<Value>(
+  create: (scheme: AppColorScheme) => Value,
+): (scheme?: AppColorScheme) => Value;
+export function createThemeValue<Value>(create: (scheme: AppColorScheme) => Value) {
   const values = new Map<AppColorScheme, Value>();
-  return () => {
-    const scheme = getAppColorScheme();
-    if (!values.has(scheme)) values.set(scheme, create());
+  return (scheme: AppColorScheme = getAppColorScheme()) => {
+    if (!values.has(scheme)) values.set(scheme, create(scheme));
     return values.get(scheme) as Value;
   };
 }

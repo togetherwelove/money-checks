@@ -101,6 +101,7 @@ test("+ opens immediately, asynchronous recognition does not reopen a dismissed 
     lastHandledClipboardRef: { current: null },
     clipboardScopeRef: scope,
     clipboardDetectionMountedRef: mounted,
+    clipboardSuggestionDraft: null,
     navigateToEntryFromCalendar: () => opened++,
     readAvailableCardSmsClipboardDraft: () =>
       new Promise((resolve) => {
@@ -225,6 +226,50 @@ test("returning while data is loading defers clipboard detection until readiness
   assert.equal(pending.current, false);
   cleanup();
   assert.equal(removed, 1);
+});
+
+test("manual add leaves an existing clipboard suggestion alone until explicit review or dismissal", async () => {
+  const h = hooks();
+  const draft = { amount: "8500", content: "Coffee", date: "2026-10-26", type: "expense" };
+  const calls = [];
+  const load = modules({
+    react: h.react,
+    "react-native": {
+      AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
+    },
+    "src/lib/cardSmsClipboardImport.ts": {
+      readCardSmsClipboardDraft: async () => {
+        calls.push("read");
+        return draft;
+      },
+    },
+    "src/utils/ledgerEntries.ts": { createDraft: (date) => ({ date }) },
+  });
+  const { useEntryClipboard } = load("src/hooks/useEntryClipboard.ts");
+  const params = {
+    isSignedInInteractionReady: true,
+    isLedgerSheetPresented: false,
+    ledgerState: { activeBook: { id: "a" }, entries: [], selectedDate: "2026-10-27" },
+    entryComposerRef: {
+      current: {
+        isBusy: () => false,
+        importDraft: (entry) => calls.push([entry.date, entry.amount]),
+      },
+    },
+    navigateToEntryFromCalendar: () => calls.push("manual"),
+    setIsComposerVisible: () => calls.push("review"),
+  };
+  const render = () => h.render(() => useEntryClipboard(params));
+  render();
+  await flush();
+  assert.equal(render().clipboardSuggestionDraft, draft);
+  await render().handleOpenEntryFromCalendar();
+  assert.deepEqual(calls, ["read", "manual"]);
+  assert.equal(render().clipboardSuggestionDraft, draft);
+  render().handleApplyClipboardSuggestion();
+  assert.deepEqual(calls, ["read", "manual", "review", [draft.date, draft.amount]]);
+  assert.equal(render().clipboardSuggestionDraft, null);
+  h.unmount();
 });
 
 test("a cancelled widget read neither imports a draft nor opens a blank entry over another sheet", async () => {

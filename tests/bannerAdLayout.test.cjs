@@ -3,7 +3,7 @@ const test = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
 const jsx = (type, props) => ({ type, props });
 
-test("banner keeps its frame through delayed load, failure and retry", () => {
+function bannerHarness() {
   const state = hooks();
   const load = modules({
     react: state.react,
@@ -22,8 +22,30 @@ test("banner keeps its frame through delayed load, failure and retry", () => {
     "src/lib/ads/adMobLoadError.ts": { logAdMobLoadError() {} },
     "src/lib/ads/adRequestOptions.ts": { getAdRequestOptions: () => ({}) },
   });
-  const { AppBannerAd } = load("src/components/AppBannerAd.native.tsx");
+  const { AppBannerAd, BannerAdSlot } = load("src/components/AppBannerAd.native.tsx");
   const { BannerAdLayout } = load("src/constants/ads.ts");
+  return { AppBannerAd, BannerAdSlot, BannerAdLayout, state };
+}
+
+test("a resized banner slot releases its reserved height when the ad cannot fit", () => {
+  const { state, BannerAdSlot, BannerAdLayout } = bannerHarness();
+  const style = { height: BannerAdLayout.height };
+  const slot = () => state.render(() => BannerAdSlot({ style, children: "ad" }));
+  const resize = (width) => slot().props.onLayout({ nativeEvent: { layout: { width } } });
+  assert.equal(slot().props.children, null);
+  resize(BannerAdLayout.width);
+  assert.equal(slot().props.children, "ad");
+  resize(BannerAdLayout.width - 1);
+  assert.equal(slot().props.children, null);
+  assert.equal(slot().props.style, undefined);
+  resize(BannerAdLayout.width + 10);
+  assert.equal(slot().props.children, "ad");
+  assert.equal(slot().props.style, style);
+  state.unmount();
+});
+
+test("banner keeps its frame through delayed load, failure and retry", () => {
+  const { state, AppBannerAd, BannerAdLayout } = bannerHarness();
   const renderFrame = () => state.render(() => AppBannerAd({})).props.children.props.children;
   const initial = renderFrame();
   assert.equal(initial.props.style[0].width, BannerAdLayout.width);
@@ -54,7 +76,7 @@ test("home keeps the summary below the calendar and reserves the banner without 
       Pressable: "Pressable",
       StyleSheet: { hairlineWidth: 1, create: (value) => value },
     },
-    "../components/AppBannerAd": { AppBannerAd: "Banner" },
+    "../components/AppBannerAd": { AppBannerAd: "Banner", BannerAdSlot: "Slot" },
     "../components/AppBottomNavigation": { AppBottomNavigation: "HomeActions" },
     "../components/MonthCalendarPager": { MonthCalendarPager: "Calendar" },
     "src/components/MonthlySummary.tsx": { MonthlySummary: "Summary" },
@@ -79,6 +101,7 @@ test("home keeps the summary below the calendar and reserves the banner without 
   const props = {
     reservesBannerAdSpace: true,
     showsBannerAd: false,
+    calendarHeatmapMode: "off",
     onSelectCalendarDate() {},
     setHeaderOptions(options) {
       header = options;
@@ -111,6 +134,7 @@ test("home keeps the summary below the calendar and reserves the banner without 
     const [weekdays, pager] = calendar.props.children;
     assert.equal(weekdays.type, "Weekdays");
     assert.equal(pager.type, "Calendar");
+    assert.equal(pager.props.heatmapMode, props.calendarHeatmapMode);
     assert.equal(summary.props.children.type, "Summary");
     assert.equal(summary.props.children.props.totalExpense, "120원");
     assert.equal(summary.props.children.props.totalIncome, "300원");
@@ -146,7 +170,7 @@ test("home keeps the summary below the calendar and reserves the banner without 
   assert.equal(year.props.monthRef, calendar.props.ref);
   assert.equal("selectedDate" in year.props, false);
   assert.equal(year.props.heatmap, null);
-  props.isCalendarHeatmapEnabled = true;
+  props.calendarHeatmapMode = "highlight";
   assert.equal(home()[0].props.heatmap, null);
   props.state.activeBook = { id: "shared-book" };
   props.state.previousMonthPage = { key: "2026-10", summary: { days: [] } };
@@ -157,9 +181,12 @@ test("home keeps the summary below the calendar and reserves the banner without 
   props.state.nextMonthPage = { key: "2026-12", summary: { days: [] } };
   const { heatmap } = home()[0].props;
   assert.equal(heatmap.bookId, "shared-book");
-  assert.ok(heatmap.preview.get("2026-11").get(25) > 0);
+  assert.ok(heatmap.preview.get("2026-11").has(25));
   assert.equal(home()[0].props.heatmap, heatmap);
-  props.isCalendarHeatmapEnabled = false;
+  props.calendarHeatmapMode = "background";
+  assert.equal(home()[0].props.heatmapMode, "background");
+  assert.equal(home()[0].props.heatmap, heatmap);
+  props.calendarHeatmapMode = "off";
   assert.equal(home()[0].props.heatmap, null);
   assert.equal(home()[1].props.transactionHeader.props.children, ready.props.children);
   assert.equal(home()[1].props.hidden, true);

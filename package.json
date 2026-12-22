@@ -23,6 +23,7 @@
     "@expo/ui": "~58.2.0",
     "@expo/vector-icons": "~15.1.1",
     "@hcaptcha/react-native-hcaptcha": "^4.0.0",
+    "@jusev/react-native-fold": "0.3.1",
     "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-menu/menu": "^2.0.0",
     "@react-native-picker/picker": "2.11.4",
@@ -75,6 +76,7 @@
     "autolinking": {
       "android": {
         "exclude": [
+          "@jusev/react-native-fold",
           "expo-symbols"
         ]
       }
@@ -82,6 +84,7 @@
   },
   "pnpm": {
     "patchedDependencies": {
+      "@jusev/react-native-fold@0.3.1": "patches/@jusev__react-native-fold@0.3.1.patch",
       "@react-native-menu/menu@2.0.0": "patches/@react-native-menu__menu@2.0.0.patch",
       "react-native@0.88.2": "patches/react-native@0.88.2.patch",
       "react-native-screens@4.31.0": "patches/react-native-screens@4.31.0.patch"

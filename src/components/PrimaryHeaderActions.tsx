@@ -7,8 +7,8 @@ import {
 } from "../constants/headerActions";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { createThemeValue } from "../lib/appTheme";
+import { ActionCapsule, supportsInteractiveGlass } from "./ActionCapsule";
 import { Feather } from "./AppIcons";
-import { HeaderGlass } from "./HeaderGlass";
 
 type Props = {
   badges?: readonly HeaderActionScreen[];
@@ -20,8 +20,7 @@ export function PrimaryHeaderActions({ badges, onSearch, onMenu }: Props) {
   useAppTheme();
   const styles = getStyles();
   return (
-    <View style={styles.row}>
-      <HeaderGlass />
+    <ActionCapsule>
       {HeaderActions.map(({ screen, icon, label, unread }) => {
         const hasBadge = badges?.includes(screen);
         return (
@@ -31,20 +30,23 @@ export function PrimaryHeaderActions({ badges, onSearch, onMenu }: Props) {
             accessibilityLabel={label}
             accessibilityValue={hasBadge ? { text: unread } : undefined}
             onPress={screen === "all-entries" ? onSearch : onMenu}
-            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+            style={
+              supportsInteractiveGlass
+                ? styles.button
+                : ({ pressed }) => [styles.button, pressed && styles.pressed]
+            }
           >
             <Feather name={icon} size={Ui.iconSize} color={getAppColors().text} />
             {hasBadge ? <View pointerEvents="none" style={styles.badge} /> : null}
           </Pressable>
         );
       })}
-    </View>
+    </ActionCapsule>
   );
 }
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    row: { flexDirection: "row", alignItems: "center" },
     button: {
       width: Ui.buttonSize,
       height: Ui.buttonSize,

@@ -6,18 +6,22 @@ import { getCalendarDayUi } from "../constants/calendarDay";
 import { getAppColors } from "../constants/colors";
 import { AppMessages } from "../constants/messages";
 import { CompactTextProps } from "../constants/textLayout";
+import type { AppColorScheme } from "../constants/theme";
 import { FullBleedPaddedHorizontalStyle } from "../constants/uiStyles";
 
 const CELL_WIDTH = "14.2857%";
 
-export function WeekdayHeader() {
-  const styles = getStyles();
-  useAppTheme();
+export function WeekdayHeader({ scheme }: { scheme?: AppColorScheme }) {
+  const appScheme = useAppTheme();
+  const styles = getStyles(scheme ?? appScheme);
   return (
     <View style={styles.weekdays}>
       {AppMessages.weekdayLabels.map((label, index) => (
         <View key={label} style={styles.weekdayCell}>
-          <Text {...CompactTextProps} style={[styles.weekdayText, getWeekendTextStyle(index)]}>
+          <Text
+            {...CompactTextProps}
+            style={[styles.weekdayText, getWeekendTextStyle(index, styles)]}
+          >
             {label}
           </Text>
         </View>
@@ -26,43 +30,45 @@ export function WeekdayHeader() {
   );
 }
 
-function getWeekendTextStyle(index: number) {
+function getWeekendTextStyle(index: number, styles: ReturnType<typeof getStyles>) {
   if (index === 0) {
-    return getStyles().sundayText;
+    return styles.sundayText;
   }
 
   if (index === AppMessages.weekdayLabels.length - 1) {
-    return getStyles().saturdayText;
+    return styles.saturdayText;
   }
 
   return null;
 }
 
-const getStyles = createThemeValue(() =>
-  StyleSheet.create({
+const getStyles = createThemeValue((scheme: AppColorScheme) => {
+  const colors = getAppColors(scheme);
+  const dayUi = getCalendarDayUi(scheme);
+  return StyleSheet.create({
     weekdays: {
       ...FullBleedPaddedHorizontalStyle,
       flexDirection: "row",
-      borderBottomColor: getAppColors().border,
+      borderBottomColor: colors.border,
       borderBottomWidth: StyleSheet.hairlineWidth,
-      paddingVertical: getCalendarDayUi().weekdayPaddingVertical,
+      paddingVertical: dayUi.weekdayPaddingVertical,
     },
     weekdayCell: {
       width: CELL_WIDTH,
       alignItems: "center",
     },
     weekdayText: {
-      color: getAppColors().mutedText,
-      fontSize: getCalendarDayUi().weekdayFontSize,
+      color: colors.mutedText,
+      fontSize: dayUi.weekdayFontSize,
       fontWeight: "700",
     },
     sundayText: {
-      color: getCalendarDayUi().sundayTextColor,
-      opacity: getCalendarDayUi().weekendTextOpacity,
+      color: dayUi.sundayTextColor,
+      opacity: dayUi.weekendTextOpacity,
     },
     saturdayText: {
-      color: getCalendarDayUi().saturdayTextColor,
-      opacity: getCalendarDayUi().weekendTextOpacity,
+      color: dayUi.saturdayTextColor,
+      opacity: dayUi.weekendTextOpacity,
     },
-  }),
-);
+  });
+});

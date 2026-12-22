@@ -12,9 +12,10 @@ test("charts and assets use the existing iOS symbols with no home icon or visibl
       StyleSheet: { create: (styles) => styles, flatten: (style) => style },
     },
     "expo-symbols": { SymbolView: "Symbol" },
-    "./HeaderGlass": { HeaderGlass: "Glass" },
   });
-  const { MaterialCommunityIcons } = load("src/components/AppIcons.ios.tsx");
+  const { MaterialCommunityIcons, Feather } = load("src/components/AppIcons.ios.tsx");
+  assert.equal(MaterialCommunityIcons({ name: "plus-circle" }).props.name, "plus.circle.fill");
+  assert.equal(Feather({ name: "plus-circle" }).props.name, "plus.circle");
   const { buildFooterTabs } = load("src/lib/footerTabs.ts");
   const { FooterTabBarUi } = load("src/constants/menu.ts");
   const { getAppColors } = load("src/constants/colors.ts");
@@ -25,7 +26,11 @@ test("charts and assets use the existing iOS symbols with no home icon or visibl
       Pressable: "Button",
       StyleSheet: { create: (styles) => styles },
     },
-    "./HeaderGlass": { HeaderGlass: "Glass" },
+    "expo-glass-effect": {
+      GlassView: "Glass",
+      isLiquidGlassAvailable: () => true,
+      isGlassEffectAPIAvailable: () => true,
+    },
     "./AppIcons": { MaterialCommunityIcons },
   })("src/components/AppFooterTabBar.tsx");
   const tabs = buildFooterTabs();
@@ -35,7 +40,12 @@ test("charts and assets use the existing iOS symbols with no home icon or visibl
     ["assets", ["chart.pie", "building.columns.fill"]],
   ]) {
     const group = AppFooterTabBar({ tabs, activeScreen, disabled: false });
-    const symbols = Array.from(group.props.children[1], (button) => {
+    const container = group.type(group.props);
+    assert.equal(container.type, "Glass");
+    assert.equal(container.props.isInteractive, true);
+    const symbols = Array.from(container.props.children[2], (element) => {
+      const button = element.type(element.props);
+      assert.equal(button.type, "Button");
       const icon = button.props.children;
       const symbol = icon.type(icon.props);
       assert.equal(symbol.type, "Symbol");

@@ -6,6 +6,7 @@ import {
   SummaryBaseDaySetting,
 } from "../components/appSettings/SettingsValueSelector";
 import { AppSettingsCopy } from "../constants/appSettings";
+import type { CalendarHeatmapMode } from "../constants/calendarHeatmap";
 import { type CalendarSummaryMode, CalendarSummaryModes } from "../constants/calendarSummary";
 import { ExpenseTextColorOptions } from "../constants/expenseTextColor";
 import { ThemeModeOptions, ThemeSettings } from "../constants/theme";
@@ -16,22 +17,18 @@ import { getThemeMode, setThemeMode } from "../lib/appTheme";
 export type AppSettingsScreenProps = {
   calendarSummaryBaseDay: number | null;
   calendarSummaryMode: CalendarSummaryMode;
-  isCalendarHeatmapEnabled: boolean;
-  isPlusActive: boolean;
+  calendarHeatmapMode: CalendarHeatmapMode;
   onChangeCalendarSummaryBaseDay: (day: number) => void;
-  onOpenSubscription: () => void;
-  onToggleCalendarHeatmap: (enabled: boolean) => void;
+  onOpenCalendarHeatmap: () => void;
   screenTitle: ReactNode;
 };
 
 export function AppSettingsScreen({
   calendarSummaryBaseDay,
   calendarSummaryMode,
-  isCalendarHeatmapEnabled,
-  isPlusActive,
+  calendarHeatmapMode,
   onChangeCalendarSummaryBaseDay,
-  onOpenSubscription,
-  onToggleCalendarHeatmap,
+  onOpenCalendarHeatmap,
   screenTitle,
 }: AppSettingsScreenProps) {
   useAppTheme();
@@ -58,12 +55,7 @@ export function AppSettingsScreen({
         onChange={expenseTextColor.updateMode}
       />
       <PreferenceField description={AppSettingsCopy.heatmapDescription}>
-        <CalendarHeatmapSetting
-          isPlusActive={isPlusActive}
-          isEnabled={isCalendarHeatmapEnabled}
-          onToggle={onToggleCalendarHeatmap}
-          onOpenSubscription={onOpenSubscription}
-        />
+        <CalendarHeatmapSetting mode={calendarHeatmapMode} onOpen={onOpenCalendarHeatmap} />
       </PreferenceField>
     </PreferenceList>
   );

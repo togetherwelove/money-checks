@@ -31,6 +31,7 @@ import {
 import { getAppColors } from "../constants/colors";
 import { RefreshableScrollBehavior, EntryListScrollUi } from "../constants/scroll";
 import { AppLayout } from "../constants/layout";
+import { ResponsiveLayout } from "../constants/responsiveLayout";
 import { useAllLedgerEntries } from "../hooks/useAllLedgerEntries";
 import { useAllEntriesMembers } from "../hooks/useAllEntriesMembers";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
@@ -49,7 +50,7 @@ import type { InstallmentPrepaymentHandler } from "../types/installmentTransacti
 type AllEntriesScreenProps = {
   activeBook: LedgerBook | null;
   currentUserId: string;
-  entryAppend?: ReactNode;
+  clipboardSuggestion?: ReactNode;
   onCloseSearch?: () => void;
   onDeleteEntry: LedgerEntryDeleteHandler;
   onAddFrequentEntry?: (entry: LedgerEntry) => void;
@@ -64,7 +65,7 @@ type AllEntriesScreenProps = {
 export function AllEntriesScreen({
   activeBook,
   currentUserId,
-  entryAppend,
+  clipboardSuggestion,
   onCloseSearch,
   onDeleteEntry,
   onAddFrequentEntry,
@@ -78,6 +79,7 @@ export function AllEntriesScreen({
   const styles = getStyles();
   useAppTheme();
   const listRef = useRef<FlatList<AllEntriesFeedItem>>(null);
+  const [compactHeight, setCompactHeight] = useState(false);
   const nativeAdCache = useNativeAdCache(showsNativeAds);
   const activeBookId = activeBook?.id ?? null;
   const initialFilter =
@@ -162,6 +164,21 @@ export function AllEntriesScreen({
   }, [entries, showsNativeAds]);
 
   const retryDisabled = isRefreshing || isLoadingMore;
+  const scrollTotals = compactHeight || (summary?.totals?.length ?? 0) > 1;
+  const totals =
+    hasAppliedFilters || searchQuery.trim() ? (
+      <AllEntriesTotals
+        summary={summary}
+        type={entryTypeFilter}
+        onReset={() => {
+          setDateRange(null);
+          setSearchQuery("");
+          setEntryTypeFilter(AllEntriesEntryTypeFilters.all);
+          setMemberKeys([]);
+          setSelectedCategoryIds([]);
+        }}
+      />
+    ) : null;
   const retry = errorMessage ? (
     <View style={styles.controls}>
       <Pressable
@@ -186,7 +203,12 @@ export function AllEntriesScreen({
   ) : null;
 
   return (
-    <View style={styles.screen}>
+    <View
+      style={styles.screen}
+      onLayout={({ nativeEvent: { layout } }) => {
+        setCompactHeight(layout.height > 0 && layout.height <= ResponsiveLayout.compactHeight);
+      }}
+    >
       <View style={styles.header}>
         <View style={styles.title}>{screenTitle}</View>
         <View style={styles.controls}>
@@ -216,19 +238,7 @@ export function AllEntriesScreen({
             searchQuery={searchQuery}
             selectedCategoryIds={selectedCategoryIds}
           />
-          {hasAppliedFilters || searchQuery.trim() ? (
-            <AllEntriesTotals
-              summary={summary}
-              type={entryTypeFilter}
-              onReset={() => {
-                setDateRange(null);
-                setSearchQuery("");
-                setEntryTypeFilter(AllEntriesEntryTypeFilters.all);
-                setMemberKeys([]);
-                setSelectedCategoryIds([]);
-              }}
-            />
-          ) : null}
+          {!scrollTotals && totals}
         </View>
       </View>
       <FlatList
@@ -251,7 +261,8 @@ export function AllEntriesScreen({
         keyExtractor={(item) => item.key}
         ListHeaderComponent={
           <>
-            {entryAppend}
+            {scrollTotals && totals ? <View style={styles.scrollTotals}>{totals}</View> : null}
+            {clipboardSuggestion}
             {isLoadMoreError ? null : retry}
           </>
         }
@@ -381,6 +392,10 @@ const getStyles = createThemeValue(() =>
     controls: {
       gap: AppLayout.cardGap,
       paddingHorizontal: AppLayout.screenPadding,
+    },
+    scrollTotals: {
+      paddingHorizontal: AppLayout.screenPadding,
+      paddingBottom: AppLayout.cardGap,
     },
     list: {
       flex: 1,

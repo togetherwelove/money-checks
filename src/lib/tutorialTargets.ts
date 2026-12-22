@@ -1,4 +1,7 @@
-import type { ViewInstance } from "react-native";
+import type { ScrollViewInstance, ViewInstance } from "react-native";
+
+export const calendarViewportRef = { current: null as ScrollViewInstance | null };
+export const clipboardSuggestionRef = { current: null as ViewInstance | null };
 
 // Keep host refs stable without registering or measuring inactive tabs on each render.
 function target() {
@@ -8,6 +11,7 @@ function target() {
 export const tutorialTargets = {
   calendar: target(),
   append: target(),
+  tabs: target(),
   search: target(),
   filter: target(),
   chart: target(),
@@ -21,7 +25,7 @@ export const tutorialTargets = {
   join: target(),
 };
 
-export type TutorialTarget = keyof typeof tutorialTargets | "tabs";
+export type TutorialTarget = keyof typeof tutorialTargets;
 
 export function menuTutorialRef(itemId: string) {
   if (itemId === "share") return tutorialTargets.sharing.ref;

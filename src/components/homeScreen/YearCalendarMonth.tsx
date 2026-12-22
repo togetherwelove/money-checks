@@ -1,5 +1,7 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { type CalendarHeatmapMode, CalendarHeatmapModes } from "../../constants/calendarHeatmap";
+import { getCalendarHeatmapPalette } from "../../constants/calendarHeatmapPalette";
 import { getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
 import { formatMonthLabel, formatYearMonthLabel } from "../../constants/ledgerDisplay";
@@ -7,12 +9,13 @@ import { AppFontSize } from "../../constants/typography";
 import { YearCalendarCopy as Copy, YearCalendarUi as Ui } from "../../constants/yearCalendar";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { createThemeValue } from "../../lib/appTheme";
-import { getExpenseHeatmapStyle, type MonthHeatmap } from "../../utils/calendarHeatmap";
+import { buildMonthHeatmap, type DailyExpenses } from "../../utils/calendarHeatmap";
 import { type buildYearMonths, getMonthPosition, type YearGrid } from "../../utils/yearCalendar";
 
 type Props = {
   month: ReturnType<typeof buildYearMonths>[number];
-  heatmap?: MonthHeatmap;
+  heatmap?: DailyExpenses;
+  heatmapMode: CalendarHeatmapMode;
   grid: YearGrid;
   today: number | null;
   onPress: (date: Date) => void;
@@ -21,12 +24,20 @@ type Props = {
 export const YearCalendarMonth = memo(function YearCalendarMonth({
   month: { date, days },
   heatmap,
+  heatmapMode,
   grid,
   today,
   onPress,
 }: Props) {
-  useAppTheme();
+  const scheme = useAppTheme();
   const styles = getStyles();
+  const markers = useMemo(
+    () => heatmap && buildMonthHeatmap(heatmap, heatmapMode),
+    [heatmap, heatmapMode],
+  );
+  const palette = getCalendarHeatmapPalette(heatmapMode, scheme);
+  const todayTone = today ? palette?.toneFor(markers?.get(today)) : undefined;
+  const selection = todayTone ?? palette;
   const firstSlot = date.getDay();
   const cell = (day: number) => grid.cells[firstSlot + day - 1];
   const label = formatYearMonthLabel(date);
@@ -51,24 +62,32 @@ export const YearCalendarMonth = memo(function YearCalendarMonth({
         {formatMonthLabel(date)}
       </Text>
       {today ? (
-        <View style={[styles.marker, cell(today), getExpenseHeatmapStyle(heatmap?.get(today))]}>
-          <View style={[grid.marker, styles.today]} />
+        <View style={[styles.marker, cell(today), todayTone?.cell]}>
+          <View style={[grid.marker, styles.today, selection?.todayBadge]} />
         </View>
       ) : null}
-      {days.map((day) => (
-        <Text
-          key={day}
-          allowFontScaling={false}
-          style={[
-            styles.day,
-            cell(day),
-            grid.dayText,
-            day === today ? styles.todayText : getExpenseHeatmapStyle(heatmap?.get(day)),
-          ]}
-        >
-          {day}
-        </Text>
-      ))}
+      {days.map((day) => {
+        const marker = markers?.get(day);
+        const tone = palette?.toneFor(marker);
+        return (
+          <Text
+            key={day}
+            allowFontScaling={false}
+            style={[
+              styles.day,
+              cell(day),
+              grid.dayText,
+              day !== today && tone?.cell,
+              tone?.text,
+              marker === CalendarHeatmapModes.highlight && styles.highlightedDay,
+              day === today && styles.todayText,
+              day === today && selection?.todayText,
+            ]}
+          >
+            {day}
+          </Text>
+        );
+      })}
     </Pressable>
   );
 });
@@ -94,6 +113,7 @@ const getStyles = createThemeValue(() =>
     },
     marker: { position: "absolute", alignItems: "center", justifyContent: "center" },
     today: { backgroundColor: getAppColors().calendarToday },
+    highlightedDay: { color: getAppColors().calendarExpenseHighlight, fontWeight: "800" },
     todayText: { color: getAppColors().screenBackground, fontWeight: "600" },
   }),
 );

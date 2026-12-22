@@ -89,6 +89,7 @@ function mount() {
       "react-native": { View: "View", StyleSheet: { create: (s) => s } },
       "react-native-pager-view": { __esModule: true, default: "Pager" },
       "../../constants/scroll": { AppPagerScrollBehavior: {} },
+      "../../hooks/useMonthPager": load("src/hooks/useMonthPager.ts", { react: host.react }),
       "./MonthCalendarSection": { MonthCalendarSection: "Month" },
     },
   );
@@ -120,6 +121,27 @@ test("calendar uses native horizontal paging with the current grid height", () =
   assert.equal(tree.props.orientation, "horizontal");
   assert.equal(tree.props.initialPage, 1);
   assert.equal(tree.props.style[1].height, 140);
+});
+
+test("changing the calendar pane width cancels an unfinished drag without navigating", () => {
+  const ui = mount();
+  const { props } = ui.render();
+  const resize = (width) => props.onLayout({ nativeEvent: { layout: { width } } });
+  resize(390);
+  props.onPageScrollStateChanged(stateEvent("dragging"));
+  props.onPageScroll(scrollEvent(2));
+  resize(0);
+  resize(390);
+  assert.deepEqual(ui.resets, []);
+  resize(348);
+  props.onPageSelected(selectedEvent(2));
+  props.onPageScrollStateChanged(stateEvent("idle"));
+  assert.deepEqual(ui.resets, [1]);
+  assert.deepEqual(ui.moves, []);
+  props.onPageScrollStateChanged(stateEvent("dragging"));
+  props.onPageSelected(selectedEvent(0));
+  props.onPageScrollStateChanged(stateEvent("idle"));
+  assert.deepEqual(ui.moves, [-1]);
 });
 
 for (const [page, direction] of [

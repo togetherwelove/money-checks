@@ -1,7 +1,7 @@
 import { StyleSheet } from "react-native";
 
 import { getCalendarDayUi } from "../../constants/calendarDay";
-import { AppLineHeight } from "../../constants/typography";
+import { AppFontSize, AppLineHeight } from "../../constants/typography";
 import { AppTextScale, resolveTextScale } from "../../constants/textLayout";
 import type { CalendarDay } from "../../types/ledger";
 
@@ -9,6 +9,10 @@ export const CALENDAR_WEEK_ROWS = 6;
 export const CALENDAR_DAYS_PER_WEEK = 7;
 
 export const CALENDAR_DAY_CELL_BORDER_WIDTH = 1;
+export const CalendarHeatmapSelection = {
+  borderWidth: 1.5,
+  insetWidth: 0.75,
+} as const;
 export const CALENDAR_BOTTOM_BORDER_CLIP_PADDING = CALENDAR_DAY_CELL_BORDER_WIDTH;
 export const CALENDAR_DAY_CONTENT_GAP = 0;
 export const CALENDAR_DAY_NUMBER_BORDER_WIDTH = 0;
@@ -22,6 +26,15 @@ export const CALENDAR_DAY_NUMBER_HEIGHT =
   CALENDAR_DAY_NUMBER_LINE_HEIGHT +
   CALENDAR_DAY_NUMBER_PADDING_VERTICAL * 2 +
   CALENDAR_DAY_NUMBER_BORDER_WIDTH * 2;
+
+// Scale the 18pt circle and 28×18pt capsule with the date line, leaving the row height intact.
+const TODAY_BADGE_HEIGHT = AppLineHeight.caption;
+export const CalendarTodayBadge = {
+  height: `${(TODAY_BADGE_HEIGHT / CALENDAR_DAY_NUMBER_HEIGHT) * 100}%`,
+  capsuleAspectRatio: CALENDAR_DAY_NUMBER_WIDTH / TODAY_BADGE_HEIGHT,
+  fontSize: AppFontSize.body,
+} as const;
+
 const CALENDAR_MAX_AMOUNT_LINE_COUNT = 2;
 export const CALENDAR_AMOUNT_SPACE_HEIGHT =
   CALENDAR_MAX_AMOUNT_LINE_COUNT * getCalendarDayUi().amountLineHeight +

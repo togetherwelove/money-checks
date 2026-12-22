@@ -19,6 +19,7 @@ import { AppFontSize } from "../../constants/typography";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { createThemeValue } from "../../lib/appTheme";
 import { tutorialTargets } from "../../lib/tutorialTargets";
+import { ActionCapsule, supportsInteractiveGlass } from "../ActionCapsule";
 import { Feather } from "../AppIcons";
 import { HeaderGlass } from "../HeaderGlass";
 
@@ -94,18 +95,23 @@ export function EntrySearchHeader({ value, onChangeText, onClose, filterButton }
           ) : null}
           {filterButton}
         </View>
-        <Pressable
-          accessibilityLabel={Copy.closeSearch}
-          accessibilityRole="button"
-          onPress={() => {
-            Keyboard.dismiss();
-            onClose();
-          }}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-        >
-          <HeaderGlass />
-          <Feather name="x" size={AppFontSize.display} color={colors.text} />
-        </Pressable>
+        <ActionCapsule>
+          <Pressable
+            accessibilityLabel={Copy.closeSearch}
+            accessibilityRole="button"
+            onPress={() => {
+              Keyboard.dismiss();
+              onClose();
+            }}
+            style={
+              supportsInteractiveGlass
+                ? styles.action
+                : ({ pressed }) => [styles.action, pressed && styles.pressed]
+            }
+          >
+            <Feather name="x" size={AppFontSize.display} color={colors.text} />
+          </Pressable>
+        </ActionCapsule>
       </Animated.View>
     </SafeAreaView>
   );

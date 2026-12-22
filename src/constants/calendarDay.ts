@@ -1,14 +1,13 @@
 import { createThemeValue } from "../lib/appTheme";
-import { getAppHeatmapColors, getAppColors } from "./colors";
+import { getAppColors } from "./colors";
+import type { AppColorScheme } from "./theme";
 import { AppFontSize, CalendarAmountTypography } from "./typography";
 
 export const getCalendarDayUi = createThemeValue(
-  () =>
+  (scheme: AppColorScheme) =>
     ({
-      heatmapBackgroundColors: getAppHeatmapColors(),
-      heatmapLevelThresholds: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
-      saturdayTextColor: getAppColors().mutedStrongText,
-      sundayTextColor: getAppColors().mutedStrongText,
+      saturdayTextColor: getAppColors(scheme).mutedStrongText,
+      sundayTextColor: getAppColors(scheme).mutedStrongText,
       weekendTextOpacity: 0.72,
       readOnlyDayOpacity: 0.72,
       dayNumberFontSize: AppFontSize.label,

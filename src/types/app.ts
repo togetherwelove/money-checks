@@ -4,6 +4,7 @@ export type LedgerAppScreen =
   | "all-entries"
   | "all-menu"
   | "app-settings"
+  | "calendar-heatmap"
   | "calendar"
   | "charts"
   | "contact-support"

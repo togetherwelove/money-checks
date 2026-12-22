@@ -22,3 +22,13 @@ export function canReadEntryDraftPhoto(uri: string): boolean {
 export function removeEntryDraftPhoto(uri: string): void {
   if (isEntryDraftPhoto(uri)) new File(uri).delete();
 }
+
+export function removeCachedPhoto(uri: string): void {
+  try {
+    const file = new File(uri);
+    const cache = Paths.cache.uri.replace(/\/$/, "");
+    if (file.uri.startsWith(`${cache}/`) && file.exists) file.delete();
+  } catch {
+    // The system may already have evicted this temporary file.
+  }
+}
