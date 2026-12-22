@@ -155,6 +155,9 @@ test("never merge on stale, cancelled, incomplete, unrelated, failed or supersed
     "different head": (f) => {
       f.pr.head.sha = other;
     },
+    "QA result for an earlier commit": (f) => {
+      f.run.head_sha = other;
+    },
     "different base": (f) => {
       f.pr.base.sha = other;
     },
