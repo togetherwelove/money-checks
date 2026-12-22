@@ -1,0 +1,38 @@
+appId: ${QA_APP}
+name: Entry composer member selection
+env:
+  MEMBER: "대상 구성원"
+  DETAILS: "추가 정보"
+  REGULAR_NAME: "지민"
+  LONG_NAME: "생활비를 함께.*"
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "${QA_SCREEN}"
+- extendedWaitUntil:
+    visible: "지출과 수입을 구분해요"
+    timeout: 20000
+- takeScreenshot: composer-tutorial
+- tapOn: "건너뛰기"
+- hideKeyboard
+- assertVisible: "분류"
+- scrollUntilVisible:
+    element: "${DETAILS}"
+    direction: DOWN
+- tapOn: "${DETAILS}"
+- scrollUntilVisible:
+    element: "사진"
+    direction: DOWN
+- assertVisible: "출금 자산.*"
+- assertVisible: "결제 방식.*"
+- assertVisible: "${MEMBER}.*"
+- takeScreenshot: member-short
+- tapOn: "대상 구성원, .*"
+- tapOn: "${REGULAR_NAME}"
+- assertVisible: "대상 구성원, 지민.*"
+- takeScreenshot: member-regular
+- tapOn: "대상 구성원, 지민.*"
+- tapOn: "${LONG_NAME}"
+- assertVisible: "대상 구성원, 생활비를 함께.*"
+- takeScreenshot: member-long
