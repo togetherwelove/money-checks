@@ -7,6 +7,7 @@ import { getAssetStyles } from "../../constants/assetStyles";
 import { useAssetLinkOptions } from "../../hooks/useAssetLinkOptions";
 import type { useEntryComposer } from "../../hooks/useEntryComposer";
 import { assetBalance, latestValuation } from "../../utils/assets";
+import { ONE_TIME_INSTALLMENT_MONTHS } from "../../utils/ledgerEntries";
 import {
   entryAssetLinkError,
   estimateLoanFromSettings,
@@ -15,16 +16,11 @@ import {
 import { AssetLinkMenu } from "../assets/AssetLinkMenu";
 import { resolveDisplayCurrency } from "../../lib/currencyPreference";
 import { AssetConfig, AssetCopy } from "../../constants/assets";
-import { getEntryDetailContainerStyle } from "../../constants/entryDetailStyles";
+import { EntryDetailSectionsStyle } from "../../constants/entryDetailStyles";
+import { EntryDetailCaption, EntryDetailCard } from "./EntryDetailCard";
 import { EntryRepaymentFields } from "./EntryRepaymentFields";
 
-function AssetNotice({ children, warning = false }: { children: string; warning?: boolean }) {
-  return (
-    <View style={getEntryDetailContainerStyle()}>
-      <Text style={warning ? getAssetStyles().error : getAssetStyles().hint}>{children}</Text>
-    </View>
-  );
-}
+const disconnectDescription = `${Copy.personalOnly}\n${Copy.disconnectHint}`;
 
 export function EntryAssetLinkFields({
   composer,
@@ -50,6 +46,7 @@ export function EntryAssetLinkFields({
   const cash = portfolio.assets.filter((asset) => asset.kind === "cash" && !asset.deleted_on);
   const loans = portfolio.assets.filter((asset) => asset.kind === "loan" && !asset.deleted_on);
   const repayment = draft.categoryId === Config.loanCategoryId && draft.type === "expense";
+  const installment = draft.installmentMonths > ONE_TIME_INSTALLMENT_MONTHS;
   function change(values: Partial<NonNullable<typeof link>>) {
     update("assetLink", {
       requestId: link?.requestId || randomUUID(),
@@ -109,7 +106,7 @@ export function EntryAssetLinkFields({
       !canLinkAssets ||
       error ||
       resolveDisplayCurrency() !== AssetConfig.currency ||
-      draft.installmentMonths > 1 ||
+      installment ||
       autoSelected.current
     )
       return;
@@ -126,6 +123,7 @@ export function EntryAssetLinkFields({
     disabled,
     editingEntryId,
     canLinkAssets,
+    installment,
     error,
     draft,
     link,
@@ -136,12 +134,10 @@ export function EntryAssetLinkFields({
   // Preserve the auto-selection guard if the user folds and reopens a repayment.
   if (!visible) return null;
   if (resolveDisplayCurrency() !== AssetConfig.currency)
-    return repayment || link ? <AssetNotice>{Copy.currency}</AssetNotice> : null;
+    return repayment || link ? <EntryDetailCaption>{Copy.currency}</EntryDetailCaption> : null;
   if (!canLinkAssets)
     return link ? (
-      <View style={getEntryDetailContainerStyle()}>
-        <Text style={getAssetStyles().hint}>{Copy.personalOnly}</Text>
-        <Text style={getAssetStyles().hint}>{Copy.disconnectHint}</Text>
+      <EntryDetailCard description={disconnectDescription}>
         <Pressable
           accessibilityRole="button"
           disabled={disabled}
@@ -150,9 +146,10 @@ export function EntryAssetLinkFields({
         >
           <Text style={getAssetStyles().action}>{Copy.disconnect}</Text>
         </Pressable>
-      </View>
+      </EntryDetailCard>
     ) : null;
-  if (loading) return repayment || link ? <AssetNotice>{AssetCopy.loading}</AssetNotice> : null;
+  if (loading)
+    return repayment || link ? <EntryDetailCaption>{AssetCopy.loading}</EntryDetailCaption> : null;
   if (
     link &&
     [link.cashAssetId, link.loanAssetId].some(
@@ -160,10 +157,10 @@ export function EntryAssetLinkFields({
     ) &&
     !error
   )
-    return <AssetNotice>{AssetCopy.privateLink}</AssetNotice>;
+    return <EntryDetailCaption>{AssetCopy.privateLink}</EntryDetailCaption>;
   if (!cash.length && !loans.length && !error && !link)
     return repayment && members.length <= 1 ? (
-      <AssetNotice warning>{Copy.loanRequired}</AssetNotice>
+      <EntryDetailCaption warning>{Copy.loanRequired}</EntryDetailCaption>
     ) : null;
   const valuation = link?.loanAssetId
     ? latestValuation(portfolio.valuations, link.loanAssetId)
@@ -177,6 +174,8 @@ export function EntryAssetLinkFields({
     editingEntryId,
     members.length <= 1,
   );
+  const showCash = cash.length > 0 || Boolean(link?.cashAssetId);
+  if (!showCash && !repayment && !installment && !error && !validationError) return null;
 
   function applySuggestion() {
     if (!suggestion || !link) return;
@@ -191,23 +190,20 @@ export function EntryAssetLinkFields({
   }
 
   return (
-    <View pointerEvents={disabled ? "none" : "auto"}>
+    <View style={EntryDetailSectionsStyle} pointerEvents={disabled ? "none" : "auto"}>
       {error ? (
-        <View style={getEntryDetailContainerStyle()}>
+        <EntryDetailCard description={Copy.loadError} warning>
           <Pressable accessibilityRole="button" onPress={retry} style={getAssetStyles().row}>
-            <Text style={getAssetStyles().error}>
-              {Copy.loadError}
-              {Copy.retry}
-            </Text>
+            <Text style={getAssetStyles().action}>{Copy.retry}</Text>
           </Pressable>
-        </View>
+        </EntryDetailCard>
       ) : null}
-      {draft.installmentMonths > 1 ? (
-        <AssetNotice warning={Boolean(validationError)}>{Copy.oneTime}</AssetNotice>
+      {installment ? (
+        <EntryDetailCaption warning={Boolean(validationError)}>{Copy.oneTime}</EntryDetailCaption>
       ) : (
         <>
-          {cash.length || link?.cashAssetId ? (
-            <View style={getEntryDetailContainerStyle()}>
+          {showCash ? (
+            <EntryDetailCard>
               <AssetLinkMenu
                 inline
                 label={draft.type === "income" ? Copy.deposit : Copy.withdrawal}
@@ -216,11 +212,13 @@ export function EntryAssetLinkFields({
                 disabled={disabled}
                 onChange={(id) => change({ cashAssetId: id })}
               />
-            </View>
+            </EntryDetailCard>
           ) : null}
           {repayment ? (
             <>
-              <View style={getEntryDetailContainerStyle()}>
+              <EntryDetailCard
+                description={link?.loanAssetId && !suggestion ? Copy.manual : undefined}
+              >
                 <AssetLinkMenu
                   inline
                   label={Copy.loan}
@@ -229,21 +227,17 @@ export function EntryAssetLinkFields({
                   disabled={disabled}
                   onChange={selectLoan}
                 />
-                {link?.loanAssetId ? (
-                  suggestion ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={disabled}
-                      style={getAssetStyles().row}
-                      onPress={applySuggestion}
-                    >
-                      <Text style={getAssetStyles().action}>{Copy.suggest}</Text>
-                    </Pressable>
-                  ) : (
-                    <Text style={getAssetStyles().hint}>{Copy.manual}</Text>
-                  )
+                {link?.loanAssetId && suggestion ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={disabled}
+                    style={getAssetStyles().row}
+                    onPress={applySuggestion}
+                  >
+                    <Text style={getAssetStyles().action}>{Copy.suggest}</Text>
+                  </Pressable>
                 ) : null}
-              </View>
+              </EntryDetailCard>
               {link?.loanAssetId ? (
                 <EntryRepaymentFields
                   link={link}
@@ -258,7 +252,7 @@ export function EntryAssetLinkFields({
         </>
       )}
       {validationError && validationError !== Copy.oneTime ? (
-        <AssetNotice warning>{validationError}</AssetNotice>
+        <EntryDetailCaption warning>{validationError}</EntryDetailCaption>
       ) : null}
     </View>
   );

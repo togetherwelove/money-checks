@@ -5,8 +5,6 @@ import { getAppColors } from "../../constants/colors";
 import { EntryComposerCopy } from "../../constants/entryComposer";
 import {
   EntryDetailRowStyle,
-  getEntryDetailContainerStyle,
-  getEntryDetailHintStyle,
   getEntryDetailInputStyle,
   getEntryDetailLabelStyle,
   getEntryDetailValueStyle,
@@ -17,8 +15,10 @@ import { createThemeValue } from "../../lib/appTheme";
 import type { EntryAssetLink } from "../../types/assetLink";
 import { formatDecimalAmountInput } from "../../utils/amount";
 import { formatAssetAmount } from "../../utils/assets";
+import { EntryDetailCard } from "./EntryDetailCard";
 
 const amountFields = ["principal", "fee"] as const;
+const estimateWithoutCash = `${Copy.estimate}\n${Copy.noCash}`;
 
 type Props = {
   link: EntryAssetLink;
@@ -34,7 +34,7 @@ export function EntryRepaymentFields({ link, balance, interest, disabled, onChan
   return (
     <>
       {amountFields.map((field) => (
-        <View style={styles.container} key={field}>
+        <EntryDetailCard key={field}>
           <View style={EntryDetailRowStyle}>
             <Text {...CompactTextProps} style={styles.label}>
               {Copy[field]}
@@ -53,9 +53,9 @@ export function EntryRepaymentFields({ link, balance, interest, disabled, onChan
               onChangeText={(value) => onChange({ [field]: value.replaceAll(",", "") })}
             />
           </View>
-        </View>
+        </EntryDetailCard>
       ))}
-      <View style={styles.container}>
+      <EntryDetailCard>
         <View style={styles.result}>
           <Text {...CompactTextProps} style={styles.label}>
             {Copy.interest}
@@ -64,8 +64,8 @@ export function EntryRepaymentFields({ link, balance, interest, disabled, onChan
             {formatDecimalAmountInput(interest, AssetConfig.currency)}
           </Text>
         </View>
-      </View>
-      <View style={styles.container}>
+      </EntryDetailCard>
+      <EntryDetailCard description={link.cashAssetId ? Copy.estimate : estimateWithoutCash}>
         <View style={styles.result}>
           <Text {...CompactTextProps} style={styles.label}>
             {Copy.after}
@@ -74,18 +74,14 @@ export function EntryRepaymentFields({ link, balance, interest, disabled, onChan
             {formatAssetAmount(balance - Number(link.principal || 0))}
           </Text>
         </View>
-        <Text style={styles.hint}>{Copy.estimate}</Text>
-        {!link.cashAssetId ? <Text style={styles.hint}>{Copy.noCash}</Text> : null}
-      </View>
+      </EntryDetailCard>
     </>
   );
 }
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    container: getEntryDetailContainerStyle(),
     label: getEntryDetailLabelStyle(),
-    hint: getEntryDetailHintStyle(),
     input: getEntryDetailInputStyle(),
     result: { ...EntryDetailRowStyle, flexWrap: "wrap", alignContent: "center" },
     value: {

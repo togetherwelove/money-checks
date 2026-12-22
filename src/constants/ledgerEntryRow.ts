@@ -4,7 +4,7 @@ import { StyleSheet } from "react-native";
 import { getAppColors } from "./colors";
 import { AppLayout } from "./layout";
 
-export const LedgerEntryRowUi = { iconSize: 16 } as const;
+export const LedgerEntryRowUi = { iconSize: 16, minimumDescriptionWidth: 84 } as const;
 
 export const getLedgerEntryRowStyles = createThemeValue(() =>
   StyleSheet.create({
@@ -19,11 +19,22 @@ export const getLedgerEntryRowStyles = createThemeValue(() =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: getAppColors().border,
     },
-    body: { flexDirection: "row", alignItems: "center", gap: 8 },
+    body: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: AppLayout.listItemGap,
+    },
     leadingIcon: { width: 20, alignItems: "center" },
-    textBlock: { flex: 1, gap: 2 },
+    textBlock: { flex: 1, minWidth: LedgerEntryRowUi.minimumDescriptionWidth, gap: 2 },
     content: { color: getAppColors().text, fontSize: AppFontSize.body, fontWeight: "600" },
-    amount: { flexShrink: 0, fontSize: AppFontSize.body, fontWeight: "700" },
+    amount: {
+      flexShrink: 0,
+      maxWidth: "100%",
+      marginLeft: "auto",
+      fontSize: AppFontSize.body,
+      fontWeight: "700",
+    },
     meta: { flexShrink: 1, color: getAppColors().mutedText, fontSize: AppFontSize.caption },
   }),
 );

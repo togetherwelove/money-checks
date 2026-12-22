@@ -1,5 +1,6 @@
 import { HeaderActionUi } from "./headerActions";
 import { AppLayout } from "./layout";
+import { ResponsiveLayout } from "./responsiveLayout";
 import { AppTextScale, resolveTextScale } from "./textLayout";
 import { AppFontSize, AppLineHeight } from "./typography";
 
@@ -39,7 +40,7 @@ export const HomeScreenUi = {
   yearButtonLabel: { fontSize: AppFontSize.label, fontWeight: "600" },
   monthTitleFontSize: AppFontSize.display,
   monthTitleLineHeight: AppLineHeight.display,
-  transactionMinimumHeight: 160,
+  transactionMinimumHeight: ResponsiveLayout.minimumPaneHeight,
 } as const;
 
 export const MonthlySummaryUi = {

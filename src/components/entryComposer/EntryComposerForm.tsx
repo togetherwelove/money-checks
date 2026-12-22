@@ -17,6 +17,7 @@ import { CATEGORY_OPTIONS } from "../../constants/categories";
 import { AppLayout } from "../../constants/layout";
 import { getAppColors } from "../../constants/colors";
 import { EntryComposerCopy as Copy, EntryComposerUi as Ui } from "../../constants/entryComposer";
+import { getEntryInputGroupStyle } from "../../constants/entryDetailStyles";
 import { EntryRegistrationCopy } from "../../constants/entryRegistration";
 import { getUnderlineFormInputTextStyle } from "../../constants/uiStyles";
 import type { useEntryComposer } from "../../hooks/useEntryComposer";
@@ -206,7 +207,13 @@ export function EntryComposerForm({
         </Pressable>
       )}
       {expanded || draft.categoryId === AssetLinkConfig.loanCategoryId ? (
-        <View style={expanded ? styles.inputGroup : styles.hidden}>
+        <EntryComposerDetails
+          composer={composer}
+          editing={editing}
+          onConvert={onConvert}
+          showDate={false}
+          expanded={expanded}
+        >
           <EntryAssetLinkFields
             composer={composer}
             bookId={bookId}
@@ -214,15 +221,7 @@ export function EntryComposerForm({
             disabled={disabled}
             editingEntryId={editingEntryId}
           />
-          {expanded ? (
-            <EntryComposerDetails
-              composer={composer}
-              editing={editing}
-              onConvert={onConvert}
-              showDate={false}
-            />
-          ) : null}
-        </View>
+        </EntryComposerDetails>
       ) : null}
     </View>
   );
@@ -239,7 +238,6 @@ const getStyles = createThemeValue(() =>
     },
     typeControl: { width: Ui.sheetTypePickerWidth, maxWidth: "100%" },
     form: { gap: Ui.sheetSectionGap },
-    hidden: { display: "none" },
     detailsToggle: {
       minHeight: Ui.fieldHeight,
       flexDirection: "row",
@@ -247,11 +245,7 @@ const getStyles = createThemeValue(() =>
       gap: AppLayout.compactGap,
     },
     detailsLabel: { fontSize: Ui.fontSize, fontWeight: "600", color: getAppColors().primary },
-    inputGroup: {
-      backgroundColor: getAppColors().surfaceMuted,
-      borderRadius: AppLayout.cardRadius,
-      paddingHorizontal: Ui.detailsPadding,
-    },
+    inputGroup: getEntryInputGroupStyle(),
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: getAppColors().border },
     input: {
       ...getUnderlineFormInputTextStyle(),

@@ -217,6 +217,10 @@ test("loan selection fills calculated amounts and the configured account while k
   const { EntryRepaymentFields } = loadFields(
     "src/components/entryComposer/EntryRepaymentFields.tsx",
   );
+  const { EntryDetailCard, EntryDetailCaption } = loadFields(
+    "src/components/entryComposer/EntryDetailCard.tsx",
+  );
+  const { AssetLinkCopy } = loadFields("src/constants/assetLink.ts");
   const composer = {
     userId: "owner",
     members: [{ userId: "owner", role: "owner" }],
@@ -250,9 +254,30 @@ test("loan selection fills calculated amounts and the configured account while k
   );
   assert.equal(cashMenu.props.inline, true);
   assert.equal(loanMenu.props.inline, true);
+  assert.equal(
+    tree.props.style.gap,
+    loadFields("src/constants/entryComposer.ts").EntryComposerUi.sheetSectionGap,
+  );
+  const selectors = nodes(tree).filter((node) => node.type === EntryDetailCard);
+  assert.equal(selectors.length, 2);
+  assert.equal(nodes(selectors[0]).includes(cashMenu), true);
+  assert.equal(
+    nodes(selectors[1]).some((node) => node.props.label === AssetLinkCopy.loan),
+    true,
+  );
   const repayment = nodes(tree).find((node) => node.type === EntryRepaymentFields);
   assert.equal(repayment.props.interest, "24");
   const fields = nodes(EntryRepaymentFields(repayment.props));
+  const repaymentCards = fields.filter((node) => node.type === EntryDetailCard);
+  assert.equal(repaymentCards.length, 4);
+  assert.equal(repaymentCards.at(-1).props.description, AssetLinkCopy.estimate);
+  const withoutCash = nodes(
+    EntryRepaymentFields({
+      ...repayment.props,
+      link: { ...repayment.props.link, cashAssetId: null },
+    }),
+  ).filter((node) => node.type === EntryDetailCard);
+  assert.ok(withoutCash.at(-1).props.description.includes(AssetLinkCopy.noCash));
   const inputs = fields.filter((node) => node.type === "Input");
   assert.deepEqual(
     inputs.map((field) => field.props.value),
@@ -306,6 +331,14 @@ test("loan selection fills calculated amounts and the configured account while k
   composer.update("assetLink", undefined);
   const empty = state.render(() => component({ composer, visible: true, bookId: "book" }));
   assert.equal(empty.props.children, load("src/constants/assetLink.ts").AssetLinkCopy.loanRequired);
+  composer.draft = { ...composer.draft, categoryId: "other" };
+  options.assets = [{ id: "loan", kind: "loan", name: "Loan" }];
+  const renderAssets = () =>
+    state.render(() => component({ composer, visible: true, bookId: "book" }));
+  assert.equal(renderAssets(), null);
+  composer.draft.installmentMonths = 3;
+  const notice = nodes(renderAssets()).find((node) => node.type === EntryDetailCaption);
+  assert.equal(notice.props.children, AssetLinkCopy.oneTime);
   state.unmount();
 });
 

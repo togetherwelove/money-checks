@@ -12,11 +12,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, type ViewInstance } from "react-native";
 
 import type { HomeSheetScreen } from "../app/signedInNavigation";
 import { AppBottomNavigation } from "../components/AppBottomNavigation";
-import { AppBannerAd } from "../components/AppBannerAd";
+import { AppBannerAd, BannerAdSlot } from "../components/AppBannerAd";
 import { MonthCalendarPager } from "../components/MonthCalendarPager";
 import { MonthlySummary } from "../components/MonthlySummary";
 import { WeekdayHeader } from "../components/WeekdayHeader";
@@ -31,6 +31,7 @@ import {
 import type { MonthOffset } from "../components/monthCalendarPager/monthCalendarPagerTypes";
 import type { CalendarSummaryMode } from "../constants/calendarSummary";
 import { getAppColors } from "../constants/colors";
+import type { EntryAppendAction } from "../constants/entryAppend";
 import { HomeScreenUi } from "../constants/home";
 import { AppLayout } from "../constants/layout";
 import { formatMonthLabel, formatYearLabel } from "../constants/ledgerDisplay";
@@ -42,7 +43,8 @@ import type { LedgerEntry } from "../types/ledger";
 import type { LedgerEntryDeleteHandler } from "../types/ledgerEntryDeletion";
 import type { InstallmentPrepaymentHandler } from "../types/installmentTransactions";
 import { addDays, addMonths, getMonthKey, toIsoDate } from "../utils/calendar";
-import { buildMonthHeatmap } from "../utils/calendarHeatmap";
+import { collectDailyExpenses } from "../utils/calendarHeatmap";
+import { type CalendarHeatmapMode, CalendarHeatmapModes } from "../constants/calendarHeatmap";
 
 import { resolveDisplayedSummary, type HomeSummaryState } from "../utils/homeSummary";
 
@@ -78,11 +80,12 @@ type HomeScreenProps = {
   onSelectSummaryMode?: (mode: CalendarSummaryMode, day?: number) => void;
   onPrepayInstallmentEntry: InstallmentPrepaymentHandler;
   onSelectCalendarDate: (isoDate: string) => void;
-  isCalendarHeatmapEnabled: boolean;
+  calendarHeatmapMode: CalendarHeatmapMode;
   showsBannerAd: boolean;
   reservesBannerAdSpace?: boolean;
   state: HomeScreenState;
-  entryAppend?: ReactNode;
+  clipboardSuggestion?: ReactNode;
+  entryAppend?: EntryAppendAction;
 };
 
 export function HomeScreen({
@@ -99,10 +102,11 @@ export function HomeScreen({
   onSelectSummaryMode,
   onPrepayInstallmentEntry,
   onSelectCalendarDate,
-  isCalendarHeatmapEnabled,
+  calendarHeatmapMode,
   showsBannerAd,
   reservesBannerAdSpace = showsBannerAd,
   state,
+  clipboardSuggestion,
   entryAppend,
 }: HomeScreenProps) {
   const styles = getStyles();
@@ -128,6 +132,7 @@ export function HomeScreen({
   const displayedSummary = resolveDisplayedSummary(state, calendarSummaryMode);
   const [yearOrigin, setYearOrigin] = useState<Date | null>(null);
   const yearCalendar = useRef<HomeYearCalendarHandle>(null);
+  const selectedWeekRef = useRef<ViewInstance>(null);
   useLayoutEffect(() => {
     if (yearOrigin) {
       setHeaderOptions({
@@ -151,12 +156,13 @@ export function HomeScreen({
     });
   }, [setHeaderOptions, visibleMonth, yearOrigin]);
   const { activeBook, previousMonthPage, currentMonthPage, nextMonthPage } = state;
+  const isCalendarHeatmapEnabled = calendarHeatmapMode !== CalendarHeatmapModes.off;
   const yearHeatmap = useMemo(() => {
     if (!yearOrigin || !isCalendarHeatmapEnabled || !activeBook?.id) return null;
     const pages = [previousMonthPage, currentMonthPage, nextMonthPage];
     return {
       bookId: activeBook.id,
-      preview: new Map(pages.map(({ key, summary }) => [key, buildMonthHeatmap(summary.days)])),
+      preview: new Map(pages.map(({ key, summary }) => [key, collectDailyExpenses(summary.days)])),
     };
   }, [
     yearOrigin,
@@ -199,6 +205,7 @@ export function HomeScreen({
           onListLayout={handleYearListLayout}
           initialMonth={yearOrigin}
           heatmap={yearHeatmap}
+          heatmapMode={calendarHeatmapMode}
           monthRef={tutorialTargets.calendar.ref}
           todayIsoDate={todayIsoDate}
           onSelectMonth={selectMonth}
@@ -207,6 +214,10 @@ export function HomeScreen({
       ) : null}
       <HomeAdaptiveLayout
         hidden={Boolean(yearOrigin)}
+        clipboardSuggestion={clipboardSuggestion}
+        reservesBannerAdSpace={reservesBannerAdSpace}
+        selectedDate={selectedDate}
+        selectedWeekRef={selectedWeekRef}
         calendar={
           <View>
             <Text
@@ -242,13 +253,14 @@ export function HomeScreen({
               <WeekdayHeader />
               <MonthCalendarPager
                 currentPage={state.currentMonthPage}
-                isCalendarHeatmapEnabled={isCalendarHeatmapEnabled}
+                heatmapMode={calendarHeatmapMode}
                 isReadOnlyDueToPlanLimit={isReadOnlyDueToPlanLimit}
                 nextPage={state.nextMonthPage}
                 onMoveMonth={handleMoveMonth}
                 onSelectDate={onSelectCalendarDate}
                 previousPage={state.previousMonthPage}
                 selectedDate={selectedDate}
+                selectedWeekRef={selectedWeekRef}
               />
             </View>
             <View style={styles.summaryPanel}>
@@ -262,11 +274,11 @@ export function HomeScreen({
           </View>
         }
         transactionHeader={
-          <View style={[styles.adPanel, reservesBannerAdSpace && styles.reservedAdPanel]}>
+          <BannerAdSlot style={[styles.adPanel, reservesBannerAdSpace && styles.reservedAdPanel]}>
             {bannerAd}
-          </View>
+          </BannerAdSlot>
         }
-        renderTransactions={() => (
+        renderTransactions={(inlineSuggestion) => (
           <HomeTransactionList
             activeBookId={state.activeBook?.id ?? null}
             entries={selectedEntries}
@@ -278,13 +290,15 @@ export function HomeScreen({
             onDuplicateEntry={onDuplicateEntry}
             onEditEntry={onEditSelectedEntry}
             onPrepayInstallmentEntry={onPrepayInstallmentEntry}
-            entryAppend={entryAppend}
+            inlineSuggestion={inlineSuggestion}
+            entryHint={entryAppend?.hintLabel}
           />
         )}
       />
       {state.isLoading && !yearOrigin ? <ScreenLoadingOverlay /> : null}
       <AppBottomNavigation
         activeScreen="calendar"
+        entryAppend={yearOrigin ? undefined : entryAppend}
         disabled={navigationDisabled || state.isLoading}
         isTodaySelected={yearOrigin === null && selectedDate === todayIsoDate}
         onLayout={(event) => onFooterHeightChange(event.nativeEvent.layout.height)}

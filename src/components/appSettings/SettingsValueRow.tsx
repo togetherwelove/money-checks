@@ -5,35 +5,42 @@ import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/set
 import { AppTextBreakProps } from "../../constants/textLayout";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { Feather } from "../AppIcons";
-import { SettingsRow } from "./SettingsRow";
+import { SettingsRow, type SettingsRowProps } from "./SettingsRow";
 
-type Props = {
-  label: string;
+type Props = Pick<
+  SettingsRowProps,
+  | "label"
+  | "labelAccessory"
+  | "labelProps"
+  | "onPress"
+  | "accessibilityLabel"
+  | "accessibilityValue"
+> & {
   value: string;
   indicator?: "right" | "down";
-  onPress?: () => void;
 };
 
-export function SettingsValueRow({ label, value, indicator, onPress }: Props) {
+export function SettingsValueRow({ value, indicator, ...row }: Props) {
   useAppTheme();
   const styles = getSettingsGroupStyles();
   return (
     <SettingsRow
-      label={label}
-      onPress={onPress}
+      {...row}
       rowStyle={styles.valueRow}
       trailing={
         <View style={styles.valueAction}>
-          <Text {...AppTextBreakProps} style={styles.value}>
-            {value}
-          </Text>
+          {value ? (
+            <Text {...AppTextBreakProps} style={styles.value}>
+              {value}
+            </Text>
+          ) : null}
           {indicator ? (
             <Feather
               color={getAppColors().mutedStrongText}
               name={indicator === "right" ? "chevron-right" : "chevron-down"}
               size={
                 indicator === "right"
-                  ? SettingsGroupDesign.iconSize
+                  ? SettingsGroupDesign.chevronSize
                   : AppSettingsUi.selectionChevronIconSize
               }
             />

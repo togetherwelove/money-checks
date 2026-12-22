@@ -1,28 +1,58 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getAppColors } from "../constants/colors";
+import { AppLayout } from "../constants/layout";
 import { FooterTabBarUi as Ui } from "../constants/menu";
-import { CompactTextProps } from "../constants/textLayout";
+import { OneLineTextFitProps } from "../constants/textLayout";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { createThemeValue } from "../lib/appTheme";
 import { buildFooterTabs } from "../lib/footerTabs";
+import { tutorialTargets } from "../lib/tutorialTargets";
 import type { AppBottomNavigationProps } from "./AppBottomNavigation.types";
 import { AppFooterTabBar } from "./AppFooterTabBar";
-import { HeaderGlass } from "./HeaderGlass";
+import { FooterButton } from "./FooterGlass";
+import { LedgerEntryAddButton } from "./LedgerEntryAddButton";
 
 const tabs = buildFooterTabs();
 
 export function AppBottomNavigation({
   activeScreen,
   disabled,
+  entryAppend,
   isTodaySelected,
   onSelect,
   onLayout,
 }: AppBottomNavigationProps) {
   useAppTheme();
   const styles = getStyles();
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, left, right } = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const available = width - left - right;
+  const compact = available < Ui.compactWidth || fontScale > 1;
   const todayDisabled = disabled || isTodaySelected;
+  const today = (
+    <FooterButton
+      standalone={!entryAppend}
+      accessibilityLabel={Ui.todayLabel}
+      disabled={todayDisabled}
+      onPress={() => onSelect("calendar")}
+      style={entryAppend && compact ? styles.compactToday : styles.today}
+    >
+      <Text {...OneLineTextFitProps} style={styles.label}>
+        {Ui.todayLabel}
+      </Text>
+    </FooterButton>
+  );
+  const shortcuts = activeScreen ? (
+    <AppFooterTabBar
+      today={entryAppend ? today : undefined}
+      activeScreen={activeScreen}
+      tabs={tabs}
+      disabled={disabled}
+      onSelectTab={onSelect}
+    />
+  ) : null;
+
   return (
     <View
       pointerEvents="box-none"
@@ -30,36 +60,25 @@ export function AppBottomNavigation({
       style={[
         styles.root,
         { paddingBottom: activeScreen ? Math.max(bottom, Ui.bottomGap) : bottom },
+        entryAppend && available < Ui.narrowWidth && styles.narrow,
       ]}
     >
       {activeScreen ? (
-        <>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={Ui.todayLabel}
-            accessibilityState={{ disabled: todayDisabled }}
-            disabled={todayDisabled}
-            onPress={() => {
-              if (!todayDisabled) onSelect("calendar");
-            }}
-            style={({ pressed }) => [
-              styles.today,
-              pressed && styles.pressed,
-              todayDisabled && styles.disabled,
-            ]}
-          >
-            <HeaderGlass />
-            <Text {...CompactTextProps} numberOfLines={1} style={styles.label}>
-              {Ui.todayLabel}
-            </Text>
-          </Pressable>
-          <AppFooterTabBar
-            activeScreen={activeScreen}
-            tabs={tabs}
-            disabled={disabled}
-            onSelectTab={onSelect}
-          />
-        </>
+        entryAppend ? (
+          <>
+            <View {...tutorialTargets.tabs}>{shortcuts}</View>
+            <LedgerEntryAddButton
+              {...entryAppend}
+              compact={compact}
+              disabled={disabled || entryAppend.disabled}
+            />
+          </>
+        ) : (
+          <>
+            {today}
+            {shortcuts}
+          </>
+        )
       ) : null}
     </View>
   );
@@ -75,22 +94,17 @@ const getStyles = createThemeValue(() =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      gap: Ui.groupGap,
       paddingHorizontal: Ui.horizontalInset,
     },
-    today: {
-      height: Ui.buttonSize,
-      minWidth: Ui.buttonSize,
-      paddingHorizontal: Ui.horizontalInset,
-      alignItems: "center",
-      justifyContent: "center",
-    },
+    narrow: { paddingHorizontal: AppLayout.screenPadding },
+    today: { paddingHorizontal: Ui.todayHorizontalPadding },
+    compactToday: { paddingHorizontal: AppLayout.listItemGap },
     label: {
       color: getAppColors().text,
       fontSize: Ui.labelFontSize,
       lineHeight: Ui.labelLineHeight,
       fontWeight: "600",
     },
-    pressed: { opacity: Ui.pressedOpacity },
-    disabled: { opacity: Ui.disabledOpacity },
   }),
 );

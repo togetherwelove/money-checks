@@ -20,9 +20,7 @@ export function NativeSettingsGroup({
       <VStack spacing={SettingsGroupDesign.titleGap} alignment="leading" modifiers={styles.section}>
         <VStack spacing={0} modifiers={styles.outer}>
           <VStack spacing={0} modifiers={styles.inner}>
-            <SeparatedRows divider={<Divider modifiers={styles.divider} />}>
-              {children}
-            </SeparatedRows>
+            <SeparatedRows divider={<Divider />}>{children}</SeparatedRows>
           </VStack>
         </VStack>
         {description ? <Text modifiers={styles.caption}>{description}</Text> : null}

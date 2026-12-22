@@ -74,15 +74,15 @@ const getStyles = createThemeValue(() =>
       alignItems: "center",
       justifyContent: "center",
       padding: AppLayout.cardContentPadding,
-      backgroundColor: getAppColors().overlay,
     },
     dialog: {
+      maxHeight: "100%",
       width: "100%",
       maxWidth: AppSettingsUi.summaryBaseDayDialogMaxWidth,
       borderRadius: AppLayout.cardRadius,
       backgroundColor: getAppColors().surface,
     },
-    wheel: { height: AppSettingsUi.summaryBaseDayWheelHeight },
-    pickerItem: { color: getAppColors().text, fontSize: AppFontSize.title },
+    wheel: { height: AppSettingsUi.summaryBaseDayWheelHeight, flexShrink: 1 },
+    pickerItem: { height: "100%", color: getAppColors().text, fontSize: AppFontSize.title },
   }),
 );

@@ -5,7 +5,7 @@ import {
 } from "../constants/ledgerQueries";
 import type { LedgerEntryRow } from "../types/supabase";
 import { getMonthKey, parseIsoDate, toIsoDate } from "../utils/calendar";
-import { rankDailyExpenses, type YearHeatmap } from "../utils/calendarHeatmap";
+import type { YearExpenses } from "../utils/calendarHeatmap";
 import { supabase } from "./supabase";
 
 type ExpenseRow = Pick<LedgerEntryRow, "id" | "occurred_on" | "amount">;
@@ -14,7 +14,7 @@ export async function fetchYearHeatmap(
   bookId: string,
   year: number,
   signal: AbortSignal,
-): Promise<YearHeatmap> {
+): Promise<YearExpenses> {
   const start = toIsoDate(new Date(year, 0, 1));
   const end = toIsoDate(new Date(year + 1, 0, 0));
   const months = new Map<string, Map<number, number>>();
@@ -45,5 +45,5 @@ export async function fetchYearHeatmap(
     if (data.length < pageSize) break;
     cursor = data[data.length - 1].id;
   }
-  return new Map(Array.from(months, ([key, totals]) => [key, rankDailyExpenses(totals)]));
+  return months;
 }

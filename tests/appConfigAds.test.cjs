@@ -43,11 +43,29 @@ function loadAppConfig(overrides = {}) {
   return exports.default;
 }
 
+test("photo attachments use the library without camera or microphone permissions", () => {
+  const { plugins } = loadAppConfig();
+  const [, picker] = plugins.find(([name]) => name === "expo-image-picker");
+  assert.match(picker.photosPermission, /사진 보관함/);
+  assert.equal(picker.cameraPermission, false);
+  assert.equal(picker.microphonePermission, false);
+});
+
 function loadAdConfig(androidAppId) {
   return loadAppConfig({ EXPO_PUBLIC_ADMOB_ANDROID_APP_ID: androidAppId }).plugins.find(
     (plugin) => Array.isArray(plugin) && plugin[0] === "react-native-google-mobile-ads",
   )[1];
 }
+
+test("development and production support iPhone rotation and resizable iPad windows", () => {
+  for (const APP_VARIANT of ["development", "production"]) {
+    const config = loadAppConfig({ APP_VARIANT });
+    assert.equal(config.orientation, "default");
+    assert.equal(config.ios.supportsTablet, true);
+    assert.notEqual(config.ios.requireFullScreen, true);
+    assert.notEqual(config.ios.infoPlist?.UIRequiresFullScreen, true);
+  }
+});
 
 test("Android Firebase config is scoped to the app variant and uses the runtime notification channel", () => {
   const channel = require("../src/notifications/config/androidChannel.json");

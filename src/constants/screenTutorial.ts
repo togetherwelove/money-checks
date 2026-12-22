@@ -1,5 +1,6 @@
 import type { TutorialTarget } from "../lib/tutorialTargets";
 import { AppLayout } from "./layout";
+import { AppModalOrientations } from "./modal";
 
 type Step = {
   target: TutorialTarget;
@@ -12,17 +13,17 @@ export const ScreenTutorials = {
     {
       target: "calendar",
       title: "기록할 날짜를 골라요",
-      body: "날짜를 누르면 그날의 내역이 아래에 보여요. 달력을 좌우로 넘겨 다른 달도 확인해 보세요.",
+      body: "날짜를 누르면 그날의 내역이 보여요. 달력을 좌우로 넘겨 다른 달도 확인해 보세요.",
     },
     {
       target: "append",
       title: "여기서 내역을 추가해요",
-      body: "목록 끝의 ‘내역 추가’를 누르면 선택한 날짜에 수입이나 지출을 기록할 수 있어요.",
+      body: "오른쪽 아래 ‘내역 추가’를 누르면 선택한 날짜에 수입이나 지출을 기록할 수 있어요.",
     },
     {
       target: "tabs",
       title: "다른 화면도 둘러보세요",
-      body: "왼쪽 아래 ‘오늘’로 오늘 날짜에 돌아와요. 오른쪽 아래에서 분석과 자산을 열고, 아래로 쓸어내리면 보던 날짜로 돌아와요.",
+      body: "왼쪽 아래 ‘오늘’을 누르면 오늘 날짜로 돌아와요. 그 옆에서 분석과 자산을 열고, 아래로 쓸어내리면 달력으로 돌아와요.",
     },
   ],
   "all-entries": [
@@ -106,14 +107,13 @@ export const TutorialCopy = {
   next: "다음",
   done: "확인",
   progress: (current: number, total: number) => `${total}단계 중 ${current}단계`,
-  guestEntry: "‘내역 추가’를 누르고 로그인하면 선택한 날짜로 등록 화면이 열려요.",
-  clipboardEntry:
-    "복사한 결제 내역이 보이면 눌러서 확인하세요. 평소에는 이 자리의 ‘내역 추가’로 기록해요.",
+  guestEntry: "오른쪽 아래 ‘내역 추가’를 누르고 로그인하면 선택한 날짜로 등록 화면이 열려요.",
+  clipboardEntry: "‘내역 추가’로 직접 기록하거나, 버튼 위에 있는 복사한 내역을 눌러 확인해 보세요.",
 } as const;
 
 export const TutorialUi = {
   storagePrefix: "money-checks.tutorial.v1",
-  orientations: ["portrait", "portrait-upside-down", "landscape"],
+  orientations: AppModalOrientations,
   edge: AppLayout.cardContentPadding,
   gap: AppLayout.cardGap,
   highlightPadding: AppLayout.compactGap,
@@ -121,6 +121,7 @@ export const TutorialUi = {
   highlightStroke: 2,
   dimOpacity: 0.62,
   cardWidth: 368,
+  minimumCardWidth: 240,
   cardRadius: 22,
   cardPadding: 18,
   minimumCardHeight: 168,

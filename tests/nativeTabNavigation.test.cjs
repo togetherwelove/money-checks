@@ -43,6 +43,8 @@ test("the two sheet shortcuts leave the selected day intact, and only Today chan
     heights = [];
   const header = { headerRight: () => "SearchMenu" };
   const props = {
+    entryAppend: { selectedDate: "2024-02-29", disabled: false, onAdd() {} },
+    clipboardSuggestion: jsx("Offer", {}),
     state: {
       isLoading: false,
       selectedDate: "2024-02-29",
@@ -60,6 +62,9 @@ test("the two sheet shortcuts leave the selected day intact, and only Today chan
   const home = () => state.render(() => HomeScreen(props)).props.children;
   const controls = () => home().find((node) => node?.type === "HomeActions").props;
   const actions = controls();
+  assert.equal(actions.entryAppend, props.entryAppend);
+  assert.equal(home()[1].props.clipboardSuggestion, props.clipboardSuggestion);
+  assert.equal(home()[1].props.renderTransactions().props.entryAppend, undefined);
   actions.onLayout({ nativeEvent: { layout: { height: 78 } } });
   assert.deepEqual(heights, [78]);
   for (const screen of ["charts", "assets"]) {
@@ -85,6 +90,8 @@ test("the two sheet shortcuts leave the selected day intact, and only Today chan
   assert.equal(controls().isTodaySelected, true);
   header.headerLeft().props.onPress();
   const annual = home().find((node) => node?.type === "YearCalendar");
+  assert.equal(controls().entryAppend, undefined);
+  assert.equal(home()[1].props.hidden, true);
   assert.equal(controls().isTodaySelected, false);
   let jumps = 0;
   annual.props.ref.current = { scrollToToday: () => jumps++ };

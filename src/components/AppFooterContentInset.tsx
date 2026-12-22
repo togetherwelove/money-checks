@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { BottomContentInsetContext } from "../contexts/BottomContentInsetContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FooterTabBarUi } from "../constants/menu";
+import { homeFooterInset } from "../constants/menu";
 
 export function AppFooterContentInset({
   reserveHomeActions = false,
@@ -13,10 +13,7 @@ export function AppFooterContentInset({
   const safeAreaInsets = useSafeAreaInsets();
   const contentInset = useContext(BottomContentInsetContext);
   const height =
-    (reserveHomeActions ? null : contentInset) ??
-    Math.max(safeAreaInsets.bottom, FooterTabBarUi.bottomGap) +
-      FooterTabBarUi.buttonSize +
-      FooterTabBarUi.contentBottomGap;
+    (reserveHomeActions ? null : contentInset) ?? homeFooterInset(safeAreaInsets.bottom);
 
   return <View pointerEvents="none" style={[styles.inset, { height }]} />;
 }

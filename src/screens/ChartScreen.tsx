@@ -1,6 +1,6 @@
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
-import { AppBannerAd } from "../components/AppBannerAd";
+import { AppBannerAd, BannerAdSlot } from "../components/AppBannerAd";
 import { ScreenLoadingOverlay } from "../components/ScreenLoadingOverlay";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -45,9 +45,9 @@ export function ChartScreen({
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.adSlot, reservesBannerAdSpace && styles.reservedAdSlot]}>
+      <BannerAdSlot style={[styles.adSlot, reservesBannerAdSpace && styles.reservedAdSlot]}>
         {bannerAd}
-      </View>
+      </BannerAdSlot>
       {state.currentChartMonth.scope === "all" ? (
         <ChartMonthPageContent
           onOpenReportCategoryEntries={onOpenReportCategoryEntries}

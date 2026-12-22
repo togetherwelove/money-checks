@@ -1,4 +1,5 @@
 import { AppPagerScrollBehavior } from "../../constants/scroll";
+import { CURRENT_PAGE_INDEX, useMonthPager } from "../../hooks/useMonthPager";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import { StyleSheet } from "react-native";
@@ -7,8 +8,6 @@ import PagerView from "react-native-pager-view";
 import type { ChartMonthData } from "../../hooks/ledgerScreenState/types";
 import type { OpenReportCategoryEntries } from "../../constants/allEntries";
 import { ChartMonthPageContent } from "./ChartMonthPageContent";
-
-const CURRENT_PAGE_INDEX = 1;
 
 type ChartMonthPagerProps = {
   activeBookId?: string | null;
@@ -34,6 +33,9 @@ export function ChartMonthPager({
   const currentMonthKey = currentMonth.key;
   const isFocused = useIsFocused();
   const hasUserDraggedRef = useRef(false);
+  const pager = useMonthPager(() => {
+    hasUserDraggedRef.current = false;
+  });
   const currentMonthKeyRef = useRef(currentMonthKey);
   const pendingMonthOffsetRef = useRef<-1 | 0 | 1>(0);
   const [isInteractionLocked, setIsInteractionLocked] = useState(false);
@@ -69,8 +71,8 @@ export function ChartMonthPager({
   return (
     <PagerView
       key={currentMonthKey}
+      {...pager}
       {...AppPagerScrollBehavior}
-      initialPage={CURRENT_PAGE_INDEX}
       orientation="horizontal"
       scrollEnabled={isFocused && !isInteractionLocked}
       onPageScrollStateChanged={(event) => {
@@ -111,11 +113,11 @@ export function ChartMonthPager({
 }
 
 function resolveMonthOffsetFromPageIndex(pageIndex: number): -1 | 0 | 1 {
-  if (pageIndex === 0) {
+  if (pageIndex === CURRENT_PAGE_INDEX - 1) {
     return -1;
   }
 
-  if (pageIndex === 2) {
+  if (pageIndex === CURRENT_PAGE_INDEX + 1) {
     return 1;
   }
 

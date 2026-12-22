@@ -4,8 +4,10 @@ import type * as ImagePicker from "expo-image-picker";
 import {
   ENTRY_PHOTO_COMPRESSION_QUALITY,
   ENTRY_PHOTO_MAX_PIXEL_LENGTH,
+  ENTRY_PHOTO_PICKER_QUALITY,
 } from "../constants/entryPhotos";
 import { persistEntryDraftPhoto } from "./entryComposerDraftStorage";
+import { removeCachedPhoto } from "./entryDraftPhotoFile";
 import { openImageAttachmentPicker } from "./openImageAttachmentPicker";
 
 type ImageAttachment = {
@@ -26,7 +28,7 @@ export async function pickImageAttachments(
   const result = await openImageAttachmentPicker({
     allowsMultipleSelection: true,
     mediaTypes: imageAttachmentMediaTypes,
-    quality: 0.8,
+    quality: ENTRY_PHOTO_PICKER_QUALITY,
     selectionLimit: options.selectionLimit,
   });
 
@@ -47,12 +49,12 @@ async function normalizeImageAttachment(
   });
 
   const fileName = resolveJpegFileName(asset.fileName, index);
-  const uri = await persistEntryDraftPhoto(result.uri, fileName);
-  return {
-    fileName,
-    mimeType: "image/jpeg",
-    uri,
-  };
+  try {
+    const uri = await persistEntryDraftPhoto(result.uri, fileName);
+    return { fileName, mimeType: "image/jpeg", uri };
+  } finally {
+    if (result.uri !== asset.uri) removeCachedPhoto(result.uri);
+  }
 }
 
 function buildResizeActions(asset: ImagePicker.ImagePickerAsset): Action[] {

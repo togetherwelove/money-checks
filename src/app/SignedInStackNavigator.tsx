@@ -1,6 +1,9 @@
 import { getSupportContactSheetOptions } from "./supportContactSheetOptions";
+import { calendarHeatmapSheetOptions } from "./calendarHeatmapSheetOptions";
 import { chartDetailOptions, homeSheetOptions } from "./homeSheetOptions";
 import { ChartMonthTitle } from "../components/chartScreen/ChartMonthTitle";
+import type { EntryAppendAction } from "../constants/entryAppend";
+import { layoutAppScreen } from "../components/AdaptivePage";
 import { ScreenTutorial } from "../components/tutorial/ScreenTutorial";
 import { primaryHeaderOptions } from "./primaryHeaderOptions";
 import { createThemeValue } from "../lib/appTheme";
@@ -14,6 +17,7 @@ import { Keyboard } from "react-native";
 import type { SettingsMenuLinksProps } from "../components/appSettings/SettingsMenuLinks";
 
 import { CalendarSummaryModes, type CalendarSummaryMode } from "../constants/calendarSummary";
+import type { CalendarHeatmapMode } from "../constants/calendarHeatmap";
 import type { OpenReportCategoryEntries, ReportCategoryFilter } from "../constants/allEntries";
 import { getAppColors } from "../constants/colors";
 import { AppFontSize } from "../constants/typography";
@@ -36,6 +40,7 @@ import { AllEntriesScreen } from "../screens/AllEntriesScreen";
 import { AllMenuScreen } from "../screens/AllMenuScreen";
 import { AssetsScreen } from "../screens/AssetsScreen";
 import { AppSettingsScreen } from "../screens/AppSettingsScreen";
+import { CalendarHeatmapScreen } from "../screens/CalendarHeatmapScreen";
 import { ChartScreen } from "../screens/ChartScreen";
 import { HelpFaqScreen } from "../screens/HelpFaqScreen";
 import { HelpScreen } from "../screens/HelpScreen";
@@ -73,8 +78,8 @@ const getSignedInStackScreenOptions = createThemeValue(
 export type SignedInStackNavigatorProps = {
   tutorialSheet?: HomeSheetScreen;
   headerActions: ReactElement;
-  entryAppend: ReactNode;
-  isClipboardSuggestionVisible: boolean;
+  entryAppend: EntryAppendAction;
+  clipboardSuggestion: ReactNode;
   menuSections: SettingsMenuLinksProps["sections"];
   onSelectMenuItem: SettingsMenuLinksProps["onSelect"];
   renderLedgerBooks: () => ReactNode;
@@ -87,7 +92,7 @@ export type SignedInStackNavigatorProps = {
   calendarSummaryBaseDay: number | null;
   calendarSummaryMode: CalendarSummaryMode;
   hasAvailablePlusPackage: boolean;
-  isCalendarHeatmapEnabled: boolean;
+  calendarHeatmapMode: CalendarHeatmapMode;
   isPlusActive: boolean;
   ledgerState: LedgerScreenState;
   notificationPreferenceGroups: NotificationPreferenceGroup[];
@@ -104,7 +109,6 @@ export type SignedInStackNavigatorProps = {
   onAddFrequentEntry?: (entry: LedgerEntry) => void;
   onDuplicateEntry: (entry: LedgerEntry) => void;
   onEditSelectedEntryFromCalendar: (entry: LedgerEntry) => void;
-  onOpenSubscription: () => void;
   onOpenReportCategoryEntries: OpenReportCategoryEntries;
   onOpenAdTrackingSettings: () => void;
   onOpenSubscriptionManagement: () => Promise<void>;
@@ -115,7 +119,7 @@ export type SignedInStackNavigatorProps = {
   onRestorePurchases: () => Promise<void>;
   onSelectCalendarDate: (isoDate: string) => void;
   onPrepayInstallmentEntry: InstallmentPrepaymentHandler;
-  onToggleCalendarHeatmap: (isEnabled: boolean) => void;
+  onChangeCalendarHeatmap: (mode: CalendarHeatmapMode) => void;
   onToggleNotificationPreference: (
     eventTypes: NotificationEventType | readonly NotificationEventType[],
     enabled: boolean,
@@ -137,7 +141,7 @@ export function SignedInStackNavigator({
   tutorialSheet,
   headerActions,
   entryAppend,
-  isClipboardSuggestionVisible,
+  clipboardSuggestion,
   menuSections,
   onSelectMenuItem,
   renderLedgerBooks,
@@ -150,7 +154,7 @@ export function SignedInStackNavigator({
   calendarSummaryBaseDay,
   calendarSummaryMode,
   hasAvailablePlusPackage,
-  isCalendarHeatmapEnabled,
+  calendarHeatmapMode,
   isPlusActive,
   ledgerState,
   notificationPreferenceGroups,
@@ -168,7 +172,6 @@ export function SignedInStackNavigator({
   onDuplicateEntry,
   onEditSelectedEntryFromCalendar,
   onOpenAdTrackingSettings,
-  onOpenSubscription,
   onOpenReportCategoryEntries,
   onOpenSubscriptionManagement,
   onPurchaseSupportPackage,
@@ -178,7 +181,7 @@ export function SignedInStackNavigator({
   onRestorePurchases,
   onSelectCalendarDate,
   onPrepayInstallmentEntry,
-  onToggleCalendarHeatmap,
+  onChangeCalendarHeatmap,
   onToggleNotificationPreference,
   plusPriceLabel,
   renderScreenTitle,
@@ -200,7 +203,7 @@ export function SignedInStackNavigator({
       activeBook={ledgerState.activeBook}
       currentUserId={userId}
       reportCategoryFilter={filter}
-      entryAppend={isClipboardSuggestionVisible ? entryAppend : null}
+      clipboardSuggestion={clipboardSuggestion}
       onDeleteEntry={onDeleteSelectedEntry}
       onAddFrequentEntry={onAddFrequentEntry}
       onDuplicateEntry={onDuplicateEntry}
@@ -213,6 +216,7 @@ export function SignedInStackNavigator({
   return (
     <Stack.Navigator
       initialRouteName="calendar"
+      screenLayout={layoutAppScreen}
       screenListeners={{
         transitionStart: (event) => {
           if (event.data.closing) Keyboard.dismiss();
@@ -263,10 +267,11 @@ export function SignedInStackNavigator({
               } else navigation.navigate("assets");
             }}
             setHeaderOptions={navigation.setOptions}
+            clipboardSuggestion={clipboardSuggestion}
             entryAppend={entryAppend}
             calendarSummaryMode={calendarSummaryMode}
             calendarSummaryBaseDay={calendarSummaryBaseDay}
-            isCalendarHeatmapEnabled={isCalendarHeatmapEnabled}
+            calendarHeatmapMode={calendarHeatmapMode}
             onDeleteSelectedEntry={onDeleteSelectedEntry}
             onAddFrequentEntry={onAddFrequentEntry}
             onDuplicateEntry={onDuplicateEntry}
@@ -371,16 +376,29 @@ export function SignedInStackNavigator({
         )}
       </Stack.Screen>
       <Stack.Screen name="app-settings">
-        {() => (
+        {({ navigation }) => (
           <AppSettingsScreen
             calendarSummaryBaseDay={calendarSummaryBaseDay}
             calendarSummaryMode={calendarSummaryMode}
-            isCalendarHeatmapEnabled={isCalendarHeatmapEnabled}
+            calendarHeatmapMode={calendarHeatmapMode}
             onChangeCalendarSummaryBaseDay={onChangeCalendarSummaryBaseDay}
-            isPlusActive={isPlusActive}
-            onOpenSubscription={onOpenSubscription}
-            onToggleCalendarHeatmap={onToggleCalendarHeatmap}
+            onOpenCalendarHeatmap={() => {
+              if (!disabled && navigation.isFocused()) navigation.navigate("calendar-heatmap");
+            }}
             screenTitle={null}
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen
+        name="calendar-heatmap"
+        options={({ navigation }) => calendarHeatmapSheetOptions(navigation.goBack)}
+      >
+        {({ navigation }) => (
+          <CalendarHeatmapScreen
+            navigation={navigation}
+            isPlusActive={isPlusActive}
+            mode={calendarHeatmapMode}
+            onChange={onChangeCalendarHeatmap}
           />
         )}
       </Stack.Screen>

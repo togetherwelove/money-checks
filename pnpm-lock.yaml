@@ -5,6 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@jusev/react-native-fold@0.3.1':
+    hash: d4540522d1474fca34832382ccbebddc7f21933ae4954dd161cb576fc92d1023
+    path: patches/@jusev__react-native-fold@0.3.1.patch
   '@react-native-menu/menu@2.0.0':
     hash: 7fa579cc5399829ac1b360670a60a0297ee768dff74bdad427021075aad85935
     path: patches/@react-native-menu__menu@2.0.0.patch
@@ -34,6 +37,9 @@ importers:
       '@hcaptcha/react-native-hcaptcha':
         specifier: ^4.0.0
         version: 4.0.0(react-native-webview@14.0.1(react-native@0.88.2(patch_hash=4288d544772b0393704d22a95d0329b7770f05e75226f1868f18676b179399fe)(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(patch_hash=4288d544772b0393704d22a95d0329b7770f05e75226f1868f18676b179399fe)(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      '@jusev/react-native-fold':
+        specifier: 0.3.1
+        version: 0.3.1(patch_hash=d4540522d1474fca34832382ccbebddc7f21933ae4954dd161cb576fc92d1023)(react-native@0.88.2(patch_hash=4288d544772b0393704d22a95d0329b7770f05e75226f1868f18676b179399fe)(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@react-native-community/datetimepicker':
         specifier: 9.2.1
         version: 9.2.1(expo@58.1.4)(react-native@0.88.2(patch_hash=4288d544772b0393704d22a95d0329b7770f05e75226f1868f18676b179399fe)(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -964,6 +970,12 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@jusev/react-native-fold@0.3.1':
+    resolution: {integrity: sha512-bmsR7fMN7vVviaT4WF5En824mLGnvwDkEnYmaC/6RCN8GQrj9bl/zu/YLnoVPp5R+C6L3/kE66gd+wYvep95Hw==}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
 
   '@noxcturnal/noxcturnal-darwin-arm64@0.2.3':
     resolution: {integrity: sha512-dgsKMmPAQ4NNmQm008jPRRQ5TB4s6s4CpQSJi9G2s+0DutGZLkpTqsmJIKZXWFzFnxZidkVkHwtKlMF3awXU0w==}
@@ -4156,6 +4168,11 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
+
+  '@jusev/react-native-fold@0.3.1(patch_hash=d4540522d1474fca34832382ccbebddc7f21933ae4954dd161cb576fc92d1023)(react-native@0.88.2(patch_hash=4288d544772b0393704d22a95d0329b7770f05e75226f1868f18676b179399fe)(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
+    dependencies:
+      react: 19.3.0
+      react-native: 0.88.2(patch_hash=4288d544772b0393704d22a95d0329b7770f05e75226f1868f18676b179399fe)(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.0)(react@19.3.0)
 
   '@noxcturnal/noxcturnal-darwin-arm64@0.2.3':
     optional: true

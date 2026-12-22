@@ -4,7 +4,8 @@ import { useAppTheme } from "./hooks/useAppTheme";
 import { addFrequentEntry } from "./lib/frequentEntries";
 import { appStorage as frequentEntryStorage } from "./lib/appStorage";
 import { FrequentEntryCopy } from "./constants/frequentEntries";
-import { LedgerEntryAppendRow } from "./components/LedgerEntryAppendRow";
+import { LedgerClipboardSuggestion } from "./components/LedgerClipboardSuggestion";
+import { EntryComposerCopy } from "./constants/entryComposer";
 import { useTrackedTask } from "./hooks/useTrackedTask";
 import {
   resolveLedgerSaveErrorMessage,
@@ -25,7 +26,9 @@ import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Keyboard, StatusBar, StyleSheet, View } from "react-native";
 import { RootSiblingParent } from "react-native-root-siblings";
-import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppWindowProvider } from "./contexts/AppWindow";
+import { AdaptivePage } from "./components/AdaptivePage";
 import { navigateToSingleInstanceStackScreen } from "./app/navigateToStackScreen";
 import { useSheetTransition } from "./hooks/useSheetTransition";
 import { LedgerBooksScreen } from "./screens/LedgerBooksScreen";
@@ -147,7 +150,7 @@ export default function App() {
   const onSignedOutLayout = useDismissStartupSplash(!isLoading && (!session || !!recovery.start));
 
   return (
-    <SafeAreaProvider>
+    <AppWindowProvider>
       <View style={styles.gestureRoot}>
         <RootSiblingParent>
           {isLoading ? (
@@ -210,7 +213,7 @@ export default function App() {
           )}
         </RootSiblingParent>
       </View>
-    </SafeAreaProvider>
+    </AppWindowProvider>
   );
 }
 
@@ -227,8 +230,8 @@ function SignedOutAppShell({
     <View onLayout={onLayout} style={styles.container}>
       <StatusBar barStyle={colorScheme === "dark" ? "light-content" : "dark-content"} />
       <SafeAreaView edges={["top"]} style={styles.signedOutSafeArea} />
-      <SafeAreaView edges={["left", "right"]} style={styles.signedOutBodySafeArea}>
-        <View style={styles.signedOutBody}>{children}</View>
+      <SafeAreaView edges={["left", "right", "bottom"]} style={styles.signedOutBodySafeArea}>
+        <AdaptivePage size="form">{children}</AdaptivePage>
       </SafeAreaView>
     </View>
   );
@@ -270,11 +273,9 @@ function SignedInApp({
   const fallbackDisplayName = metadataDisplayName || (authProvider === "apple" ? "사용자" : "");
   const accountProviderLabel = resolveSessionAuthProviderLabel(session);
   const notifications = useLedgerNotifications(session.user.id);
-  const calendarHeatmapSetting = useCalendarHeatmapSetting();
   const calendarSummaryModeSetting = useCalendarSummaryModeSetting();
   const subscription = useSubscriptionPlan(session.user.id);
-  const isCalendarHeatmapEnabled =
-    subscription.isPlusActive && calendarHeatmapSetting.isCalendarHeatmapEnabled;
+  const calendarHeatmapSetting = useCalendarHeatmapSetting(subscription.isPlusActive);
   const shouldServeAdMobAds =
     !subscription.isLoading && subscription.currentTier === SubscriptionTiers.free;
   const {
@@ -405,6 +406,10 @@ function SignedInApp({
 
   const entrySaveInProgress = useRef(false);
 
+  const handleOpenSubscription = useCallback(() => {
+    navigateToStackScreen("subscription");
+  }, [navigateToStackScreen]);
+
   const {
     clipboardSuggestionDraft,
     handleOpenEntryFromCalendar,
@@ -422,9 +427,6 @@ function SignedInApp({
     setIsComposerVisible,
   });
 
-  const isClipboardSuggestionVisible = Boolean(
-    clipboardSuggestionDraft && isSignedInInteractionReady && !isLedgerSheetPresented,
-  );
   const isReportPickerOpen = Boolean(
     annualReport.periodSelection || annualReport.customRangeDraft?.isOpen,
   );
@@ -441,10 +443,6 @@ function SignedInApp({
     onOpenEntry: navigateToEntryFromCalendar,
   });
 
-  const handleOpenEntry = handleOpenEntryFromCalendar;
-  const handleOpenSubscription = useCallback(() => {
-    navigateToStackScreen("subscription");
-  }, [navigateToStackScreen]);
   const headerBadges = useMemo(() => {
     return resolveHeaderBadgeScreens(notificationBadges.snapshot);
   }, [notificationBadges.snapshot]);
@@ -789,6 +787,10 @@ function SignedInApp({
     hasSettledInitialAdTrackingPermission &&
     (!notifications.isSupported || authOnboarding.hasCompletedPermissionOnboarding);
   const canAddEntry = Boolean(ledgerState.activeBook) && !ledgerState.isReadOnlyDueToPlanLimit;
+  const visibleClipboardDraft =
+    isSignedInInteractionReady && canAddEntry && !isLedgerSheetPresented
+      ? clipboardSuggestionDraft
+      : null;
   const isEntryStartupReady = isSignedInInteractionReady && isNavigationMounted && canAddEntry;
   const canShowGuide =
     isScreenReady &&
@@ -904,34 +906,28 @@ function SignedInApp({
                       />
                     }
                     onFooterHeightChange={setFooterHeight}
-                    isClipboardSuggestionVisible={isClipboardSuggestionVisible}
-                    entryAppend={
-                      <LedgerEntryAppendRow
-                        selectedDate={ledgerState.selectedDate}
-                        disabled={
-                          !isSignedInInteractionReady ||
-                          ledgerState.isReadOnlyDueToPlanLimit ||
-                          !ledgerState.activeBook
-                        }
-                        unavailableReason={
-                          ledgerState.isLoading || ledgerState.isBusy
-                            ? undefined
-                            : !ledgerState.activeBook
-                              ? "no-book"
-                              : ledgerState.isReadOnlyDueToPlanLimit
-                                ? "read-only"
-                                : undefined
-                        }
-                        clipboardDraft={
-                          isClipboardSuggestionVisible ? clipboardSuggestionDraft : null
-                        }
-                        onAdd={() => {
-                          void handleOpenEntry();
-                        }}
-                        onApplyClipboard={handleApplyClipboardSuggestion}
-                        onDismissClipboard={handleDismissClipboardSuggestion}
-                      />
+                    clipboardSuggestion={
+                      visibleClipboardDraft && (
+                        <LedgerClipboardSuggestion
+                          draft={visibleClipboardDraft}
+                          selectedDate={ledgerState.selectedDate}
+                          onReview={handleApplyClipboardSuggestion}
+                          onDismiss={handleDismissClipboardSuggestion}
+                        />
+                      )
                     }
+                    entryAppend={{
+                      selectedDate: ledgerState.selectedDate,
+                      disabled: !isSignedInInteractionReady || !canAddEntry,
+                      hintLabel: !isSignedInInteractionReady
+                        ? EntryComposerCopy.loading
+                        : !ledgerState.activeBook
+                          ? EntryComposerCopy.selectBookHint
+                          : ledgerState.isReadOnlyDueToPlanLimit
+                            ? EntryComposerCopy.unavailable
+                            : undefined,
+                      onAdd: handleOpenEntryFromCalendar,
+                    }}
                     accountProviderLabel={accountProviderLabel}
                     adTrackingPermissionState={adTrackingPermissionState}
                     calendarSummaryBaseDay={calendarSummaryModeSetting.calendarSummaryBaseDay}
@@ -939,7 +935,7 @@ function SignedInApp({
                     email={session.user.email ?? ""}
                     fallbackDisplayName={fallbackDisplayName}
                     hasAvailablePlusPackage={subscription.hasAvailablePlusPackage}
-                    isCalendarHeatmapEnabled={isCalendarHeatmapEnabled}
+                    calendarHeatmapMode={calendarHeatmapSetting.mode}
                     isPlusActive={subscription.isPlusActive}
                     ledgerState={ledgerState}
                     notificationPreferenceGroups={notifications.preferenceGroups}
@@ -974,7 +970,6 @@ function SignedInApp({
                     }}
                     onDuplicateEntry={handleDuplicateEntry}
                     onOpenAdTrackingSettings={handleOpenAdTrackingSettings}
-                    onOpenSubscription={handleOpenSubscription}
                     onOpenReportCategoryEntries={(categories, entryType, dateRange, members) => {
                       const bookId = ledgerState.activeBook?.id;
                       if (
@@ -1002,7 +997,7 @@ function SignedInApp({
                     onRestorePurchases={handleRestorePurchases}
                     onSelectCalendarDate={ledgerState.handleSelectDate}
                     onPrepayInstallmentEntry={handlePrepayInstallmentEntry}
-                    onToggleCalendarHeatmap={calendarHeatmapSetting.updateCalendarHeatmapEnabled}
+                    onChangeCalendarHeatmap={calendarHeatmapSetting.updateMode}
                     onToggleNotificationPreference={notifications.updatePreference}
                     plusPriceLabel={subscription.plusPriceLabel}
                     renderScreenTitle={renderScreenTitle}
@@ -1050,7 +1045,7 @@ function SignedInApp({
                 key={currentScreen}
                 screen={currentScreen}
                 footerHeight={currentScreen === "calendar" ? footerHeight : 0}
-                clipboard={isClipboardSuggestionVisible}
+                clipboard={Boolean(visibleClipboardDraft)}
                 canAdd={canAddEntry}
                 canCopy={Boolean(ledgerState.activeBook?.shareCode)}
               />
@@ -1163,10 +1158,6 @@ const getStyles = createThemeValue(() =>
       backgroundColor: getAppColors().screenBackground,
     },
     signedOutBodySafeArea: {
-      flex: 1,
-      backgroundColor: getAppColors().screenBackground,
-    },
-    signedOutBody: {
       flex: 1,
       backgroundColor: getAppColors().screenBackground,
     },

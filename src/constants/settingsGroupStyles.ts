@@ -29,6 +29,7 @@ export const SettingsGroupDesign = {
   rowMinHeight: SINGLE_LINE_CONTENT_HEIGHT,
   disabledOpacity: 0.64,
   iconSize: 22,
+  chevronSize: 18,
   contentGap: 14,
   textGap: 4,
   sectionGap: 28,
@@ -103,8 +104,7 @@ export const getSettingsGroupStyles = createThemeValue(() => {
       paddingHorizontal: SettingsGroupDesign.horizontalPadding,
       paddingVertical: SettingsGroupDesign.singleLineFieldVerticalPadding,
     },
-    innerDivider: divider,
-    divider: { ...divider, marginStart: SettingsGroupDesign.horizontalPadding },
+    divider,
     body: {
       paddingHorizontal: SettingsGroupDesign.horizontalPadding,
       paddingVertical: SettingsGroupDesign.verticalPadding,
@@ -140,7 +140,7 @@ export const getSettingsGroupStyles = createThemeValue(() => {
       gap: SettingsGroupDesign.textGap,
     },
     content: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: SettingsGroupDesign.textGap },
-    valueRow: { flexWrap: "wrap", rowGap: SettingsGroupDesign.textGap },
+    valueRow: { flexWrap: "wrap", alignContent: "center", rowGap: SettingsGroupDesign.textGap },
     valueAction: { ...SettingValueActionStyle, flexShrink: 1, minWidth: 0, marginStart: "auto" },
     value: {
       flexShrink: 1,

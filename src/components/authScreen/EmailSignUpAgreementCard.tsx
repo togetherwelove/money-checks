@@ -35,7 +35,7 @@ export function EmailSignUpAgreementCard({
         label={copy.agreementAllLabel}
         onPress={agreements.toggleAll}
       />
-      <View accessible={false} style={getSettingsGroupStyles().innerDivider} />
+      <View accessible={false} style={getSettingsGroupStyles().divider} />
       <AgreementRow
         checked={agreements.terms}
         label={copy.agreementTermsLabel}

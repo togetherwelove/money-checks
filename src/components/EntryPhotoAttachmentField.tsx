@@ -4,7 +4,6 @@ import { ComposerBlockingModal as Modal } from "./ComposerBlockingModal";
 import { PhotoAttachmentCopy, PhotoAttachmentUi } from "../constants/photoAttachments";
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getAppColors } from "../constants/colors";
 import { AppLayout } from "../constants/layout";
@@ -36,7 +35,6 @@ export function EntryPhotoAttachmentField({
   const styles = getStyles();
   useAppTheme();
   const [previewAttachmentUri, setPreviewAttachmentUri] = useState<string | null>(null);
-  const insets = useSafeAreaInsets();
 
   return (
     <>
@@ -75,15 +73,7 @@ export function EntryPhotoAttachmentField({
               <Image source={{ uri: previewAttachmentUri }} style={styles.previewImage} />
             ) : null}
           </Pressable>
-          <View
-            style={[
-              styles.previewClose,
-              {
-                top: insets.top + AppLayout.screenPadding,
-                right: insets.right + AppLayout.screenPadding,
-              },
-            ]}
-          >
+          <View style={styles.previewClose}>
             <ModalCloseButton onPress={() => setPreviewAttachmentUri(null)} />
           </View>
         </View>
@@ -111,6 +101,8 @@ const getStyles = createThemeValue(() =>
     },
     previewClose: {
       position: "absolute",
+      top: AppLayout.screenPadding,
+      right: AppLayout.screenPadding,
       backgroundColor: getAppColors().surface,
       borderRadius: ModalCloseButtonUi.touchSize / 2,
     },
@@ -119,7 +111,6 @@ const getStyles = createThemeValue(() =>
       alignItems: "center",
       justifyContent: "center",
       padding: ENTRY_PHOTO_PREVIEW_PADDING,
-      backgroundColor: getAppColors().overlay,
     },
     previewImage: {
       width: "100%",

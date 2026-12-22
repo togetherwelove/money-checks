@@ -2,6 +2,7 @@ import type { LedgerAppScreen } from "../types/app";
 import { HelpCopy } from "../constants/help";
 import { AppMessages } from "../constants/messages";
 import { AssetCopy } from "../constants/assets";
+import { AppSettingsCopy } from "../constants/appSettings";
 
 export const AppScreenLabels: Record<LedgerAppScreen, string> = {
   assets: AssetCopy.title,
@@ -9,6 +10,7 @@ export const AppScreenLabels: Record<LedgerAppScreen, string> = {
   "all-entries": "전체 내역",
   "all-menu": "메뉴",
   "app-settings": "화면·표시 설정",
+  "calendar-heatmap": AppSettingsCopy.heatmapTitle,
   calendar: AppMessages.calendarTab,
   charts: AppMessages.chartScreenTitle,
   "contact-support": "개발자 문의",

@@ -17,10 +17,13 @@ import {
   type ViewInstance,
   ScrollView,
 } from "react-native";
+import type { CalendarHeatmapMode } from "../../constants/calendarHeatmap";
 import { getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
 import { YearCalendarUi as Ui } from "../../constants/yearCalendar";
 import { useAppTheme } from "../../hooks/useAppTheme";
+import { useResponsiveFrame } from "../../hooks/useResponsiveFrame";
+import { singlePanePadding } from "../../utils/windowDivision";
 import { useYearCalendarHeatmap, type YearHeatmapSource } from "../../hooks/useYearCalendarHeatmap";
 import { useYearCalendarWindow } from "../../hooks/useYearCalendarWindow";
 import { useYearCalendarZoom } from "../../hooks/useYearCalendarZoom";
@@ -36,6 +39,7 @@ type Props = {
   ref?: Ref<HomeYearCalendarHandle>;
   initialMonth: Date;
   heatmap: YearHeatmapSource | null;
+  heatmapMode: CalendarHeatmapMode;
   monthRef: RefObject<ViewInstance | null>;
   todayIsoDate: string;
   onListLayout: () => void;
@@ -47,6 +51,7 @@ export function HomeYearCalendar({
   ref,
   initialMonth,
   heatmap,
+  heatmapMode,
   monthRef,
   todayIsoDate,
   onListLayout,
@@ -63,6 +68,7 @@ export function HomeYearCalendar({
   const visibleYear = list?.visibleYear ?? initialMonth.getFullYear();
   const [heatmapYear, setHeatmapYear] = useState(visibleYear);
   const viewport = useRef<ViewInstance>(null);
+  const screen = useResponsiveFrame();
   const exiting = useRef(false);
   const { styleForYear, closing, setExit, reduceMotion } = useYearCalendarZoom(
     grid,
@@ -70,7 +76,7 @@ export function HomeYearCalendar({
     onClose,
   );
   const yearSettled = visibleYear === heatmapYear;
-  const levels = useYearCalendarHeatmap(heatmapYear, heatmap, focused && !closing && yearSettled);
+  const expenses = useYearCalendarHeatmap(heatmapYear, heatmap, focused && !closing && yearSettled);
   useEffect(() => {
     if (!heatmap || !focused || closing || visibleYear === heatmapYear) return;
     const timer = setTimeout(() => setHeatmapYear(visibleYear), Ui.heatmapDelayMs);
@@ -110,9 +116,11 @@ export function HomeYearCalendar({
 
   return (
     <View
+      ref={screen.ref}
+      onLayout={screen.fold ? screen.onLayout : undefined}
       onAccessibilityEscape={() => finish()}
       pointerEvents={closing ? "none" : "auto"}
-      style={styles.screen}
+      style={screen.division ? [styles.screen, singlePanePadding(screen.division)] : styles.screen}
     >
       <View
         ref={viewport}
@@ -162,7 +170,8 @@ export function HomeYearCalendar({
                   <Animated.View style={[styles.content, styleForYear?.(year)]}>
                     <YearCalendarSection
                       year={year}
-                      heatmap={yearSettled && year === visibleYear ? levels : undefined}
+                      heatmap={yearSettled && year === visibleYear ? expenses : undefined}
+                      heatmapMode={heatmapMode}
                       grid={list.grid}
                       today={today}
                       onSelectMonth={finish}

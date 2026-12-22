@@ -29,17 +29,19 @@ test("income stays on the first line and expenses stay on the second even withou
     ],
     date,
   );
-  const [week] = MonthCalendar({ days, selectedDate: date });
-  const firstDays = Array.from(week.slice(0, 4), ([number, lines]) => [
-    number,
-    ...lines.map((line) => line.trim()),
-  ]);
-  assert.deepEqual(firstDays, [
-    ["1", "", "-100"],
-    ["2", "+100", ""],
-    ["3", "+200", "-100"],
-    ["4", "", ""],
-  ]);
+  for (const heatmapMode of ["off", "highlight", "background"]) {
+    const [week] = MonthCalendar({ days, selectedDate: date, heatmapMode });
+    const firstDays = Array.from(week.slice(0, 4), ([, content]) => {
+      const [[, header], lines] = content;
+      return [header, ...lines.map((line) => line.trim())];
+    });
+    assert.deepEqual(firstDays, [
+      ["1", "", "-100"],
+      ["2", "+100", ""],
+      ["3", "+200", "-100"],
+      ["4", "", ""],
+    ]);
+  }
 });
 
 test("four to six weeks reserve a consistent compact height and scale with the text", () => {

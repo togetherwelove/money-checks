@@ -1,22 +1,26 @@
-import { useState } from "react";
-
+import { useCallback, useState } from "react";
 import {
-  readCalendarHeatmapEnabled,
-  writeCalendarHeatmapEnabled,
-} from "../lib/calendarHeatmapSettings";
+  type CalendarHeatmapMode,
+  CalendarHeatmapModes,
+  canApplyCalendarHeatmap,
+} from "../constants/calendarHeatmap";
+import { readCalendarHeatmapMode, writeCalendarHeatmapMode } from "../lib/calendarHeatmapSettings";
 
-export function useCalendarHeatmapSetting() {
-  const [isCalendarHeatmapEnabled, setIsCalendarHeatmapEnabled] = useState(
-    readCalendarHeatmapEnabled,
+export function useCalendarHeatmapSetting(isPlusActive: boolean) {
+  const [savedMode, setSavedMode] = useState(readCalendarHeatmapMode);
+  // Keep the preference intact while access is loading or the subscription is inactive.
+  const mode = canApplyCalendarHeatmap(savedMode, isPlusActive)
+    ? savedMode
+    : CalendarHeatmapModes.highlight;
+
+  const updateMode = useCallback(
+    (next: CalendarHeatmapMode) => {
+      if (!canApplyCalendarHeatmap(next, isPlusActive)) return;
+      writeCalendarHeatmapMode(next);
+      setSavedMode(next);
+    },
+    [isPlusActive],
   );
 
-  const updateCalendarHeatmapEnabled = (isEnabled: boolean) => {
-    setIsCalendarHeatmapEnabled(isEnabled);
-    writeCalendarHeatmapEnabled(isEnabled);
-  };
-
-  return {
-    isCalendarHeatmapEnabled,
-    updateCalendarHeatmapEnabled,
-  };
+  return { mode, updateMode };
 }

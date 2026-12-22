@@ -18,6 +18,7 @@ export const SystemIcons = {
   navigation: "location",
   percent: "percent",
   "plus-circle": "plus.circle",
+  "plus-circle-fill": "plus.circle.fill",
   repeat: "repeat",
   "refresh-cw": "arrow.clockwise",
   "rotate-ccw": "arrow.counterclockwise",

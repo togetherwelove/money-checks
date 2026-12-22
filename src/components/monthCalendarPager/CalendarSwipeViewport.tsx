@@ -2,11 +2,11 @@ import { useLayoutEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import PagerView from "react-native-pager-view";
 import { AppPagerScrollBehavior } from "../../constants/scroll";
+import { CURRENT_PAGE_INDEX, useMonthPager } from "../../hooks/useMonthPager";
 import type { MonthCalendarPagerProps } from "./monthCalendarPagerTypes";
 import type { MonthPage } from "./monthCalendarPagerUtils";
 import { MonthCalendarSection } from "./MonthCalendarSection";
 
-const CURRENT_PAGE_INDEX = 1;
 const PAGE_SLOTS = ["previous", "current", "next"] as const;
 
 type Props = MonthCalendarPagerProps & {
@@ -19,10 +19,13 @@ type Props = MonthCalendarPagerProps & {
 
 export function CalendarSwipeViewport(props: Props) {
   const { active, geometryKey, resetRevision, pages } = props;
-  const pagerRef = useRef<PagerView>(null);
   const userDragged = useRef(false);
   const pendingSwipe = useRef(false);
-  const pagePosition = useRef(CURRENT_PAGE_INDEX);
+  const pagePosition = useRef<number>(CURRENT_PAGE_INDEX);
+  const pager = useMonthPager(() => {
+    userDragged.current = false;
+    pagePosition.current = CURRENT_PAGE_INDEX;
+  });
   const previousLifecycle = useRef({ active, resetRevision });
   const currentProps = useRef(props);
   currentProps.current = props;
@@ -41,7 +44,7 @@ export function CalendarSwipeViewport(props: Props) {
     userDragged.current = false;
     pendingSwipe.current = false;
     pagePosition.current = CURRENT_PAGE_INDEX;
-    if (needsRecenter) pagerRef.current?.setPageWithoutAnimation(CURRENT_PAGE_INDEX);
+    if (needsRecenter) pager.ref.current?.setPageWithoutAnimation(CURRENT_PAGE_INDEX);
   }, [active, geometryKey, resetRevision]);
 
   const canInteract = () =>
@@ -60,9 +63,8 @@ export function CalendarSwipeViewport(props: Props) {
   return (
     <PagerView
       key={currentPage.key}
-      ref={pagerRef}
+      {...pager}
       {...AppPagerScrollBehavior}
-      initialPage={CURRENT_PAGE_INDEX}
       orientation="horizontal"
       scrollEnabled={active}
       style={[styles.viewport, { height: currentPage.height }]}
@@ -90,10 +92,11 @@ export function CalendarSwipeViewport(props: Props) {
         >
           <MonthCalendarSection
             page={page}
-            isCalendarHeatmapEnabled={props.isCalendarHeatmapEnabled}
+            heatmapMode={props.heatmapMode}
             isReadOnlyDueToPlanLimit={props.isReadOnlyDueToPlanLimit ?? false}
             onCalendarHeightChange={props.onHeightChange}
             selectedDate={props.selectedDate}
+            selectedWeekRef={index === CURRENT_PAGE_INDEX ? props.selectedWeekRef : undefined}
             onSelectDate={(date) => {
               if (
                 canInteract() &&

@@ -7,10 +7,10 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ActionButton } from "../components/ActionButton";
 import { AppNativeHeaderTitle } from "../components/AppNativeHeaderTitle";
-import { LedgerEntryAppendRow } from "../components/LedgerEntryAppendRow";
 import { PrimaryHeaderActions } from "../components/PrimaryHeaderActions";
 import { ScreenTutorial } from "../components/tutorial/ScreenTutorial";
 import { CalendarSummaryModes } from "../constants/calendarSummary";
+import { CalendarHeatmapModes } from "../constants/calendarHeatmap";
 import { getAppColors } from "../constants/colors";
 import { GuestCopy } from "../constants/guest";
 import { AppLayout } from "../constants/layout";
@@ -19,6 +19,7 @@ import { ExpenseTextColorProvider } from "../contexts/ExpenseTextColorContext";
 import { useGuestHomeState } from "../hooks/useGuestHomeState";
 import { getAppScreenLabel } from "../lib/appScreenLabels";
 import { HomeScreen } from "../screens/HomeScreen";
+import { layoutAppScreen } from "../components/AdaptivePage";
 import { homeSheetOptions } from "./homeSheetOptions";
 import { primaryHeaderOptions } from "./primaryHeaderOptions";
 import type { HomeSheetScreen } from "./signedInNavigation";
@@ -45,6 +46,7 @@ export function GuestApp(props: Props) {
       <NavigationContainer theme={getAppNavigationTheme()}>
         <Stack.Navigator
           initialRouteName="calendar"
+          screenLayout={layoutAppScreen}
           screenOptions={{
             headerTitleAlign: "center",
             headerShadowVisible: false,
@@ -64,24 +66,19 @@ export function GuestApp(props: Props) {
                   onOpenSheet={(screen) => navigation.navigate(screen)}
                   state={state}
                   calendarSummaryMode={CalendarSummaryModes.monthly}
-                  isCalendarHeatmapEnabled={false}
+                  calendarHeatmapMode={CalendarHeatmapModes.off}
                   showsBannerAd={false}
                   onSelectCalendarDate={props.onSelectDate}
                   onDeleteSelectedEntry={ignoreAsync}
                   onDuplicateEntry={ignore}
                   onEditSelectedEntry={ignore}
                   onPrepayInstallmentEntry={ignoreAsync}
-                  entryAppend={
-                    <LedgerEntryAppendRow
-                      selectedDate={props.selectedDate}
-                      disabled={false}
-                      hintLabel={GuestCopy.entryHint}
-                      clipboardDraft={null}
-                      onAdd={props.onRegister}
-                      onApplyClipboard={ignore}
-                      onDismissClipboard={ignore}
-                    />
-                  }
+                  entryAppend={{
+                    selectedDate: props.selectedDate,
+                    disabled: false,
+                    hintLabel: GuestCopy.entryHint,
+                    onAdd: props.onRegister,
+                  }}
                 />
                 <ScreenTutorial screen="calendar" guest footerHeight={footerHeight} />
               </>

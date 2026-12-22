@@ -25,7 +25,7 @@ function preferences() {
   return { h, calls, load, render };
 }
 
-test("Android settings open a full row selector and preserve the day dialog and paid heatmap gate", () => {
+test("Android settings open a full row selector, the day dialog and free expense highlights", () => {
   const { h, calls, load, render } = preferences();
   const { AppSettingsScreen } = load("src/screens/AppSettingsScreen.tsx");
   const { AppSettingsCopy } = load("src/constants/appSettings.ts");
@@ -33,11 +33,9 @@ test("Android settings open a full row selector and preserve the day dialog and 
   const props = {
     calendarSummaryMode: CalendarSummaryModes.selectedMonth,
     calendarSummaryBaseDay: null,
-    isPlusActive: false,
-    isCalendarHeatmapEnabled: true,
+    calendarHeatmapMode: "highlight",
     onChangeCalendarSummaryBaseDay: (day) => calls.push(day),
-    onToggleCalendarHeatmap: (value) => calls.push(value),
-    onOpenSubscription: () => calls.push("subscribe"),
+    onOpenCalendarHeatmap: () => calls.push("heatmap"),
   };
   const read = () => render(AppSettingsScreen, props);
   const all = read();
@@ -67,17 +65,14 @@ test("Android settings open a full row selector and preserve the day dialog and 
   dayRow.props.onPress();
   dialog().onSelect(15);
   assert.equal(dialog().isOpen, false);
-  const locked = all.find(
-    (n) => n.props.accessibilityLabel === AppSettingsCopy.heatmapSubscriptionAction,
-  );
-  locked.props.onPress();
-  assert.equal(all.find((n) => n.type === "Switch").props.disabled, true);
-  props.isPlusActive = true;
-  const toggle = read().find((n) => n.type === "Switch").props;
-  assert.equal(toggle.value, true);
-  assert.equal(toggle.disabled, false);
-  toggle.onValueChange(false);
-  assert.deepEqual(calls, ["open", "expense", 15, "subscribe", false]);
+  assert.ok(!all.some((n) => n.type === "Switch"));
+  const heatmap = () =>
+    read().find((n) => n.props.accessibilityLabel === AppSettingsCopy.heatmapTitle).props;
+  assert.equal(heatmap().accessibilityValue.text, "큰 지출 강조");
+  heatmap().onPress();
+  props.calendarHeatmapMode = "off";
+  assert.equal(heatmap().accessibilityValue.text, "끄기");
+  assert.deepEqual(calls, ["open", "expense", 15, "heatmap"]);
   h.unmount();
   const monthly = preferences();
   const screen = monthly.load("src/screens/AppSettingsScreen.tsx").AppSettingsScreen;

@@ -21,6 +21,7 @@ import {
 import { AppTextScale, CompactTextProps, resolveTextScale } from "../../constants/textLayout";
 import { getAppColors } from "../../constants/colors";
 import { AppSettingsUi } from "../../constants/appSettings";
+import { EntryComposerUi } from "../../constants/entryComposer";
 import { AppLayout } from "../../constants/layout";
 import { MenuDesign } from "../../constants/menuDesign";
 import { SystemIcons } from "../../constants/systemIcons";
@@ -28,7 +29,12 @@ import { createThemeValue } from "../../lib/appTheme";
 
 const menuModifiers = [buttonStyle("plain")];
 const getTriggerModifiers = createThemeValue(() => [
-  frame({ maxWidth: Infinity, maxHeight: Infinity, alignment: "trailing" }),
+  frame({
+    maxWidth: Infinity,
+    minHeight: EntryComposerUi.fieldHeight,
+    maxHeight: EntryComposerUi.fieldHeight,
+    alignment: "trailing",
+  }),
   contentShape(shapes.rectangle()),
   foregroundStyle(getAppColors().primary),
 ]);
@@ -53,12 +59,21 @@ export function NativeEntryDetailMenu({
       <Text {...CompactTextProps} numberOfLines={1} style={getEntryDetailLabelStyle()}>
         {label}
       </Text>
-      <Host colorScheme={colorScheme} style={EntryDetailMenuStyle} alignment="trailing">
+      <Host
+        colorScheme={colorScheme}
+        style={EntryDetailMenuStyle}
+        alignment="trailing"
+        ignoreSafeArea="all"
+      >
         <Menu
           testID={label}
           modifiers={[...menuModifiers, accessibilityLabel(label), accessibilityValue(value)]}
           label={
-            <HStack spacing={AppLayout.compactGap} modifiers={getTriggerModifiers()}>
+            <HStack
+              alignment="center"
+              spacing={AppLayout.compactGap}
+              modifiers={getTriggerModifiers()}
+            >
               <NativeText modifiers={valueModifiers}>{value}</NativeText>
               <Image
                 systemName={SystemIcons["chevron-down"]}

@@ -1,0 +1,7 @@
+diff --git a/src/FoldDebugOverlay.tsx b/src/FoldDebugOverlay.tsx
+--- a/src/FoldDebugOverlay.tsx
++++ b/src/FoldDebugOverlay.tsx
+@@ -1,3 +1,2 @@
+-import React from "react";
+ import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+ import { useFoldSignals } from "./index";

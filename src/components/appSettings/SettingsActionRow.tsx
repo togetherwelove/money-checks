@@ -54,7 +54,11 @@ export function SettingsActionRow({
         <>
           {hasBadge ? <View accessible={false} style={styles.notificationDot} /> : null}
           {trailingIcon ? (
-            <Feather name={trailingIcon} size={size} color={colors.mutedStrongText} />
+            <Feather
+              name={trailingIcon}
+              size={trailingIcon === "chevron-right" ? SettingsGroupDesign.chevronSize : size}
+              color={colors.mutedStrongText}
+            />
           ) : null}
         </>
       }

@@ -2,16 +2,16 @@ import { useEffect, useState } from "react";
 import { YearCalendarUi } from "../constants/yearCalendar";
 import { logAppError } from "../lib/logAppError";
 import { fetchYearHeatmap } from "../lib/yearCalendarExpenses";
-import type { YearHeatmap } from "../utils/calendarHeatmap";
+import type { YearExpenses } from "../utils/calendarHeatmap";
 
 export type YearHeatmapSource = {
   bookId: string;
-  preview: YearHeatmap;
+  preview: YearExpenses;
 };
 
 type HeatmapCache = {
   source: YearHeatmapSource;
-  years: ReadonlyMap<number, YearHeatmap>;
+  years: ReadonlyMap<number, YearExpenses>;
 };
 
 export function useYearCalendarHeatmap(
@@ -27,11 +27,11 @@ export function useYearCalendarHeatmap(
     const controller = new AbortController();
     const { signal } = controller;
     void fetchYearHeatmap(source.bookId, year, signal)
-      .then((levels) => {
+      .then((expenses) => {
         if (signal.aborted) return;
         setCache((previous) => {
           const years = new Map(previous?.source === source ? previous.years : undefined);
-          years.set(year, levels);
+          years.set(year, expenses);
           if (years.size > YearCalendarUi.yearCount) {
             const oldest = years.keys().next().value;
             if (oldest !== undefined) years.delete(oldest);

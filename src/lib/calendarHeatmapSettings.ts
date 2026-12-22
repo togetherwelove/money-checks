@@ -1,16 +1,23 @@
+import {
+  type CalendarHeatmapMode,
+  CalendarHeatmapModes,
+  CalendarHeatmapOptions,
+  CalendarHeatmapStorage as Storage,
+} from "../constants/calendarHeatmap";
 import { appStorage } from "./appStorage";
 
-const CALENDAR_HEATMAP_ENABLED_STORAGE_KEY = "money-checks.settings.calendar-heatmap-enabled";
-const ENABLED_VALUE = "true";
-const DISABLED_VALUE = "false";
+export function readCalendarHeatmapMode(): CalendarHeatmapMode {
+  const saved = appStorage.getItem(Storage.key);
+  if (Storage.retiredModes.some((mode) => mode === saved)) return CalendarHeatmapModes.highlight;
+  const mode = CalendarHeatmapOptions.find((option) => option === saved);
+  if (mode) return mode;
 
-export function readCalendarHeatmapEnabled(): boolean {
-  return appStorage.getItem(CALENDAR_HEATMAP_ENABLED_STORAGE_KEY) !== DISABLED_VALUE;
+  // The original switch defaulted to enabled. Reading a preference must not overwrite it.
+  return appStorage.getItem(Storage.legacyEnabledKey) === Storage.legacyDisabled
+    ? CalendarHeatmapModes.off
+    : CalendarHeatmapModes.highlight;
 }
 
-export function writeCalendarHeatmapEnabled(isEnabled: boolean): void {
-  appStorage.setItem(
-    CALENDAR_HEATMAP_ENABLED_STORAGE_KEY,
-    isEnabled ? ENABLED_VALUE : DISABLED_VALUE,
-  );
+export function writeCalendarHeatmapMode(mode: CalendarHeatmapMode): void {
+  appStorage.setItem(Storage.key, mode);
 }

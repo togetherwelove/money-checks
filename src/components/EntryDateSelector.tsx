@@ -107,7 +107,6 @@ export function EntryDateSelector({
         isOpen={isPickerOpen}
         dismissible={!disabled}
         onClose={closePicker}
-        scrollEnabled={false}
         title={EntryRegistrationCopy.datePickerTitle}
         action={
           !inline

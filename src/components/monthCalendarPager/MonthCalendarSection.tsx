@@ -1,24 +1,26 @@
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 import { MonthCalendar } from "../MonthCalendar";
+import type { CalendarSelection } from "./monthCalendarPagerTypes";
 import type { MonthPage } from "./monthCalendarPagerUtils";
+import type { CalendarHeatmapMode } from "../../constants/calendarHeatmap";
 
-type MonthCalendarSectionProps = {
-  isCalendarHeatmapEnabled: boolean;
+type MonthCalendarSectionProps = CalendarSelection & {
+  heatmapMode: CalendarHeatmapMode;
   isReadOnlyDueToPlanLimit: boolean;
   onCalendarHeightChange: (pageKey: string, height: number) => void;
   onSelectDate: (isoDate: string) => void;
   page: MonthPage;
-  selectedDate: string;
 };
 
 function MonthCalendarSectionComponent({
-  isCalendarHeatmapEnabled,
+  heatmapMode,
   isReadOnlyDueToPlanLimit,
   onCalendarHeightChange,
   onSelectDate,
   page,
   selectedDate,
+  selectedWeekRef,
 }: MonthCalendarSectionProps) {
   return (
     <View
@@ -28,10 +30,11 @@ function MonthCalendarSectionComponent({
     >
       <MonthCalendar
         days={page.summary.days}
-        isHeatmapEnabled={isCalendarHeatmapEnabled}
+        heatmapMode={heatmapMode}
         isReadOnlyDueToPlanLimit={isReadOnlyDueToPlanLimit}
         onSelectDate={onSelectDate}
         selectedDate={selectedDate}
+        selectedWeekRef={selectedWeekRef}
       />
     </View>
   );

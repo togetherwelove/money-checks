@@ -5,6 +5,7 @@ import {
 } from "../constants/screenTutorial";
 import { appStorage } from "./appStorage";
 import { logAppError } from "./logAppError";
+import type { PaneDivision } from "../utils/windowDivision";
 
 // The guest calendar and the signed-in calendar share the same first visit.
 const completed = new Set<TutorialScreen>();
@@ -35,16 +36,43 @@ export function finishTutorial(screen: TutorialScreen) {
 export type TutorialRect = { x: number; y: number; width: number; height: number };
 type Insets = { top: number; bottom: number; left: number; right: number };
 
+function explanationInsets(
+  frame: TutorialRect,
+  target: TutorialRect | null,
+  insets: Insets,
+  division: PaneDivision | null,
+) {
+  if (!division) return insets;
+  const { axis, first, gap, second } = division;
+  const vertical = axis === "vertical";
+  const start = target ? (vertical ? target.x - frame.x : target.y - frame.y) : 0;
+  const end = start + (target ? (vertical ? target.width : target.height) : 0);
+  const minimum = (vertical ? Ui.minimumCardWidth : Ui.minimumCardHeight) + Ui.edge * 2;
+  const availableFirst = first - (vertical ? insets.left : insets.top);
+  const availableSecond = second - (vertical ? insets.right : insets.bottom);
+  // Use the opposite panel when it has room, otherwise keep the larger one.
+  const useFirst =
+    target && Math.min(availableFirst, availableSecond) >= minimum
+      ? start + end >= first * 2 + gap
+      : availableFirst >= availableSecond;
+  if (vertical) {
+    return useFirst ? { ...insets, right: second + gap } : { ...insets, left: first + gap };
+  }
+  return useFirst ? { ...insets, bottom: second + gap } : { ...insets, top: first + gap };
+}
+
 // Both native views are measured in window coordinates, including inside a form sheet.
 export function tutorialLayout(
   frame: TutorialRect,
   target: TutorialRect | null,
   insets: Insets,
   footerHeight: number,
+  division: PaneDivision | null = null,
 ) {
-  const top = insets.top + Ui.edge;
-  const bottom = frame.height - insets.bottom - Ui.edge;
-  const sides = { left: insets.left + Ui.edge, right: insets.right + Ui.edge };
+  const bounds = explanationInsets(frame, target, insets, division);
+  const top = bounds.top + Ui.edge;
+  const bottom = frame.height - bounds.bottom - Ui.edge;
+  const sides = { left: bounds.left + Ui.edge, right: bounds.right + Ui.edge };
   const fallback = {
     hole: null,
     area: { ...sides, top, height: bottom - top, justifyContent: "center" as const },
@@ -60,6 +88,12 @@ export function tutorialLayout(
     target.y - frame.y + target.height + padding,
   );
   if (right - x <= padding || end - y <= padding) return fallback;
+  if (
+    division &&
+    (right < sides.left || x > frame.width - sides.right || end < top || y > bottom)
+  ) {
+    return { ...fallback, hole: { x, y, width: right - x, height: end - y } };
+  }
 
   const above = y - top - Ui.gap;
   const below = bottom - end - Ui.gap;

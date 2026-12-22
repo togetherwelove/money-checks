@@ -1,16 +1,29 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import type { ReactNode } from "react";
 
 import { getAppColors } from "../../constants/colors";
+import { EntryAppendCopy } from "../../constants/entryAppend";
+import { AppLayout } from "../../constants/layout";
+import { CompactTextProps, ReadingTextProps } from "../../constants/textLayout";
+import { AppFontSize, AppLineHeight } from "../../constants/typography";
+import { createThemeValue } from "../../lib/appTheme";
+import { parseIsoDate } from "../../utils/calendar";
 import { RefreshableScrollBehavior } from "../../constants/scroll";
+import { ResponsivePageContentStyle } from "../../constants/uiStyles";
 import { useEntryAppendScroll } from "../../hooks/useEntryAppendScroll";
 import { usePullToRefresh } from "../../hooks/usePullToRefresh";
 import { HomeScreenUi } from "../../constants/home";
 import type { LedgerEntry } from "../../types/ledger";
 import type { LedgerEntryDeleteHandler } from "../../types/ledgerEntryDeletion";
 import type { InstallmentPrepaymentHandler } from "../../types/installmentTransactions";
-import { AppFooterContentInset } from "../AppFooterContentInset";
 import { LedgerEntryList } from "../LedgerEntryList";
 import { showLedgerEntryDeleteAlert } from "../ledgerEntryDeleteAlert";
 
@@ -25,7 +38,8 @@ type HomeTransactionListProps = {
   onDuplicateEntry: (entry: LedgerEntry) => void;
   onEditEntry: (entry: LedgerEntry) => void;
   onPrepayInstallmentEntry: InstallmentPrepaymentHandler;
-  entryAppend?: ReactNode;
+  inlineSuggestion?: ReactNode;
+  entryHint?: string;
 };
 
 export function HomeTransactionList({
@@ -39,12 +53,14 @@ export function HomeTransactionList({
   onDuplicateEntry,
   onEditEntry,
   onPrepayInstallmentEntry,
-  entryAppend,
+  inlineSuggestion,
+  entryHint,
 }: HomeTransactionListProps) {
   useAppTheme();
+  const styles = getStyles();
   const scope = `${activeBookId}:${selectedDate}`;
   const { isPullRefreshing, onPullRefresh } = usePullToRefresh(onRefresh, scope);
-  const scroll = useEntryAppendScroll(scope, isLoading, entries.length);
+  const scroll = useEntryAppendScroll(scope, isLoading, entries.length, Boolean(inlineSuggestion));
   return (
     <ScrollView
       {...RefreshableScrollBehavior}
@@ -70,11 +86,26 @@ export function HomeTransactionList({
       showsVerticalScrollIndicator={false}
       style={styles.scroll}
     >
+      <View style={styles.heading} accessibilityRole="header">
+        <Text {...CompactTextProps} style={styles.meta}>
+          {EntryAppendCopy.day.format(parseIsoDate(selectedDate))}
+        </Text>
+        {!isLoading || entries.length > 0 ? (
+          <Text {...CompactTextProps} style={styles.meta}>
+            {EntryAppendCopy.count(entries.length)}
+          </Text>
+        ) : null}
+      </View>
+      {entryHint ? (
+        <Text {...ReadingTextProps} style={[styles.meta, styles.hint]}>
+          {entryHint}
+        </Text>
+      ) : null}
       {isLoading && entries.length === 0 && !isPullRefreshing ? (
         <View style={styles.loading}>
           <ActivityIndicator color={getAppColors().primary} size="small" />
         </View>
-      ) : entries.length > 0 || !entryAppend ? (
+      ) : entries.length > 0 || !entryHint ? (
         <LedgerEntryList
           activeBookId={activeBookId}
           entries={entries}
@@ -87,21 +118,38 @@ export function HomeTransactionList({
           onPrepayInstallmentEntry={onPrepayInstallmentEntry}
         />
       ) : null}
-      {entryAppend}
-      <AppFooterContentInset reserveHomeActions />
+      {inlineSuggestion}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    flexGrow: 1,
-  },
-  loading: {
-    minHeight: HomeScreenUi.transactionMinimumHeight,
-    justifyContent: "center",
-  },
-});
+const getStyles = createThemeValue(() =>
+  StyleSheet.create({
+    heading: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: AppLayout.screenPadding * 2,
+      paddingTop: AppLayout.screenPadding,
+      paddingBottom: AppLayout.compactGap,
+    },
+    meta: {
+      fontSize: AppFontSize.caption,
+      lineHeight: AppLineHeight.caption,
+      fontWeight: "500",
+      color: getAppColors().mutedText,
+    },
+    hint: { padding: AppLayout.cardContentPadding, textAlign: "center" },
+    scroll: {
+      ...ResponsivePageContentStyle,
+      flex: 1,
+    },
+    content: {
+      flexGrow: 1,
+    },
+    loading: {
+      minHeight: HomeScreenUi.transactionMinimumHeight,
+      justifyContent: "center",
+    },
+  }),
+);

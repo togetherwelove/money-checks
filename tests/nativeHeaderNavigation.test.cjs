@@ -10,6 +10,7 @@ function navigator(onDismissKeyboard = () => {}, props = {}, os = "ios") {
     "AllMenu",
     "Assets",
     "AppSettings",
+    "CalendarHeatmap",
     "Chart",
     "Help",
     "HelpFaq",
@@ -35,6 +36,7 @@ function navigator(onDismissKeyboard = () => {}, props = {}, os = "ios") {
       Keyboard: { dismiss: onDismissKeyboard },
     },
     "src/components/chartScreen/ChartMonthTitle.tsx": { ChartMonthTitle: "MonthTitle" },
+    "src/components/AdaptivePage.tsx": { layoutAppScreen: () => null },
     "src/components/tutorial/ScreenTutorial.tsx": { ScreenTutorial: "Tutorial" },
     "src/components/IconActionButton.tsx": { IconActionButton: "Action" },
     "@react-navigation/native-stack": {
@@ -128,6 +130,52 @@ test("home keeps search and menu while both native sheets close to the same cale
     navigation.isFocused = () => false;
     home.props.onOpenSheet("assets");
     assert.equal(opened.length, 2);
+  }
+});
+
+test("both free and Plus accounts can open the expense highlight sheet on either platform", () => {
+  const load = modules();
+  const route = "calendar-heatmap";
+  assert.ok(load("src/app/signedInNavigation.ts").isSignedInStackScreen(route));
+  assert.equal(load("src/lib/appScreenLabels.ts").getAppScreenLabel(route), "달력 지출 표시");
+  for (const os of ["ios", "android"]) {
+    const calls = [];
+    const navigation = {
+      navigate: (name) => calls.push(name),
+      goBack: () => calls.push("back"),
+      isFocused: () => true,
+    };
+    const props = {
+      calendarHeatmapMode: "highlight",
+      isPlusActive: true,
+      onChangeCalendarHeatmap: (mode) => calls.push(mode),
+    };
+    const screen = (name, overrides) =>
+      navigator(undefined, { ...props, ...overrides }, os).props.children.find(
+        (s) => s.props.name === name,
+      ).props;
+    const open = (overrides) =>
+      screen("app-settings", overrides).children({ navigation }).props.onOpenCalendarHeatmap();
+    open({ disabled: true });
+    navigation.isFocused = () => false;
+    open();
+    assert.deepEqual(calls, []);
+    navigation.isFocused = () => true;
+    open({ isPlusActive: false });
+    open();
+    const sheet = screen(route, { isPlusActive: false });
+    const options = sheet.options({ navigation });
+    assert.equal(options.presentation, "formSheet");
+    assert.equal(options.sheetGrabberVisible, true);
+    assert.equal(options.sheetAllowedDetents, "fitToContents");
+    const content = sheet.children({ navigation });
+    assert.equal(content.props.mode, "highlight");
+    assert.equal(content.props.isPlusActive, false);
+    assert.equal(screen(route).children({ navigation }).props.isPlusActive, true);
+    assert.equal(content.props.onChange, props.onChangeCalendarHeatmap);
+    const close = os === "ios" ? options.unstable_headerLeftItems()[0] : options.headerLeft().props;
+    close.onPress();
+    assert.deepEqual(calls, [route, route, "back"]);
   }
 });
 
@@ -239,18 +287,22 @@ test("stack navigation never triggers a deferred entry ad", () => {
   assert.ok(tree.props.children.every((item) => item.props.name !== "entry-sheet"));
 });
 
-test("Today is left of the two grouped icons and each action respects disabled state", () => {
+test("the year view keeps Today separate and each shortcut respects disabled state", () => {
   const load = modules({
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": {
       View: "View",
       Text: "Text",
       Pressable: "Button",
+      useWindowDimensions: () => ({ width: 390, fontScale: 1 }),
       StyleSheet: { create: (styles) => styles },
     },
-    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 34 }) },
+    "react-native-safe-area-context": {
+      useSafeAreaInsets: () => ({ bottom: 34, left: 0, right: 0 }),
+    },
+    "./LedgerEntryAddButton": { LedgerEntryAddButton: "Add" },
     "./AppIcons": { MaterialCommunityIcons: "Icon" },
-    "./HeaderGlass": { HeaderGlass: "Glass" },
+    "expo-glass-effect": { isLiquidGlassAvailable: () => false },
   });
   const { AppBottomNavigation } = load("src/components/AppBottomNavigation.tsx");
   const { FooterTabBarUi } = load("src/constants/menu.ts");
@@ -271,17 +323,25 @@ test("Today is left of the two grouped icons and each action respects disabled s
       });
       assert.equal(root.props.pointerEvents, "box-none");
       assert.equal(root.props.style[0].justifyContent, "space-between");
-      const [today, group] = root.props.children.props.children;
-      assert.equal(today.props.children[0].type, "Glass");
-      assert.equal(today.props.children[1].props.children, "오늘");
+      const [todayElement, group] = root.props.children.props.children;
+      const today = todayElement.type(todayElement.props);
+      assert.equal(today.props.children.props.children, "오늘");
+      const todayStyle = Object.assign({}, ...today.props.style({}));
+      assert.equal(todayStyle.borderRadius, FooterTabBarUi.buttonSize / 2);
       const todayDisabled = disabled || isTodaySelected;
       assert.equal(today.props.accessibilityState.disabled, todayDisabled);
       assert.equal(
         today.props.style({}).some((style) => style?.opacity === FooterTabBarUi.disabledOpacity),
         todayDisabled,
       );
-      const [glass, buttons] = group.type(group.props).props.children;
-      assert.equal(glass.type, "Glass");
+      const groupElement = group.type(group.props);
+      const fallback = groupElement.type(groupElement.props);
+      assert.equal(fallback.type, "View");
+      assert.equal(
+        Object.assign({}, ...fallback.props.style).borderRadius,
+        FooterTabBarUi.buttonSize / 2,
+      );
+      const buttons = fallback.props.children[2].map((button) => button.type(button.props));
       assert.deepEqual(
         Array.from(buttons, (button) => button.props.accessibilityLabel),
         ["분석", "자산"],
@@ -331,6 +391,26 @@ test("only a search tap replaces the title bar and focuses the input", () => {
     }
   }
   assert.equal(closed, 1);
+});
+
+test("the calendar always has manual add while search only receives the clipboard suggestion", () => {
+  const entryAppend = { selectedDate: "2026-12-21", disabled: false, onAdd() {} };
+  for (const clipboardSuggestion of [null, jsx("Offer", {})]) {
+    const tree = navigator(undefined, { entryAppend, clipboardSuggestion });
+    const screen = (name) =>
+      tree.props.children
+        .find((s) => s.props.name === name)
+        .props.children({
+          route: { name },
+          navigation: { setOptions() {} },
+        });
+    const home = screen("calendar");
+    const search = screen("all-entries");
+    assert.equal(home.props.entryAppend, entryAppend);
+    assert.equal(home.props.clipboardSuggestion, clipboardSuggestion);
+    assert.equal(search.props.clipboardSuggestion, clipboardSuggestion);
+    assert.equal(search.props.entryAppend, undefined);
+  }
 });
 
 test("the home list receives the same date selection handler as the calendar", () => {

@@ -1,18 +1,13 @@
-const { getThemeTestMock } = require("./themeTestMocks.cjs");
 const { modules } = require("./annualReportHelpers.cjs");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
 const { test } = require("node:test");
-const ts = require("typescript");
 
 function mount(editing = false, onConvert, extra = {}) {
   const states = [],
     updates = [];
   let stateIndex = 0;
-  const jsx = (type, props) => ({ type, props });
-  const mocks = {
+  const jsx = (type, props) => (typeof type === "function" ? type(props) : { type, props });
+  const load = modules({
     react: {
       useState: (initial) => {
         const index = stateIndex++;
@@ -32,42 +27,22 @@ function mount(editing = false, onConvert, extra = {}) {
       Text: "Text",
       StyleSheet: { create: (styles) => styles, hairlineWidth: 0.5 },
     },
-    "../../lib/installments": {
-      formatInstallmentLabel: (months) => (months === 1 ? "일시불" : `${months}개월`),
+    "src/components/ActionButton.tsx": { ActionButton: "ActionButton" },
+    "src/components/EntryDateSelector.tsx": { EntryDateSelector: "EntryDateSelector" },
+    "src/components/EntryInstallmentSelector.tsx": {
+      EntryInstallmentSelector: "EntryInstallmentSelector",
     },
-  };
-  function load(file) {
-    if (file.endsWith(".json")) return JSON.parse(fs.readFileSync(file, "utf8"));
-    const exports = {};
-    const { outputText } = ts.transpileModule(fs.readFileSync(file, "utf8"), {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        esModuleInterop: true,
-        jsx: ts.JsxEmit.ReactJSX,
-      },
-    });
-    vm.runInNewContext(outputText, {
-      exports,
-      require: (name) => {
-        const themeMock = getThemeTestMock(name);
-        if (themeMock) return themeMock;
-        if (name in mocks) return mocks[name];
-        if (
-          path.resolve(path.dirname(file), name).includes(`${path.sep}constants${path.sep}`) ||
-          name.endsWith(".json")
-        ) {
-          return load(
-            path.resolve(path.dirname(file), name.endsWith(".json") ? name : `${name}.ts`),
-          );
-        }
-        return new Proxy({}, { get: (_, key) => key });
-      },
-    });
-    return exports;
-  }
-  const { EntryComposerDetails } = load(
-    path.join(__dirname, "../src/components/entryComposer/EntryComposerDetails.tsx"),
-  );
+    "src/components/EntryTargetMemberSelector.tsx": {
+      EntryTargetMemberSelector: "EntryTargetMemberSelector",
+    },
+    "src/components/EntryPhotoAttachmentField.tsx": {
+      EntryPhotoAttachmentField: "EntryPhotoAttachmentField",
+    },
+    "src/components/InstallmentPickerModal.tsx": {
+      InstallmentPickerModal: "InstallmentPickerModal",
+    },
+  });
+  const { EntryComposerDetails } = load("src/components/entryComposer/EntryComposerDetails.tsx");
   const draft = {
     date: "2026-10-12",
     installmentMonths: 1,
@@ -103,7 +78,7 @@ function mount(editing = false, onConvert, extra = {}) {
     );
   };
   render();
-  return { nodes, updates, render, draft, members };
+  return { nodes, updates, render, draft, members, load };
 }
 
 test("new entry payment selector opens and changes installment months in the draft", () => {
@@ -132,13 +107,22 @@ test("details member change retains identity and updates member display name tog
   ]);
 });
 
-test("payment, member and photo rows share dividers and custom input opens a sheet", () => {
+test("payment, member and photo use separate cards and custom input opens a sheet", () => {
   const ui = mount(false, undefined, { showDate: false });
   const sections = ui.nodes[0].props.children.filter(Boolean);
   assert.equal(sections.length, 3);
-  assert.equal(sections[0].props.style.borderBottomWidth, 0.5);
-  assert.equal(sections[1].props.style.borderBottomWidth, 0.5);
-  assert.equal(sections[2].props.style.at(-1).borderBottomWidth, 0);
+  const { EntryComposerUi } = ui.load("src/constants/entryComposer.ts");
+  const { surfaceMuted } = ui.load("src/constants/colors.ts").getAppColors();
+  assert.equal(ui.nodes[0].props.style.gap, EntryComposerUi.sheetSectionGap);
+  assert.equal(ui.nodes[0].props.style.backgroundColor, undefined);
+  for (const section of sections) {
+    const [card, caption] = section.props.children;
+    assert.equal(caption, null);
+    assert.equal(card.props.style.backgroundColor, surfaceMuted);
+    assert.ok(card.props.style.borderRadius > 0);
+    assert.equal(card.props.style.borderBottomWidth, undefined);
+    assert.equal(card.props.style.justifyContent, "center");
+  }
   const contains = (node, type) =>
     Array.isArray(node)
       ? node.some((n) => contains(n, type))
@@ -159,6 +143,52 @@ test("payment, member and photo rows share dividers and custom input opens a she
   assert.equal(ui.nodes.find((n) => n.type === "InstallmentPickerModal").props.isOpen, false);
 });
 
+test("installments move payment before the asset notice without moving the asset component", () => {
+  const assets = { type: "Assets", props: {} };
+  const ui = mount(false, undefined, { showDate: false, children: assets });
+  const assetSlot = ui.nodes[0].props.children.indexOf(assets);
+  const order = () =>
+    ui.nodes
+      .map((node) => node.type)
+      .filter((type) =>
+        ["Assets", "EntryInstallmentSelector", "EntryTargetMemberSelector"].includes(type),
+      );
+  assert.deepEqual(order(), ["Assets", "EntryInstallmentSelector", "EntryTargetMemberSelector"]);
+  ui.draft.installmentMonths = 3;
+  ui.render();
+  assert.equal(ui.nodes[0].props.children.indexOf(assets), assetSlot);
+  assert.deepEqual(order(), ["EntryInstallmentSelector", "Assets", "EntryTargetMemberSelector"]);
+});
+
+test("folded loan details keep only the hidden asset controls mounted", () => {
+  const assets = { type: "Assets", props: {} };
+  const ui = mount(false, undefined, { expanded: false, children: assets });
+  ui.draft.categoryId = ui.load("src/constants/assetLink.ts").AssetLinkConfig.loanCategoryId;
+  ui.render();
+  assert.equal(ui.nodes[0].props.style.display, "none");
+  assert.deepEqual(ui.nodes.slice(1), [assets]);
+});
+
+test("saved payment guidance sits below the card, aligned with its label like menu captions", () => {
+  const ui = mount(true, undefined, { showDate: false });
+  const { EntryComposerCopy } = ui.load("src/constants/entryComposer.ts");
+  const menu = ui.load("src/constants/settingsGroupStyles.ts").getSettingsGroupStyles();
+  const section = ui.nodes[0].props.children.filter(Boolean)[0];
+  const [card, caption] = section.props.children;
+  assert.equal(section.props.style.gap, menu.section.gap);
+  assert.equal(caption.type, "Text");
+  assert.equal(caption.props.children, EntryComposerCopy.paymentReadOnly);
+  assert.equal(caption.props.style.paddingHorizontal, card.props.style.paddingHorizontal);
+  assert.equal(caption.props.style.fontSize, menu.caption.fontSize);
+  assert.equal(caption.props.style.lineHeight, menu.caption.lineHeight);
+  assert.equal(caption.props.style.color, menu.caption.color);
+  assert.equal(caption.props.lineBreakStrategyIOS, "hangul-word");
+  assert.equal(
+    ui.nodes.filter((node) => node.props.children === EntryComposerCopy.paymentReadOnly).length,
+    1,
+  );
+});
+
 test("a personal loan hides payment and member rows and ends with the photo controls", () => {
   const ui = mount(false, undefined, { showDate: false });
   ui.members.pop();
@@ -167,9 +197,10 @@ test("a personal loan hides payment and member rows and ends with the photo cont
   ui.render();
   const rows = ui.nodes[0].props.children.filter(Boolean);
   assert.equal(rows.length, 1);
-  const photos = rows[0].props.children;
+  const [card, caption] = rows[0].props.children;
+  const photos = card.props.children;
   assert.equal(photos.type, "EntryPhotoAttachmentField");
-  assert.equal(rows[0].props.style.at(-1).borderBottomWidth, 0);
+  assert.equal(caption, null);
   photos.props.onRemoveAttachment("local");
   assert.deepEqual(ui.draft.photoAttachments, [{ id: "saved" }]);
 });
@@ -181,6 +212,11 @@ test("saved installment opens explicit conversion without mutating draft months"
   });
   assert.equal(
     ui.nodes.some((node) => node.type === "EntryInstallmentSelector"),
+    false,
+  );
+  const { EntryComposerCopy } = ui.load("src/constants/entryComposer.ts");
+  assert.equal(
+    ui.nodes.some((node) => node.props.children === EntryComposerCopy.paymentReadOnly),
     false,
   );
   ui.nodes.find((node) => node.type === "ActionButton").props.onPress();

@@ -150,13 +150,14 @@ export function useEntryClipboard({
 
     navigateToEntryFromCalendar();
     const scope = clipboardScopeRef.current;
-    if (!scope) return;
+    if (!scope || clipboardSuggestionDraft) return;
     const clipboardDraft = await readAvailableCardSmsClipboardDraft();
     if (!clipboardDetectionMountedRef.current || scope !== clipboardScopeRef.current) return;
     if (clipboardDraft && JSON.stringify(clipboardDraft) === lastHandledClipboardRef.current)
       return;
     setClipboardSuggestionDraft(clipboardDraft);
   }, [
+    clipboardSuggestionDraft,
     handleReadOnlyEditBlocked,
     isSignedInInteractionReady,
     ledgerState.isReadOnlyDueToPlanLimit,

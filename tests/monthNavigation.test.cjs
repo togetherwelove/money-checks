@@ -46,6 +46,7 @@ function createPager(isFocused = true) {
     "src/components/chartScreen/ChartMonthPager.native.tsx",
     {
       "@react-navigation/native": { useIsFocused: () => isFocused },
+      "../../hooks/useMonthPager": loadComponent("src/hooks/useMonthPager.ts", {}),
       "react-native-pager-view": "PagerView",
       "./ChartMonthPageContent": { ChartMonthPageContent: "Page" },
     },
@@ -57,8 +58,12 @@ function createPager(isFocused = true) {
     onMoveMonth: (offset) => moves.push(offset),
     renderScreenTitle: () => null,
   });
+  const resets = [];
+  pager.props.ref.current = { setPageWithoutAnimation: (value) => resets.push(value) };
   return {
     moves,
+    resets,
+    resize: (width) => pager.props.onLayout({ nativeEvent: { layout: { width } } }),
     pages: pager.props.children,
     select: (position) => pager.props.onPageSelected({ nativeEvent: { position } }),
     scroll: (pageScrollState) =>
@@ -87,6 +92,20 @@ test("a real swipe changes the month only once", () => {
   pager.select(2);
   pager.select(2);
   pager.scroll("idle");
+  assert.deepEqual(pager.moves, [1]);
+});
+
+test("resizing a chart sheet while swiping recenters it and preserves the displayed month", () => {
+  const pager = createPager();
+  pager.resize(540);
+  pager.scroll("dragging");
+  pager.resize(375);
+  pager.select(2);
+  pager.scroll("idle");
+  assert.deepEqual(pager.resets, [1]);
+  assert.deepEqual(pager.moves, []);
+  pager.scroll("dragging");
+  pager.select(2);
   assert.deepEqual(pager.moves, [1]);
 });
 
