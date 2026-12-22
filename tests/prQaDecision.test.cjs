@@ -155,6 +155,9 @@ test("never merge on stale, cancelled, incomplete, unrelated, failed or supersed
     "different head": (f) => {
       f.pr.head.sha = other;
     },
+    "QA result for an earlier commit": (f) => {
+      f.run.head_sha = other;
+    },
     "different base": (f) => {
       f.pr.base.sha = other;
     },
@@ -208,6 +211,12 @@ test("never merge on stale, cancelled, incomplete, unrelated, failed or supersed
     },
     "later rejection": (f) => {
       f.comments.push({ ...f.comment, id: 102, body: reject });
+    },
+    "QA restarted during approval": (f) => {
+      f.api.actions.listJobsForWorkflowRun = async () => {
+        f.run.run_attempt++;
+        return { data: { jobs: [f.job] } };
+      };
     },
     "head moved during review": (f) => {
       f.api.actions.listJobsForWorkflowRun = async () => {
