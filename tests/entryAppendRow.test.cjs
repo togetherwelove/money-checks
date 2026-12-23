@@ -37,11 +37,15 @@ test("home requests entries in registration order both on load and refresh", asy
   const { buildLedgerEntryListSignature } = loadSelectedEntries(
     "src/utils/ledgerEntrySignature.ts",
   );
+  let firstFrame;
   const render = () =>
-    state.render(() =>
-      useSelectedDateEntries("book", date, buildLedgerEntryListSignature(entries)),
-    );
+    state.render(() => {
+      const details = useSelectedDateEntries("book", date, buildLedgerEntryListSignature(entries));
+      firstFrame ??= details;
+      return details;
+    });
   render();
+  assert.equal(firstFrame.isLoadingSelectedDateEntries, true);
   await new Promise(setImmediate);
   await render().refreshSelectedDateEntries();
   assert.equal(queries.length, 2);
@@ -89,17 +93,37 @@ const load = modules({
   "src/components/ledgerEntryDeleteAlert.ts": { showLedgerEntryDeleteAlert() {} },
 });
 const { LedgerEntryAddButton } = load("src/components/LedgerEntryAddButton.tsx");
+const { LedgerEntryEmptyState } = load("src/components/LedgerEntryEmptyState.tsx");
+
+test("empty entries show only a muted title centered in the available list area", () => {
+  const { getAppColors } = load("src/constants/colors.ts");
+  const { AppFontSize } = load("src/constants/typography.ts");
+  const empty = LedgerEntryEmptyState({});
+  assert.equal(empty.props.style.flexGrow, 1);
+  assert.equal(empty.props.style.alignItems, "center");
+  assert.equal(empty.props.style.justifyContent, "center");
+  const title = empty.props.children;
+  assert.equal(title.type, "Text");
+  assert.equal(title.props.children, "내역 없음");
+  assert.equal(title.props.style.fontSize, AppFontSize.title);
+  assert.equal(title.props.style.color, getAppColors().mutedStrongText);
+});
 
 test("home refresh does not insert a loading spacer into empty or populated lists", () => {
   const { HomeTransactionList } = load("src/components/homeScreen/HomeTransactionList.tsx");
-  const renderList = (entries, isLoading) =>
+  const renderList = (entries, isLoading, hasError = false) =>
     HomeTransactionList({
       entries,
       isLoading,
+      hasError,
       selectedDate: "2026-12-21",
       onRefresh: async () => {},
     });
-  assert.equal(nodes(renderList([], true)).filter((node) => node.type === "Loading").length, 1);
+  const hasEmpty = (tree) => nodes(tree).some((node) => node.type === LedgerEntryEmptyState);
+  const loading = renderList([], true);
+  assert.equal(nodes(loading).filter((node) => node.type === "Loading").length, 1);
+  assert.equal(hasEmpty(loading), false);
+  assert.equal(hasEmpty(renderList([], false, true)), false);
   try {
     for (const entries of [[], [{ id: "entry" }]]) {
       isPullRefreshing = false;
@@ -108,12 +132,14 @@ test("home refresh does not insert a loading spacer into empty or populated list
       const pulling = renderList(entries, true);
       assert.equal(pulling.props.refreshControl.props.refreshing, true);
       assert.equal(nodes(pulling).filter((node) => node.type === "Loading").length, 0);
-      const list = (tree) => nodes(tree).find((node) => node.type === "List");
-      assert.equal(list(pulling).props.entries, entries);
-      assert.equal(list(initial).props.entries, entries);
+      assert.equal(hasEmpty(pulling), false);
       isPullRefreshing = false;
       const completed = renderList(entries, false);
-      assert.equal(list(completed).props.entries, entries);
+      for (const tree of [initial, pulling, completed]) {
+        const list = nodes(tree).find((node) => node.type === "List");
+        assert.equal(list?.props.entries, entries.length ? entries : undefined);
+        assert.equal(hasEmpty(tree), entries.length === 0 && tree !== pulling);
+      }
     }
   } finally {
     isPullRefreshing = false;
@@ -257,7 +283,15 @@ test("all entries shows empty copy only after a successful refresh", async () =>
   retry.props.onPress();
   assert.equal(retries, 1);
   errorMessage = null;
-  assert.equal(emptyText(renderList())[0].props.children, "표시할 기록이 없어요.");
+  const emptyList = renderList();
+  assert.equal(emptyList.props.contentContainerStyle.flexGrow, 1);
+  assert.equal(
+    emptyList.props.ListEmptyComponent.type,
+    loadScreen("src/components/LedgerEntryEmptyState.tsx").LedgerEntryEmptyState,
+  );
+  filter.onChangeSearchQuery("커피");
+  assert.equal(emptyText(renderList())[0].props.children, "조건에 맞는 기록이 없어요.");
+  filter.onChangeSearchQuery("");
   entries.push({ id: "first" });
   isLoadMoreError = true;
   errorMessage = "추가 조회 실패";
@@ -505,12 +539,13 @@ test("loading and unavailable ledgers explain the disabled add button in the lis
     );
     assert.ok(list.some((n) => n.type === "Text" && n.props.children === hintLabel));
     assert.equal(
-      list.some((n) => n.type === "List"),
+      list.some((n) => n.type === "List" || n.type === LedgerEntryEmptyState),
       false,
     );
   }
 });
-test("pull-to-refresh keeps the selected day and count, without a duplicate add action", async () => {
+
+test("home keeps pull-to-refresh without the date, count or a duplicate add action", async () => {
   const { HomeTransactionList } = load("src/components/homeScreen/HomeTransactionList.tsx");
   let refreshCalls = 0;
   const onRefresh = async () => {
@@ -530,15 +565,19 @@ test("pull-to-refresh keeps the selected day and count, without a duplicate add 
     assert.equal(tree.props.bounces, true);
     assert.equal(tree.props.alwaysBounceVertical, true);
     const content = nodes(tree);
-    assert.deepEqual(
-      content.filter((n) => n.type === "Text").map((n) => n.props.children),
-      ["12월 21일 월요일", `${entries.length}건`],
-    );
+    assert.equal(tree.props.contentContainerStyle.flexGrow, 1);
     assert.equal(
-      content.some((n) => n.type === "Pressable"),
+      content.some((n) => n.props.accessibilityRole === "header"),
       false,
     );
-    assert.equal(content.find((n) => n.type === "List").props.entries, entries);
+    assert.equal(
+      content.some((n) => n.type === "Text" || n.type === "Pressable"),
+      false,
+    );
+    assert.equal(
+      content.some((n) => n.type === LedgerEntryEmptyState),
+      entries.length === 0,
+    );
     assert.equal(tree.props.style.maxWidth, 720);
     assert.equal(tree.props.style.width, "100%");
     assert.equal(tree.props.style.alignSelf, "center");

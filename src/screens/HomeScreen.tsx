@@ -283,6 +283,7 @@ export function HomeScreen({
             activeBookId={state.activeBook?.id ?? null}
             entries={selectedEntries}
             isLoading={isLoadingSelectedDateEntries}
+            hasError={Boolean(errorMessage)}
             onRefresh={onRefreshLedger}
             selectedDate={selectedDate}
             onDeleteEntry={onDeleteSelectedEntry}

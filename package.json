@@ -1,7 +1,7 @@
 {
   "name": "money-checks",
   "private": true,
-  "version": "1.2.7",
+  "version": "1.2.8",
   "packageManager": "pnpm@10.16.1",
   "scripts": {
     "build:dev": "pnpm exec expo install --check && node scripts/runExpoDoctor.mjs development && pnpm type-check && npx eas-cli build -p ios --profile development",

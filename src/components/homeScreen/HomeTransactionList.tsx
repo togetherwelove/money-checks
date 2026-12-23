@@ -10,12 +10,10 @@ import {
 import type { ReactNode } from "react";
 
 import { getAppColors } from "../../constants/colors";
-import { EntryAppendCopy } from "../../constants/entryAppend";
 import { AppLayout } from "../../constants/layout";
-import { CompactTextProps, ReadingTextProps } from "../../constants/textLayout";
+import { ReadingTextProps } from "../../constants/textLayout";
 import { AppFontSize, AppLineHeight } from "../../constants/typography";
 import { createThemeValue } from "../../lib/appTheme";
-import { parseIsoDate } from "../../utils/calendar";
 import { RefreshableScrollBehavior } from "../../constants/scroll";
 import { ResponsivePageContentStyle } from "../../constants/uiStyles";
 import { useEntryAppendScroll } from "../../hooks/useEntryAppendScroll";
@@ -24,6 +22,7 @@ import { HomeScreenUi } from "../../constants/home";
 import type { LedgerEntry } from "../../types/ledger";
 import type { LedgerEntryDeleteHandler } from "../../types/ledgerEntryDeletion";
 import type { InstallmentPrepaymentHandler } from "../../types/installmentTransactions";
+import { LedgerEntryEmptyState } from "../LedgerEntryEmptyState";
 import { LedgerEntryList } from "../LedgerEntryList";
 import { showLedgerEntryDeleteAlert } from "../ledgerEntryDeleteAlert";
 
@@ -31,6 +30,7 @@ type HomeTransactionListProps = {
   activeBookId: string | null;
   entries: LedgerEntry[];
   isLoading: boolean;
+  hasError: boolean;
   onRefresh: () => Promise<void>;
   selectedDate: string;
   onDeleteEntry: LedgerEntryDeleteHandler;
@@ -46,6 +46,7 @@ export function HomeTransactionList({
   activeBookId,
   entries,
   isLoading,
+  hasError,
   onRefresh,
   selectedDate,
   onDeleteEntry,
@@ -86,18 +87,8 @@ export function HomeTransactionList({
       showsVerticalScrollIndicator={false}
       style={styles.scroll}
     >
-      <View style={styles.heading} accessibilityRole="header">
-        <Text {...CompactTextProps} style={styles.meta}>
-          {EntryAppendCopy.day.format(parseIsoDate(selectedDate))}
-        </Text>
-        {!isLoading || entries.length > 0 ? (
-          <Text {...CompactTextProps} style={styles.meta}>
-            {EntryAppendCopy.count(entries.length)}
-          </Text>
-        ) : null}
-      </View>
       {entryHint ? (
-        <Text {...ReadingTextProps} style={[styles.meta, styles.hint]}>
+        <Text {...ReadingTextProps} style={styles.hint}>
           {entryHint}
         </Text>
       ) : null}
@@ -105,7 +96,7 @@ export function HomeTransactionList({
         <View style={styles.loading}>
           <ActivityIndicator color={getAppColors().primary} size="small" />
         </View>
-      ) : entries.length > 0 || !entryHint ? (
+      ) : entries.length > 0 ? (
         <LedgerEntryList
           activeBookId={activeBookId}
           entries={entries}
@@ -117,6 +108,8 @@ export function HomeTransactionList({
           onEditEntry={onEditEntry}
           onPrepayInstallmentEntry={onPrepayInstallmentEntry}
         />
+      ) : !isPullRefreshing && !hasError && !entryHint ? (
+        <LedgerEntryEmptyState />
       ) : null}
       {inlineSuggestion}
     </ScrollView>
@@ -125,21 +118,14 @@ export function HomeTransactionList({
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    heading: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: AppLayout.screenPadding * 2,
-      paddingTop: AppLayout.screenPadding,
-      paddingBottom: AppLayout.compactGap,
-    },
-    meta: {
+    hint: {
+      padding: AppLayout.cardContentPadding,
+      textAlign: "center",
       fontSize: AppFontSize.caption,
       lineHeight: AppLineHeight.caption,
       fontWeight: "500",
       color: getAppColors().mutedText,
     },
-    hint: { padding: AppLayout.cardContentPadding, textAlign: "center" },
     scroll: {
       ...ResponsivePageContentStyle,
       flex: 1,

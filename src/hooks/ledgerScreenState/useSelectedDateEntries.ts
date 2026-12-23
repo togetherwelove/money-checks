@@ -30,6 +30,9 @@ export function useSelectedDateEntries(
   const pending = useRef<AbortController | null>(null);
   const cached = cache.bookId === activeBookId ? cache.days.get(selectedDate) : undefined;
   const hasCachedDay = cached !== undefined;
+  const needsDetails = Boolean(
+    activeBookId && selectedDateEntrySignature && cached?.signature !== selectedDateEntrySignature,
+  );
 
   const loadDay = useCallback(
     async (refresh: boolean) => {
@@ -87,11 +90,7 @@ export function useSelectedDateEntries(
       setSelectedEntriesError(null);
       return;
     }
-    if (
-      activeBookId &&
-      selectedDateEntrySignature &&
-      cached?.signature !== selectedDateEntrySignature
-    ) {
+    if (needsDetails) {
       void loadDay(false);
     } else {
       setIsLoadingSelectedDateEntries(false);
@@ -113,6 +112,7 @@ export function useSelectedDateEntries(
     cache.bookId,
     cached?.signature,
     loadDay,
+    needsDetails,
     selectedDate,
     selectedDateEntrySignature,
   ]);
@@ -135,7 +135,9 @@ export function useSelectedDateEntries(
   );
 
   return {
-    isLoadingSelectedDateEntries,
+    isLoadingSelectedDateEntries:
+      isLoadingSelectedDateEntries ||
+      (needsDetails && !cached?.entries.length && !selectedEntriesError),
     removeSelectedDateEntries,
     refreshSelectedDateEntries: () => loadDay(true),
     selectedEntries: cached?.entries ?? emptyEntries,

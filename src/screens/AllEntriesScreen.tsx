@@ -22,6 +22,7 @@ import { AppFooterContentInset } from "../components/AppFooterContentInset";
 import { AllEntriesFilterBar } from "../components/allEntries/AllEntriesFilterBar";
 import { AllEntriesFilterSheet } from "../components/allEntries/AllEntriesFilterSheet";
 import { showLedgerEntryDeleteAlert } from "../components/ledgerEntryDeleteAlert";
+import { LedgerEntryEmptyState } from "../components/LedgerEntryEmptyState";
 import { LedgerEntryListItem } from "../components/LedgerEntryListItem";
 import {
   type AllEntriesEntryTypeFilter,
@@ -277,19 +278,13 @@ export function AllEntriesScreen({
               />
               <Text style={styles.emptyHint}>{AllEntriesFilterCopy.loadingLabel}</Text>
             </View>
-          ) : (
+          ) : hasAppliedFilters ? (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>
-                {hasAppliedFilters
-                  ? AllEntriesFilterCopy.emptyFilterTitle
-                  : "표시할 기록이 없어요."}
-              </Text>
-              <Text style={styles.emptyHint}>
-                {hasAppliedFilters
-                  ? AllEntriesFilterCopy.emptyFilterHint
-                  : "새로운 기록을 추가해 보세요."}
-              </Text>
+              <Text style={styles.emptyTitle}>{AllEntriesFilterCopy.emptyFilterTitle}</Text>
+              <Text style={styles.emptyHint}>{AllEntriesFilterCopy.emptyFilterHint}</Text>
             </View>
+          ) : (
+            <LedgerEntryEmptyState />
           )
         }
         ListFooterComponent={

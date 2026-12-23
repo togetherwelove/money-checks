@@ -7,7 +7,7 @@ export const AppMessages = {
   summaryExpense: "총지출",
   calendarTab: "홈",
   entryScreenTitle: "입출금 등록",
-  editorEmpty: "아직 기록이 없어요.",
+  ledgerEmpty: "내역 없음",
   editorAmount: "금액",
   editorUpdate: "수정",
   editorDeleteConfirmAction: "삭제",
