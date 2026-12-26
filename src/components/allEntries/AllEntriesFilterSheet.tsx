@@ -170,7 +170,6 @@ export function AllEntriesFilterSheet({
               categories={expenseCategories}
               onToggle={toggleCategory}
               selectedCategoryIdSet={selectedCategoryIdSet}
-              title={AllEntriesFilterCopy.expenseCategorySectionLabel}
               type="expense"
             />
           ) : null}
@@ -179,7 +178,6 @@ export function AllEntriesFilterSheet({
               categories={incomeCategories}
               onToggle={toggleCategory}
               selectedCategoryIdSet={selectedCategoryIdSet}
-              title={AllEntriesFilterCopy.incomeCategorySectionLabel}
               type="income"
             />
           ) : null}

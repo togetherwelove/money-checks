@@ -372,7 +372,13 @@ for (const theme of ["light", "dark"]) {
     }
     assert.equal(inspect(3).expense.props.children, "-50");
     assert.equal(style(inspect(3).cell.props.style).borderColor, colors.primary);
-    assert.equal(style(inspect(5).date.props.style).color, colors.mutedStrongText);
+    const weekend = style(inspect(5).date.props.style);
+    assert.equal(weekend.color, theme === "light" ? colors.mutedText : colors.mutedStrongText);
+    assert.equal(weekend.opacity ?? 1, 1);
+    assert.equal(inspect(3).cell.props.accessibilityState.selected, true);
+    assert.equal(inspect(5).cell.props.accessibilityState.selected, false);
+    assert.match(inspect(5).cell.props.accessibilityLabel, /총수입 200원, 총지출 100원/);
+    assert.match(inspect(29).cell.props.accessibilityLabel, /^오늘/);
     assert.equal(style(inspect(5).income.props.style).color, colors.income);
     assert.equal(style(inspect(29).date.props.style).color, colors.accent);
     assert.equal(style(inspect(2).expense.props.style).color, colors.text);

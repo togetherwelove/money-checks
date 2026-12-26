@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { Text, View, type StyleProp, type TextStyle } from "react-native";
 import { AppSettingsUi } from "../../constants/appSettings";
 import { getAppColors } from "../../constants/colors";
 import { getSettingsGroupStyles, SettingsGroupDesign } from "../../constants/settingsGroupStyles";
@@ -10,6 +10,8 @@ import { SettingsRow, type SettingsRowProps } from "./SettingsRow";
 type Props = Pick<
   SettingsRowProps,
   | "label"
+  | "leading"
+  | "disabled"
   | "labelAccessory"
   | "labelProps"
   | "rowStyle"
@@ -18,10 +20,11 @@ type Props = Pick<
   | "accessibilityValue"
 > & {
   value: string;
+  valueStyle?: StyleProp<TextStyle>;
   indicator?: "right" | "down";
 };
 
-export function SettingsValueRow({ value, indicator, rowStyle, ...row }: Props) {
+export function SettingsValueRow({ value, valueStyle, indicator, rowStyle, ...row }: Props) {
   useAppTheme();
   const styles = getSettingsGroupStyles();
   return (
@@ -31,7 +34,10 @@ export function SettingsValueRow({ value, indicator, rowStyle, ...row }: Props) 
       trailing={
         <View style={styles.valueAction}>
           {value ? (
-            <Text {...AppTextBreakProps} style={styles.value}>
+            <Text
+              {...AppTextBreakProps}
+              style={valueStyle ? [styles.value, valueStyle] : styles.value}
+            >
               {value}
             </Text>
           ) : null}

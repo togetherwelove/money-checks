@@ -1,3 +1,4 @@
+import { AppLayout } from "./layout";
 import { AppFontSize, AppLineHeight } from "./typography";
 
 export const DailyFirstEntryAdNotice = {
@@ -12,6 +13,9 @@ export const EntryRegistrationCopy = {
   editLoadError: "내역과 첨부 사진을 불러오지 못했어요. 다시 시도해 주세요.",
   amountClearAccessibilityLabel: "금액 지우기",
   categoryLabel: "분류",
+  categoryRequired: "분류를 선택해 주세요",
+  amountRequired: "금액을 입력해 주세요",
+  contentRequired: "내용을 입력해 주세요",
   contentLabel: "내용",
   contentClearAccessibilityLabel: "내용 지우기",
   contentPlaceholder: "내용",
@@ -59,7 +63,7 @@ export const EntryInstallmentSelectorUi = {
 } as const;
 
 export const EntryTypeToggleUi = {
-  containerHeight: 26,
+  containerHeight: AppLayout.minimumTouchSize,
   indicatorHeight: 2,
   labelFontSize: AppFontSize.body,
   labelLineHeight: AppLineHeight.body,

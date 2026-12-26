@@ -76,9 +76,10 @@ export const getAssetStyles = createThemeValue(() =>
     assetCardAmount: { flexShrink: 0 },
     listBalance: {
       color: getAppColors().text,
-      fontSize: AppFontSize.title,
-      lineHeight: AppLineHeight.title,
+      fontSize: AppFontSize.label,
+      lineHeight: AppLineHeight.label,
       fontWeight: "700",
+      fontVariant: ["tabular-nums"],
     },
     wrap: { flexDirection: "row", flexWrap: "wrap", gap: AppLayout.cardGap },
     grow: { flex: 1 },

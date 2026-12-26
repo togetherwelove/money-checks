@@ -1,3 +1,4 @@
+import { AppLayout } from "./layout";
 import { AppFontSize, AppLineHeight } from "./typography";
 export const EntryComposerCopy = {
   sheetTitle: "내역 추가 · 수정",
@@ -64,7 +65,7 @@ export const EntryComposerCopy = {
 } as const;
 
 const SHEET_TEXT_FIELD_LINE_HEIGHT = AppLineHeight.label;
-const SHEET_TEXT_FIELD_HEIGHT = 44;
+const SHEET_TEXT_FIELD_HEIGHT = AppLayout.minimumTouchSize;
 const SHEET_TEXT_FIELD_VERTICAL_PADDING =
   (SHEET_TEXT_FIELD_HEIGHT - SHEET_TEXT_FIELD_LINE_HEIGHT) / 2;
 

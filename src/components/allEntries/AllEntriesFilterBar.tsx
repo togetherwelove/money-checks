@@ -183,16 +183,18 @@ function ActiveFilterChip({ label, onRemove }: { label: string; onRemove: () => 
       accessibilityLabel={`${label} ${AllEntriesFilterCopy.removeFilterAccessibilitySuffix}`}
       accessibilityRole="button"
       onPress={onRemove}
-      style={({ pressed }) => [styles.activeFilterChip, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [styles.filterChipTarget, pressed && styles.pressed]}
     >
-      <Text numberOfLines={1} style={styles.activeFilterChipLabel}>
-        {label}
-      </Text>
-      <Feather
-        color={getAppColors().primary}
-        name="x"
-        size={AllEntriesFilterUi.activeFilterChipIconSize}
-      />
+      <View style={styles.activeFilterChip}>
+        <Text numberOfLines={1} style={styles.activeFilterChipLabel}>
+          {label}
+        </Text>
+        <Feather
+          color={getAppColors().primary}
+          name="x"
+          size={AllEntriesFilterUi.activeFilterChipIconSize}
+        />
+      </View>
     </Pressable>
   );
 }
@@ -273,6 +275,11 @@ const getStyles = createThemeValue(() =>
     activeFilterContent: {
       gap: AppLayout.compactGap,
       paddingRight: AppLayout.screenPadding,
+    },
+    filterChipTarget: {
+      minHeight: AppLayout.minimumTouchSize,
+      minWidth: AppLayout.minimumTouchSize,
+      justifyContent: "center",
     },
     activeFilterChip: {
       alignItems: "center",

@@ -51,6 +51,8 @@ test("paywall shows renewal disclosures and restore without expanding, and never
     "src/components/KeyboardAwareScrollView.tsx": { KeyboardAwareScrollView: "Scroll" },
     "src/components/AppFooterContentInset.tsx": { AppFooterContentInset: "Footer" },
     "src/components/SubscriptionBenefits.tsx": { SubscriptionBenefits: "Benefits" },
+    "src/components/appSettings/SettingsValueRow.tsx": { SettingsValueRow: "Status" },
+    "src/components/appSettings/SettingsGroup.tsx": { SettingsGroup: "Group" },
     "src/components/TextLinkButton.tsx": { TextLinkButton: "Link" },
     "src/lib/nativeToast.ts": { showNativeToast() {} },
   });
@@ -64,6 +66,8 @@ test("paywall shows renewal disclosures and restore without expanding, and never
   const props = {
     hasAvailablePlusPackage: true,
     isPlusActive: false,
+    chatGptStatus: "연결됨",
+    onOpenSubscriptionManagement: async () => {},
     onOpenChatGpt: () => {},
     onPurchasePlus: async () => {},
     onRestorePurchases: async () => {
@@ -94,6 +98,7 @@ test("paywall shows renewal disclosures and restore without expanding, and never
   assert.ok(hidden.some((node) => node.props.onPress === props.onRestorePurchases));
   assert.ok(hidden.some((node) => node.props.onPress === props.onPurchasePlus));
   assert.ok(hidden.some((node) => node.props.children === props.plusPriceLabel));
+  promotions = { plus_intro: intro };
   const active = flatten(SubscriptionScreen({ ...props, isPlusActive: true }));
   assert.equal(nodes.find((n) => n.type === "Benefits").props.onOpenChatGpt, props.onOpenChatGpt);
   assert.equal(
@@ -104,7 +109,17 @@ test("paywall shows renewal disclosures and restore without expanding, and never
     active.some((node) => node.props.label === SubscriptionMessages.purchaseAction),
     false,
   );
-  assert.ok(active.some((node) => node.props.children === SubscriptionMessages.plusSummary));
+  const management = active.find((node) => node.props.value === SubscriptionMessages.plusSummary);
+  assert.equal(management.props.onPress, props.onOpenSubscriptionManagement);
+  assert.ok(active.indexOf(management) < active.findIndex((n) => n.type === "Benefits"));
+  assert.equal(active.find((n) => n.type === "Benefits").props.onOpenChatGpt, undefined);
+  assert.equal(active.filter((n) => n.props.onPress === props.onOpenChatGpt).length, 1);
+  assert.equal(
+    active.find((n) => n.props.label === "ChatGPT 연결").props.value,
+    props.chatGptStatus,
+  );
+  assert.ok(!active.some((node) => node.props.children === intro.title));
+  assert.ok(active.some((node) => node.props.onPress === props.onRestorePurchases));
   assert.ok(
     active.some((node) => node.props.children === SubscriptionMessages.activeRenewalNotice),
   );

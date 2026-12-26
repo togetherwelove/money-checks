@@ -399,6 +399,8 @@ export function SignedInStackNavigator({
       <Stack.Screen name="app-settings">
         {({ navigation }) => (
           <AppSettingsScreen
+            key={userId}
+            userId={userId}
             calendarSummaryBaseDay={calendarSummaryBaseDay}
             calendarSummaryMode={calendarSummaryMode}
             calendarHeatmapMode={calendarHeatmapMode}
@@ -443,6 +445,8 @@ export function SignedInStackNavigator({
       <Stack.Screen name="subscription">
         {({ navigation }) => (
           <SubscriptionScreen
+            chatGptStatus={ChatGptCopy.status[chatGpt.connection.status]}
+            onOpenSubscriptionManagement={onOpenSubscriptionManagement}
             onOpenChatGpt={() => openChatGpt(navigation)}
             hasAvailablePlusPackage={hasAvailablePlusPackage}
             isPlusActive={isPlusActive}

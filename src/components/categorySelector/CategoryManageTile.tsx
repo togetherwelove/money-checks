@@ -40,6 +40,7 @@ type Props = {
   cellSize: number;
   position: CategoryGridPosition;
   isSelected: boolean;
+  variant?: "entry" | "manage";
   disabled?: boolean;
   onPress: () => void;
   onEdit?: (category: CategoryDefinition) => void;
@@ -58,6 +59,7 @@ export function CategoryManageTile({
   cellSize,
   position,
   isSelected,
+  variant = "manage",
   disabled = false,
   onPress,
   onEdit,
@@ -72,7 +74,7 @@ export function CategoryManageTile({
   }
   const content = (
     <View pointerEvents="none" style={styles.fill}>
-      <CategoryGridItem category={category} cellSize={cellSize} isActive={isSelected} />
+      <CategoryGridItem category={category} variant={variant} isActive={isSelected} />
     </View>
   );
   return (

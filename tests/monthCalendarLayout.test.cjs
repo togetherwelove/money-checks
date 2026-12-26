@@ -44,6 +44,24 @@ test("income stays on the first line and expenses stay on the second even withou
   }
 });
 
+test("large daily totals keep won precision in both the grid and the screen reader label", () => {
+  const date = "2026-02-01";
+  const { days } = buildMonthlyLedger(
+    "2026-02",
+    [
+      entry("income", { date, type: "income", amount: 1600000 }),
+      entry("expense", { date, amount: 1179870 }),
+    ],
+    date,
+  );
+  const { calendarDayLabels } = load("src/components/monthCalendarPager/calendarDayLabels.ts");
+  const labels = calendarDayLabels(days.find((day) => day.isoDate === date));
+  assert.match(labels.accessibilityLabel, /총수입 1,600,000원, 총지출 1,179,870원/);
+  const [week] = MonthCalendar({ days, selectedDate: date, heatmapMode: "background" });
+  const [, [, lines]] = week[0];
+  assert.deepEqual(Array.from(lines), ["+1,600,000", "-1,179,870"]);
+});
+
 test("four to six weeks reserve a consistent compact height and scale with the text", () => {
   const rowHeight = 48;
   for (const [month, weeks] of [

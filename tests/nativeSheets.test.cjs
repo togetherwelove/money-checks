@@ -288,7 +288,10 @@ test("member filter chips and the draft let users remove one member or reset all
     AllEntriesFilterBar({ ...props, onRemoveMember: (key) => removed.push(key) }),
   );
   const chip = nodes(bar).find((node) => node.props.label === "구성원 · 가족");
-  chip.props.onRemove();
+  const target = chip.type(chip.props);
+  const targetStyle = Object.assign({}, ...target.props.style({ pressed: false }));
+  assert.ok(targetStyle.minHeight >= 44 && targetStyle.minWidth >= 44);
+  target.props.onPress();
   assert.deepEqual(removed, ["id:a"]);
   h.unmount();
   const render = () =>

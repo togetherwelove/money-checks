@@ -7,6 +7,7 @@ type Props = {
   size?: number;
   color?: ColorValue;
   style?: StyleProp<TextStyle>;
+  accessible?: boolean;
   accessibilityLabel?: string;
 };
 
@@ -19,7 +20,7 @@ export function MaterialCommunityIcons(props: Props) {
 }
 
 function renderSymbol(
-  { size = SystemIconUi.size, color, style, accessibilityLabel }: Props,
+  { size = SystemIconUi.size, color, style, accessible, accessibilityLabel }: Props,
   name: string,
 ) {
   const symbol = SystemIcons[name as keyof typeof SystemIcons] ?? "square.grid.2x2";
@@ -28,6 +29,7 @@ function renderSymbol(
       name={symbol}
       size={size}
       tintColor={color}
+      accessible={accessible}
       accessibilityLabel={accessibilityLabel}
       style={[{ width: size, height: size }, StyleSheet.flatten(style)]}
     />

@@ -14,6 +14,11 @@ test("charts and assets use the existing iOS symbols with no home icon or visibl
     "expo-symbols": { SymbolView: "Symbol" },
   });
   const { MaterialCommunityIcons, Feather } = load("src/components/AppIcons.ios.tsx");
+  const decorative = MaterialCommunityIcons({ name: "wallet-outline", accessible: false });
+  assert.equal(decorative.props.accessible, false);
+  const labeled = Feather({ name: "home", accessibilityLabel: "홈" });
+  assert.equal(labeled.props.accessibilityLabel, "홈");
+  assert.equal(labeled.props.accessible, undefined);
   assert.equal(MaterialCommunityIcons({ name: "plus-circle" }).props.name, "plus.circle.fill");
   assert.equal(Feather({ name: "plus-circle" }).props.name, "plus.circle");
   const { buildFooterTabs } = load("src/lib/footerTabs.ts");

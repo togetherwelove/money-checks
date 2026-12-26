@@ -1,3 +1,4 @@
+import { AppLayout } from "./layout";
 import { AppFontSize } from "./typography";
 import type { LedgerEntryType } from "../types/ledger";
 
@@ -58,11 +59,9 @@ export const AllEntriesFilterUi = {
   categoryChipHorizontalPadding: 12,
   categoryChipMinimumHeight: 40,
   categoryChipRadius: 999,
-  categoryIconSize: 14,
-  categoryLabelFontSize: AppFontSize.body,
   filterButtonHorizontalPadding: 12,
   filterButtonLabelFontSize: AppFontSize.body,
-  filterButtonMinimumHeight: 44,
+  filterButtonMinimumHeight: AppLayout.minimumTouchSize,
   iconSize: 15,
   resetLabelFontSize: AppFontSize.caption,
   sectionLabelFontSize: AppFontSize.caption,
@@ -125,10 +124,5 @@ export type AllEntriesPeriodPreset = (typeof AllEntriesPeriodPresets)[number]["v
 
 export const AllEntriesFilterDesign = {
   categoryColumns: 4,
-  categoryTileHeight: 64,
-  categoryTilePadding: 4,
-  categoryTileContentGap: 4,
   tileRadius: 16,
-  selectionIconSize: 12,
-  selectionBadgeSize: 18,
 } as const;

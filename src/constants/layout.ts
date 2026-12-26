@@ -2,6 +2,7 @@ const SCREEN_PADDING = 8;
 const COMPACT_GAP = 4;
 
 export const AppLayout = {
+  minimumTouchSize: 44,
   compactGap: COMPACT_GAP,
   dividerWidth: 1,
   groupRadius: 8,

@@ -52,12 +52,6 @@ export const getSubscriptionPageStyles = createThemeValue(() =>
       lineHeight: Design.priceLineHeight,
       fontWeight: "600",
     },
-    activeState: {
-      ...getSettingsGroupStyles().label,
-      color: getAppColors().primary,
-      textAlign: "center",
-      paddingVertical: Group.rowVerticalPadding,
-    },
     details: { gap: Group.titleGap, paddingHorizontal: Group.horizontalPadding },
     legalLinks: {
       ...getSettingsGroupStyles().linkRow,

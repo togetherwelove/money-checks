@@ -2,7 +2,7 @@ import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { StyleSheet, Text, View } from "react-native";
 
-import { getCalendarDayUi } from "../constants/calendarDay";
+import { getCalendarDayUi, isWeekendColumn } from "../constants/calendarDay";
 import { getAppColors } from "../constants/colors";
 import { AppMessages } from "../constants/messages";
 import { CompactTextProps } from "../constants/textLayout";
@@ -20,7 +20,7 @@ export function WeekdayHeader({ scheme }: { scheme?: AppColorScheme }) {
         <View key={label} style={styles.weekdayCell}>
           <Text
             {...CompactTextProps}
-            style={[styles.weekdayText, getWeekendTextStyle(index, styles)]}
+            style={[styles.weekdayText, isWeekendColumn(index) && styles.weekendText]}
           >
             {label}
           </Text>
@@ -28,18 +28,6 @@ export function WeekdayHeader({ scheme }: { scheme?: AppColorScheme }) {
       ))}
     </View>
   );
-}
-
-function getWeekendTextStyle(index: number, styles: ReturnType<typeof getStyles>) {
-  if (index === 0) {
-    return styles.sundayText;
-  }
-
-  if (index === AppMessages.weekdayLabels.length - 1) {
-    return styles.saturdayText;
-  }
-
-  return null;
 }
 
 const getStyles = createThemeValue((scheme: AppColorScheme) => {
@@ -58,17 +46,10 @@ const getStyles = createThemeValue((scheme: AppColorScheme) => {
       alignItems: "center",
     },
     weekdayText: {
-      color: colors.mutedText,
+      color: colors.text,
       fontSize: dayUi.weekdayFontSize,
       fontWeight: "700",
     },
-    sundayText: {
-      color: dayUi.sundayTextColor,
-      opacity: dayUi.weekendTextOpacity,
-    },
-    saturdayText: {
-      color: dayUi.saturdayTextColor,
-      opacity: dayUi.weekendTextOpacity,
-    },
+    weekendText: { color: dayUi.weekendTextColor },
   });
 });

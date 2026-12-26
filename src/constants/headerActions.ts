@@ -8,7 +8,7 @@ export const HeaderActions = [
 export type HeaderActionScreen = (typeof HeaderActions)[number]["screen"];
 
 export const HeaderActionUi = {
-  buttonSize: 44,
+  buttonSize: AppLayout.minimumTouchSize,
   iconSize: 20,
   badgeSize: 8,
   badgeInset: AppLayout.screenPadding,

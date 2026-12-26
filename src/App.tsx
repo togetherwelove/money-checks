@@ -1090,6 +1090,7 @@ function SignedInApp({
             <EntryComposer
               ref={entryComposerRef}
               key={composerKey}
+              categoryHistory={ledgerState}
               sheet={{
                 visible: isComposerVisible,
                 onClose: closeComposer,

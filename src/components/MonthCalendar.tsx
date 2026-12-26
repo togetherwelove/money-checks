@@ -3,7 +3,7 @@ import { useAppTheme } from "../hooks/useAppTheme";
 import { memo, useCallback, useMemo } from "react";
 import { Pressable, type StyleProp, StyleSheet, Text, type TextStyle, View } from "react-native";
 
-import { getCalendarDayUi } from "../constants/calendarDay";
+import { getCalendarDayUi, isWeekendColumn } from "../constants/calendarDay";
 import {
   CalendarHeatmapCopy,
   type CalendarHeatmapMode,
@@ -21,8 +21,8 @@ import type { AppColorScheme } from "../constants/theme";
 import { AppLayout } from "../constants/layout";
 import { useExpenseTextColor } from "../contexts/ExpenseTextColorContext";
 import type { CalendarDay } from "../types/ledger";
-import { formatAmountNumber } from "../utils/amount";
-import { parseIsoDate } from "../utils/calendar";
+import { CalendarAmountTypography } from "../constants/typography";
+import { calendarDayLabels } from "./monthCalendarPager/calendarDayLabels";
 import { buildMonthHeatmap, collectDailyExpenses } from "../utils/calendarHeatmap";
 import {
   CALENDAR_AMOUNT_SPACE_HEIGHT,
@@ -38,7 +38,7 @@ import {
   CalendarHeatmapSelection,
   CalendarTodayBadge,
 } from "./monthCalendarPager/calendarLayout";
-import { CompactTextProps } from "../constants/textLayout";
+import { CompactTextProps, OneLineTextFitProps } from "../constants/textLayout";
 import { getVisibleCalendarWeeks } from "./monthCalendarPager/calendarWeekCount";
 import type { CalendarSelection } from "./monthCalendarPager/monthCalendarPagerTypes";
 
@@ -90,10 +90,11 @@ function MonthCalendarComponent({
             }
             style={[styles.weekRow, weekIndex > 0 && styles.weekDivider]}
           >
-            {week.map((day) => (
+            {week.map((day, column) => (
               <View key={day.isoDate} style={styles.daySlot}>
                 <DayCell
                   day={day}
+                  isWeekend={isWeekendColumn(column)}
                   scheme={scheme}
                   marker={markers?.get(Number(day.dayNumber))}
                   heatmapMode={heatmapMode}
@@ -112,12 +113,9 @@ function MonthCalendarComponent({
 
 export const MonthCalendar = memo(MonthCalendarComponent);
 
-function formatCalendarDayAmount(amount: number): string {
-  return formatAmountNumber(amount);
-}
-
 const DayCell = memo(function DayCell({
   day,
+  isWeekend,
   marker,
   heatmapMode,
   scheme,
@@ -126,6 +124,7 @@ const DayCell = memo(function DayCell({
   onSelectDate,
 }: {
   day: CalendarDay;
+  isWeekend: boolean;
   marker?: ExpenseMarker;
   heatmapMode: CalendarHeatmapMode;
   scheme: AppColorScheme;
@@ -153,8 +152,8 @@ const DayCell = memo(function DayCell({
     );
   }
 
-  const dayOfWeek = parseIsoDate(day.isoDate).getDay();
-  const shouldTintWeekend = !isSelected && !day.isToday;
+  const labels = calendarDayLabels(day);
+  const shouldTintWeekend = isWeekend && !isSelected && !day.isToday;
   const palette = getCalendarHeatmapPalette(heatmapMode, scheme);
   const tone = palette?.toneFor(marker);
   const todayPalette = day.isToday ? (tone ?? palette) : undefined;
@@ -165,6 +164,9 @@ const DayCell = memo(function DayCell({
   return (
     <Pressable
       onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel={labels.accessibilityLabel}
+      accessibilityState={{ selected: isSelected }}
       accessibilityHint={
         typeof marker === "number"
           ? formatCalendarHeatmapLevel(marker)
@@ -203,8 +205,7 @@ const DayCell = memo(function DayCell({
             style={[
               styles.dayNumber,
               tone?.text,
-              shouldTintWeekend && dayOfWeek === 0 && (tone?.weekend ?? styles.sundayNumber),
-              shouldTintWeekend && dayOfWeek === 6 && (tone?.weekend ?? styles.saturdayNumber),
+              shouldTintWeekend && (tone?.weekend ?? styles.weekendNumber),
               isSelected && !tone && styles.selectedDayNumber,
               day.isToday && styles.todayNumber,
               !isSelected && readOnlyText,
@@ -216,7 +217,7 @@ const DayCell = memo(function DayCell({
           </Text>
         </View>
         <DayAmountLines
-          day={day}
+          labels={labels}
           styles={styles}
           readOnlyText={readOnlyText}
           highlightExpense={highlightExpense}
@@ -230,13 +231,13 @@ const DayCell = memo(function DayCell({
 type CalendarStyles = ReturnType<typeof getStyles>;
 
 function DayAmountLines({
-  day,
+  labels,
   styles,
   readOnlyText,
   highlightExpense,
   tone,
 }: {
-  day: CalendarDay;
+  labels: ReturnType<typeof calendarDayLabels>;
   styles: CalendarStyles;
   readOnlyText: TextStyle | null;
   highlightExpense: boolean;
@@ -250,13 +251,13 @@ function DayAmountLines({
     <View style={styles.amounts}>
       <AmountLine
         styles={styles}
-        amount={day.income}
+        amount={labels.income}
         prefix="+"
         textStyle={tone?.income ?? readOnlyText ?? styles.incomeText}
       />
       <AmountLine
         styles={styles}
-        amount={day.expense}
+        amount={labels.expense}
         prefix="-"
         textStyle={
           highlightExpense
@@ -274,12 +275,12 @@ function AmountLine({
   prefix,
   textStyle,
 }: {
-  amount: number;
+  amount: string;
   styles: CalendarStyles;
   prefix: string;
   textStyle: StyleProp<TextStyle>;
 }) {
-  if (amount <= 0) {
+  if (!amount) {
     return (
       <Text
         {...CompactTextProps}
@@ -292,15 +293,18 @@ function AmountLine({
     );
   }
 
+  const label = `${prefix}${amount}`;
   return (
     <Text
-      {...CompactTextProps}
-      adjustsFontSizeToFit
-      minimumFontScale={getCalendarDayUi().amountMinimumScale}
-      numberOfLines={1}
+      {...OneLineTextFitProps}
+      minimumFontScale={
+        label.length > CalendarAmountTypography.maxRegularCharacters
+          ? CalendarAmountTypography.longAmountMinimumScale
+          : OneLineTextFitProps.minimumFontScale
+      }
       style={[styles.amountText, textStyle]}
     >
-      {`${prefix}${formatCalendarDayAmount(amount)}`}
+      {label}
     </Text>
   );
 }
@@ -402,14 +406,7 @@ const getStyles = createThemeValue((scheme: AppColorScheme) => {
     readOnlyText: {
       color: colors.mutedText,
     },
-    sundayNumber: {
-      color: dayUi.sundayTextColor,
-      opacity: dayUi.weekendTextOpacity,
-    },
-    saturdayNumber: {
-      color: dayUi.saturdayTextColor,
-      opacity: dayUi.weekendTextOpacity,
-    },
+    weekendNumber: { color: dayUi.weekendTextColor },
     amounts: {
       width: "100%",
       alignItems: "center",

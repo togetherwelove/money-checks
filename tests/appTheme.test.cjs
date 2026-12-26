@@ -188,10 +188,9 @@ test("iOS settings expose all three modes and update the native host without rem
     overrides: {
       "react/jsx-runtime": require("react/jsx-runtime"),
       "@expo/ui/swift-ui": Object.fromEntries(
-        ["Host", "List", "Picker", "RNHostView", "Divider", "Text", "VStack"].map((name) => [
-          name,
-          name,
-        ]),
+        ["Host", "List", "Picker", "Toggle", "RNHostView", "Divider", "Text", "VStack"].map(
+          (name) => [name, name],
+        ),
       ),
       "@expo/ui/swift-ui/modifiers": new Proxy({}, { get: () => modifier }),
       "src/components/appSettings/CalendarHeatmapSetting.tsx": {
@@ -203,7 +202,11 @@ test("iOS settings expose all three modes and update the native host without rem
     },
   });
   const { AppSettingsScreen } = e.load("src/screens/AppSettingsScreen.tsx");
-  const props = { calendarSummaryMode: "selected-month", calendarHeatmapMode: "highlight" };
+  const props = {
+    userId: "owner",
+    calendarSummaryMode: "selected-month",
+    calendarHeatmapMode: "highlight",
+  };
   const render = () => e.h.render(() => renderTree(AppSettingsScreen(props)));
   const findSelector = (tree) =>
     nodes(tree).find((node) => node.type === "Picker" && node.props.label === "화면 모드");
@@ -241,11 +244,15 @@ function contrast(a, b) {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
-test("large expense labels and annual dates have readable contrast in both themes", () => {
+test("weekend dates, large expenses and annual dates have readable contrast in both themes", () => {
   const { load } = environment();
   const { getAppColors } = load("src/constants/colors.ts");
+  const { getCalendarDayUi } = load("src/constants/calendarDay.ts");
   for (const mode of ["light", "dark"]) {
     const colors = getAppColors(mode);
+    const weekend = getCalendarDayUi(mode).weekendTextColor;
+    assert.notEqual(weekend, colors.text);
+    assert.ok(contrast(weekend, colors.screenBackground) >= 4.5);
     const fill = colors.calendarExpenseHighlight;
     assert.ok(contrast(fill, colors.onCalendarExpenseHighlight) >= 4.5);
     for (const surface of [colors.screenBackground, colors.surfaceMuted, colors.surfaceStrong]) {

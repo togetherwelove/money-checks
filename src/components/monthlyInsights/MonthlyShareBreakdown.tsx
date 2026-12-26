@@ -4,7 +4,6 @@ import type {
   OpenReportCategoryEntries,
   OpenReportMemberEntries,
 } from "../../constants/allEntries";
-import { AuthControls } from "../../constants/authControls";
 import { getAppChartColors, getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
 import {
@@ -148,13 +147,16 @@ export function MonthlyShareBreakdown({
                     <View style={[styles.dot, { backgroundColor: color }]} />
                     <Text style={styles.label}>{label}</Text>
                   </View>
-                  <Text style={styles.details}>
-                    {`${formatCurrency(amount)} · ${shareFormatter.format(amount / total)}`}
+                  <Text style={styles.amount}>
+                    {formatCurrency(amount)}
+                    <Text
+                      style={styles.details}
+                    >{` · ${shareFormatter.format(amount / total)}`}</Text>
                   </Text>
                   {onPress ? (
                     <Feather
                       name="chevron-right"
-                      size={SettingsGroupDesign.iconSize}
+                      size={SettingsGroupDesign.chevronSize}
                       color={getAppColors().mutedStrongText}
                     />
                   ) : null}
@@ -195,7 +197,7 @@ const getStyles = createThemeValue(() =>
       alignItems: "center",
       justifyContent: "space-between",
       gap: AppLayout.cardGap,
-      minHeight: AuthControls.controlHeight,
+      minHeight: AppLayout.minimumTouchSize,
     },
     label: {
       flexShrink: 1,
@@ -203,8 +205,17 @@ const getStyles = createThemeValue(() =>
       fontSize: AppFontSize.label,
       fontWeight: "600",
     },
+    amount: {
+      flexShrink: 1,
+      color: getAppColors().text,
+      fontSize: AppFontSize.label,
+      fontWeight: "700",
+      fontVariant: ["tabular-nums"],
+      textAlign: "right",
+    },
     details: {
       flexShrink: 1,
+      fontWeight: "400",
       textAlign: "right",
       color: getAppColors().mutedText,
       fontSize: AppFontSize.body,

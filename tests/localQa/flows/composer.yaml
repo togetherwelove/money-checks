@@ -1,6 +1,12 @@
 appId: ${QA_APP}
-name: Entry composer member selection
+name: Entry type, category and member selection
 env:
+  CATEGORY: "식비"
+  EXPENSE: "지출"
+  INCOME: "수입"
+  AMOUNT: "금액"
+  AMOUNT_HINT: "금액을 입력해 주세요"
+  CONTENT_HINT: "내용을 입력해 주세요"
   MEMBER: "대상 구성원"
   DETAILS: "추가 정보"
   REGULAR_NAME: "지민"
@@ -17,6 +23,19 @@ env:
 - tapOn: "건너뛰기"
 - hideKeyboard
 - assertVisible: "분류"
+- tapOn: "${CATEGORY}"
+- tapOn: "${EXPENSE}"
+- assertVisible: "${AMOUNT_HINT}"
+- tapOn: "${AMOUNT}"
+- inputText: "12000"
+- hideKeyboard
+- assertVisible: "${CONTENT_HINT}"
+- takeScreenshot: composer-selected
+- tapOn: "${INCOME}"
+- assertNotVisible: "${CATEGORY}"
+- tapOn: "${EXPENSE}"
+- assertVisible: "${CATEGORY}"
+- assertNotVisible: "${AMOUNT_HINT}"
 - scrollUntilVisible:
     element: "${DETAILS}"
     direction: DOWN

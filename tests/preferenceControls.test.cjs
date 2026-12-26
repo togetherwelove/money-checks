@@ -8,7 +8,11 @@ function preferences() {
   const calls = [];
   const load = loadSettings({
     react: { ...require("react"), ...h.react },
-    "react-native": { ...native, Keyboard: { dismiss() {} } },
+    "react-native": {
+      ...native,
+      Keyboard: { dismiss() {} },
+      Alert: { alert: (message) => calls.push(message) },
+    },
     "src/components/AppMenu.tsx": { MenuView: "Menu" },
     "src/components/appSettings/CalendarSummaryBaseDayPickerModal.tsx": {
       CalendarSummaryBaseDayPickerModal: "DayDialog",
@@ -31,6 +35,7 @@ test("Android settings open a full row selector, the day dialog and free expense
   const { AppSettingsCopy } = load("src/constants/appSettings.ts");
   const { CalendarSummaryModes } = load("src/constants/calendarSummary.ts");
   const props = {
+    userId: "owner",
     calendarSummaryMode: CalendarSummaryModes.selectedMonth,
     calendarSummaryBaseDay: null,
     calendarHeatmapMode: "highlight",
@@ -65,7 +70,19 @@ test("Android settings open a full row selector, the day dialog and free expense
   dayRow.props.onPress();
   dialog().onSelect(15);
   assert.equal(dialog().isOpen, false);
-  assert.ok(!all.some((n) => n.type === "Switch"));
+  const switches = all.filter((n) => n.type === "Switch");
+  assert.equal(switches.length, 1);
+  const frequent = () => read().find((n) => n.type === "Switch").props;
+  const { appStorage } = load("src/lib/appStorage.ts");
+  const { prefersFrequentCategories } = load("src/lib/categoryFrequency.ts");
+  assert.equal(frequent().accessibilityLabel, AppSettingsCopy.frequentCategoriesTitle);
+  assert.equal(frequent().value, false);
+  frequent().onValueChange(true);
+  assert.equal(frequent().value, true);
+  assert.equal(prefersFrequentCategories(appStorage, props.userId), true);
+  assert.equal(prefersFrequentCategories(appStorage, "other"), false);
+  frequent().onValueChange(false);
+  assert.equal(prefersFrequentCategories(appStorage, props.userId), false);
   const heatmap = () =>
     read().find((n) => n.props.accessibilityLabel === AppSettingsCopy.heatmapTitle).props;
   assert.equal(heatmap().accessibilityValue.text, "큰 지출 강조");
@@ -73,6 +90,12 @@ test("Android settings open a full row selector, the day dialog and free expense
   props.calendarHeatmapMode = "off";
   assert.equal(heatmap().accessibilityValue.text, "끄기");
   assert.deepEqual(calls, ["open", "expense", 15, "heatmap"]);
+  appStorage.setItem = () => {
+    throw new Error("Storage unavailable");
+  };
+  frequent().onValueChange(true);
+  assert.equal(frequent().value, false);
+  assert.equal(calls.at(-1), AppSettingsCopy.preferenceSaveError);
   h.unmount();
   const monthly = preferences();
   const screen = monthly.load("src/screens/AppSettingsScreen.tsx").AppSettingsScreen;

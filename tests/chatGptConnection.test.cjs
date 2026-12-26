@@ -133,16 +133,18 @@ test("only visible Plus settings check the server, refresh on return and discard
     harness.render(() => useChatGptConnection(user, plus, screen));
   try {
     render("calendar");
-    render("subscription");
+    render("subscription", false);
     assert.equal(render("account", false).connection.status, "free");
     await tick();
     assert.equal(pending.length, 0);
     assert.equal(listeners.size, 0);
-    assert.equal(render().connection.status, "checking");
+    assert.equal(render("subscription").connection.status, "checking");
     await tick();
     pending[0].resolve({ status: "disconnected" });
     await tick();
+    assert.equal(render("subscription").connection.status, "disconnected");
     assert.equal(render("chatgpt-connection").connection.status, "disconnected");
+    assert.equal(pending.length, 1);
     assert.equal(listeners.size, 1);
     for (const listener of listeners) listener("active");
     assert.equal(render("chatgpt-connection").connection.status, "checking");

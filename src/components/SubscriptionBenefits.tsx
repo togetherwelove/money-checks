@@ -10,7 +10,7 @@ import { SettingValueActionStyle } from "../constants/uiStyles";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { Feather } from "./AppIcons";
 
-type Props = { promotions: AppPromotions | undefined; onOpenChatGpt: () => void };
+type Props = { promotions: AppPromotions | undefined; onOpenChatGpt?: () => void };
 
 export function SubscriptionBenefits({ promotions, onOpenChatGpt }: Props) {
   useAppTheme();
@@ -24,7 +24,8 @@ export function SubscriptionBenefits({ promotions, onOpenChatGpt }: Props) {
         {SubscriptionPageBenefits.map((benefit) => {
           const copy = promotions[benefit.placement];
           if (!copy) return null;
-          const interactive = "action" in benefit && benefit.action === "chatgpt-connection";
+          const isChatGpt = "action" in benefit && benefit.action === "chatgpt-connection";
+          const interactive = isChatGpt && !!onOpenChatGpt;
           const row = (
             <View
               key={copy.campaignId ?? benefit.icon}
@@ -54,7 +55,7 @@ export function SubscriptionBenefits({ promotions, onOpenChatGpt }: Props) {
                   </View>
                 ) : null}
               </View>
-              {!interactive ? <Text style={styles.benefitValue}>{benefit.value}</Text> : null}
+              {!isChatGpt ? <Text style={styles.benefitValue}>{benefit.value}</Text> : null}
             </View>
           );
           return interactive ? (

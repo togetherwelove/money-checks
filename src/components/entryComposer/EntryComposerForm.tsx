@@ -21,6 +21,8 @@ import { getEntryInputGroupStyle } from "../../constants/entryDetailStyles";
 import { EntryRegistrationCopy } from "../../constants/entryRegistration";
 import { getUnderlineFormInputTextStyle } from "../../constants/uiStyles";
 import type { useEntryComposer } from "../../hooks/useEntryComposer";
+import type { CategoryHistory } from "../../lib/categoryFrequency";
+import type { getEntryComposerInvalidField } from "../../utils/entryComposer";
 import { formatDecimalAmountInput, sanitizeEntryAmount } from "../../utils/amount";
 import { CategorySelector } from "../CategorySelector";
 import { EntryTypeToggleButton } from "../EntryTypeToggleButton";
@@ -32,6 +34,8 @@ import { ONE_TIME_INSTALLMENT_MONTHS } from "../../utils/ledgerEntries";
 type Props = {
   visible: boolean;
   composer: ReturnType<typeof useEntryComposer>;
+  categoryHistory?: CategoryHistory;
+  invalidField: ReturnType<typeof getEntryComposerInvalidField>;
   bookId: string | null;
   disabled: boolean;
   editing: boolean;
@@ -49,6 +53,8 @@ type Props = {
 export function EntryComposerForm({
   visible,
   composer,
+  categoryHistory,
+  invalidField,
   bookId,
   disabled,
   editing,
@@ -104,7 +110,7 @@ export function EntryComposerForm({
               : EntryRegistrationCopy.notePlaceholder
         }
         placeholderTextColor={getAppColors().mutedText}
-        style={styles.input}
+        style={field === "amount" && draft.amount ? styles.amountInput : styles.input}
         value={field === "amount" ? formatDecimalAmountInput(draft.amount) : draft[field]}
         onChangeText={(value) => {
           if (disabled) return;
@@ -120,7 +126,7 @@ export function EntryComposerForm({
           ? EntryRegistrationCopy.contentClearAccessibilityLabel
           : Copy.clearNote;
     return (
-      <View key={field} style={styles.fieldRow}>
+      <View key={field} style={field === "amount" ? styles.amountRow : styles.fieldRow}>
         {input}
         {draft[field] ? (
           <Pressable
@@ -165,6 +171,12 @@ export function EntryComposerForm({
         {renderField("content")}
       </View>
       <CategorySelector
+        key={composer.userId}
+        userId={composer.userId}
+        history={categoryHistory}
+        hint={
+          draft.amount || draft.content || draft.categoryId ? entryHint(invalidField) : undefined
+        }
         title={EntryRegistrationCopy.categoryLabel}
         bookId={bookId}
         categories={CATEGORY_OPTIONS[draft.type]}
@@ -227,8 +239,29 @@ export function EntryComposerForm({
   );
 }
 
-const getStyles = createThemeValue(() =>
-  StyleSheet.create({
+function entryHint(field: Props["invalidField"]) {
+  if (field === "category") return EntryRegistrationCopy.categoryRequired;
+  if (field === "amount") return EntryRegistrationCopy.amountRequired;
+  if (field === "content") return EntryRegistrationCopy.contentRequired;
+}
+
+const getStyles = createThemeValue(() => {
+  const input = {
+    ...getUnderlineFormInputTextStyle(),
+    flex: 1,
+    minWidth: 0,
+    borderBottomWidth: 0,
+    minHeight: Ui.fieldHeight,
+    fontSize: Ui.sheetFieldFontSize,
+    lineHeight: Ui.sheetFieldLineHeight,
+    paddingVertical: Ui.sheetTextFieldVerticalPadding,
+  };
+  const fieldRow = {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: AppLayout.compactGap,
+  } as const;
+  return StyleSheet.create({
     toolbar: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -247,20 +280,18 @@ const getStyles = createThemeValue(() =>
     detailsLabel: { fontSize: Ui.fontSize, fontWeight: "600", color: getAppColors().primary },
     inputGroup: getEntryInputGroupStyle(),
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: getAppColors().border },
-    input: {
-      ...getUnderlineFormInputTextStyle(),
-      flex: 1,
-      minWidth: 0,
-      borderBottomWidth: 0,
-      minHeight: Ui.fieldHeight,
-      fontSize: Ui.sheetFieldFontSize,
-      lineHeight: Ui.sheetFieldLineHeight,
-      paddingVertical: Ui.sheetTextFieldVerticalPadding,
+    input,
+    amountInput: {
+      ...input,
+      fontSize: Ui.sheetAmountFontSize,
+      lineHeight: Ui.sheetAmountLineHeight,
+      fontWeight: "700",
+      fontVariant: ["tabular-nums"],
     },
-    fieldRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: AppLayout.compactGap,
+    fieldRow,
+    amountRow: {
+      ...fieldRow,
+      minHeight: Ui.sheetAmountLineHeight + Ui.sheetTextFieldVerticalPadding * 2,
     },
     inputAction: {
       alignItems: "center",
@@ -269,5 +300,5 @@ const getStyles = createThemeValue(() =>
       minWidth: Ui.fieldHeight,
       minHeight: Ui.fieldHeight,
     },
-  }),
-);
+  });
+});

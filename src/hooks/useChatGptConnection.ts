@@ -14,7 +14,8 @@ export function useChatGptConnection(
   screen: LedgerAppScreen,
   checkPromotion = false,
 ) {
-  const inspecting = screen === "account" || screen === "chatgpt-connection";
+  const inspecting =
+    screen === "account" || screen === "subscription" || screen === "chatgpt-connection";
   const enabled = isPlusActive && (checkPromotion || inspecting);
   const timeout = inspecting ? undefined : PromotionConfig.requestTimeoutMs;
   const [snapshot, setSnapshot] = useState<{

@@ -89,7 +89,6 @@ test("category tiles retain multi-selection, communicate checked state and reflo
       h.render(() =>
         AllEntriesCategoryGroup({
           categories,
-          title: "Expense",
           type: "expense",
           selectedCategoryIdSet: selected,
           onToggle: (id) => {
@@ -106,6 +105,8 @@ test("category tiles retain multi-selection, communicate checked state and reflo
   buttons()[0].props.onPress();
   tree = render();
   assert.equal(buttons()[0].props.accessibilityState.checked, true);
+  assert.equal(buttons()[0].props.children.props.variant, "filter");
+  assert.equal(buttons()[0].props.children.props.isActive, true);
   buttons()[1].props.onPress();
   tree = render();
   assert.equal(buttons().filter((n) => n.props.accessibilityState.checked).length, 2);

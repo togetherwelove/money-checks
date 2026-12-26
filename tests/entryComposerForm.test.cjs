@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules } = require("./annualReportHelpers.cjs");
+const { loadSettings, nodes: nativeNodes, renderTree } = require("./settingsViews.cjs");
 
 const jsx = (type, props) => ({ type, props });
 const load = modules({
@@ -30,10 +31,93 @@ const nodes = (node) =>
       ? [node, ...nodes(node.props.children)]
       : [];
 const detailToggle = (tree) => tree.find((node) => node.props.accessibilityLabel === "추가 정보");
+
+test("each entry type is its own tab and tapping the current or locked type has no effect", () => {
+  const { EntryTypeToggleButton } = loadSettings({
+    "src/contexts/ExpenseTextColorContext.tsx": { useExpenseTextColor: () => ({ textStyle: {} }) },
+  })("src/components/EntryTypeToggleButton.tsx");
+  for (const selectedType of ["expense", "income"]) {
+    const calls = [];
+    const render = (disabled) =>
+      renderTree(
+        EntryTypeToggleButton({
+          selectedType,
+          disabled,
+          onSelectType: (value) => calls.push(value),
+        }),
+      );
+    const group = render(false);
+    assert.ok(group.props.style[0].minHeight >= 44);
+    const tabs = (root) =>
+      nativeNodes(root).filter((node) => node.props.accessibilityRole === "tab");
+    const options = tabs(group);
+    assert.equal(options.length, 2);
+    const active = selectedType === "expense" ? 0 : 1;
+    assert.equal(options[active].props.accessibilityState.selected, true);
+    options[active].props.onPress();
+    for (const button of tabs(render(true))) {
+      assert.equal(button.props.disabled, true);
+      button.props.onPress();
+    }
+    assert.deepEqual(calls, []);
+    options[1 - active].props.onPress();
+    assert.deepEqual(calls, [selectedType === "expense" ? "income" : "expense"]);
+  }
+});
+
+test("category tiles highlight only the selection and keep a check for multi-select filters", () => {
+  const ui = loadSettings();
+  const colors = ui("src/constants/colors.ts").getAppColors();
+  const { CategoryGridItem } = ui("src/components/categorySelector/CategoryGridItem.tsx");
+  const tile = (variant, isActive) =>
+    renderTree(
+      CategoryGridItem({
+        category: { id: "food", label: "식비", iconName: "coffee" },
+        variant,
+        isActive,
+      }),
+    );
+  const style = (node) => Object.assign({}, ...node.props.style);
+  const checked = (node) => nativeNodes(node).some((part) => part.props.name === "check");
+  const normal = tile("entry", false);
+  const selected = tile("entry", true);
+  assert.equal(style(normal).borderColor, colors.transparent);
+  assert.equal(style(normal).backgroundColor, undefined);
+  assert.equal(style(normal).borderWidth, style(selected).borderWidth);
+  assert.equal(style(selected).borderColor, colors.primary);
+  assert.equal(style(selected).backgroundColor, colors.surfaceStrong);
+  assert.equal(style(tile("manage", false)).borderColor, colors.border);
+  assert.equal(checked(selected), false);
+  assert.equal(checked(tile("filter", false)), false);
+  assert.equal(checked(tile("filter", true)), true);
+});
+
 const clearButtons = (tree) =>
   tree.filter(
     (node) => node.type === "Pressable" && node.props.accessibilityState?.expanded === undefined,
   );
+
+test("the entry hint follows the first missing field without prompting before input", () => {
+  const { EntryRegistrationCopy } = load("src/constants/entryRegistration.ts");
+  const { getEntryComposerInvalidField } = load("src/utils/entryComposer.ts");
+  const draft = { type: "expense", amount: "", content: "", note: "", categoryId: "" };
+  const hint = () =>
+    nodes(
+      EntryComposerForm({
+        composer: { draft },
+        invalidField: getEntryComposerInvalidField(draft),
+      }),
+    ).find((n) => n.type === "Categories").props.hint;
+  assert.equal(hint(), undefined);
+  draft.amount = "12000";
+  assert.equal(hint(), EntryRegistrationCopy.contentRequired);
+  draft.content = "점심";
+  assert.equal(hint(), EntryRegistrationCopy.categoryRequired);
+  draft.categoryId = "expense-food";
+  assert.equal(hint(), undefined);
+  draft.amount = "";
+  assert.equal(hint(), EntryRegistrationCopy.amountRequired);
+});
 
 test("each populated input has an X that only clears its own value and respects the input lock", () => {
   const changes = [];
@@ -100,6 +184,8 @@ test("the amount row shows only the formatted number and its clear button, witho
     const input = form.find((node) => node.type === "TextInput");
     assert.equal(input.props.placeholder, "금액");
     assert.equal(input.props.value, display);
+    assert.equal(input.props.style.fontSize, amount ? 24 : 16);
+    if (amount) assert.equal(input.props.style.fontWeight, "700");
     assert.equal(input.props.style.flex, 1);
     assert.equal(
       form.some((node) => node.props.children === "원"),
@@ -290,6 +376,10 @@ test("all fields and expanded details update the same draft", () => {
   assert.equal(details.props.showDate, false);
   const inputs = all.filter((node) => node.type === "TextInput");
   assert.equal(inputs.length, 3);
+  assert.deepEqual(
+    inputs.map((input) => input.props.style.fontSize),
+    [16, 16, 16],
+  );
   inputs[0].props.onChangeText("1,234");
   inputs[1].props.onChangeText("Lunch");
   inputs[2].props.onChangeText("With friends");

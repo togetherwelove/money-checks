@@ -1,6 +1,8 @@
 import { Platform, Text, View } from "react-native";
 import { ActionButton } from "../components/ActionButton";
 import { SettingsPage } from "../components/appSettings/SettingsPage";
+import { SettingsGroup } from "../components/appSettings/SettingsGroup";
+import { SettingsValueRow } from "../components/appSettings/SettingsValueRow";
 import { SubscriptionBenefits } from "../components/SubscriptionBenefits";
 import { TextLinkButton } from "../components/TextLinkButton";
 import { LegalLinks } from "../constants/legal";
@@ -14,6 +16,8 @@ import { useAppTheme } from "../hooks/useAppTheme";
 import { openExternalLink } from "../lib/openExternalLink";
 
 type SubscriptionScreenProps = {
+  chatGptStatus: string;
+  onOpenSubscriptionManagement: () => Promise<void>;
   hasAvailablePlusPackage: boolean;
   isPlusActive: boolean;
   onOpenChatGpt: () => void;
@@ -23,6 +27,8 @@ type SubscriptionScreenProps = {
 };
 
 export function SubscriptionScreen({
+  chatGptStatus,
+  onOpenSubscriptionManagement,
   hasAvailablePlusPackage,
   isPlusActive,
   onOpenChatGpt,
@@ -33,9 +39,31 @@ export function SubscriptionScreen({
   const styles = getSubscriptionPageStyles();
   useAppTheme();
   const promotions = usePromotionCopy();
-  const intro = promotions?.plus_intro;
+  const intro = !isPlusActive && promotions?.plus_intro;
   return (
     <SettingsPage>
+      {isPlusActive ? (
+        <SettingsGroup>
+          <SettingsValueRow
+            label={SubscriptionMessages.manageAction}
+            value={SubscriptionMessages.plusSummary}
+            valueStyle={styles.benefitValue}
+            indicator="right"
+            onPress={onOpenSubscriptionManagement}
+          />
+          <SettingsValueRow
+            label={ChatGptCopy.title}
+            value={chatGptStatus}
+            accessibilityLabel={ChatGptCopy.title}
+            accessibilityValue={{ text: chatGptStatus }}
+            indicator="right"
+            onPress={onOpenChatGpt}
+          />
+          {plusPriceLabel ? (
+            <SettingsValueRow label={SubscriptionPageCopy.planTitle} value={plusPriceLabel} />
+          ) : null}
+        </SettingsGroup>
+      ) : null}
       {intro ? (
         <View key={intro.campaignId} style={styles.intro} onLayout={intro.onShown}>
           <Text {...AppTextBreakProps} style={styles.headline}>
@@ -46,40 +74,35 @@ export function SubscriptionScreen({
           </Text>
         </View>
       ) : null}
-      <SubscriptionBenefits promotions={promotions} onOpenChatGpt={onOpenChatGpt} />
-      <View style={styles.plan}>
-        <View style={styles.planHeading}>
-          <Text style={styles.planTitle}>{SubscriptionPageCopy.planTitle}</Text>
-          <Text style={styles.description}>{SubscriptionPageCopy.billingSummary}</Text>
-        </View>
-        <Text {...AppTextBreakProps} style={plusPriceLabel ? styles.price : styles.description}>
-          {plusPriceLabel ?? SubscriptionMessages.priceUnavailable}
-        </Text>
-        {isPlusActive ? (
-          <>
-            <Text style={styles.activeState}>{SubscriptionMessages.plusSummary}</Text>
-            <ActionButton
-              shape="capsule"
-              label={ChatGptCopy.title}
-              onPress={onOpenChatGpt}
-              size="large"
-            />
-          </>
-        ) : hasAvailablePlusPackage && plusPriceLabel ? (
-          <ActionButton
-            fullWidth
-            shape="capsule"
-            label={SubscriptionMessages.purchaseAction}
-            onPress={onPurchasePlus}
-            size="large"
-            variant="primary"
-          />
-        ) : (
-          <Text {...AppTextBreakProps} style={styles.description}>
-            {SubscriptionMessages.purchaseError}
+      <SubscriptionBenefits
+        promotions={promotions}
+        onOpenChatGpt={isPlusActive ? undefined : onOpenChatGpt}
+      />
+      {!isPlusActive ? (
+        <View style={styles.plan}>
+          <View style={styles.planHeading}>
+            <Text style={styles.planTitle}>{SubscriptionPageCopy.planTitle}</Text>
+            <Text style={styles.description}>{SubscriptionPageCopy.billingSummary}</Text>
+          </View>
+          <Text {...AppTextBreakProps} style={plusPriceLabel ? styles.price : styles.description}>
+            {plusPriceLabel ?? SubscriptionMessages.priceUnavailable}
           </Text>
-        )}
-      </View>
+          {hasAvailablePlusPackage && plusPriceLabel ? (
+            <ActionButton
+              fullWidth
+              shape="capsule"
+              label={SubscriptionMessages.purchaseAction}
+              onPress={onPurchasePlus}
+              size="large"
+              variant="primary"
+            />
+          ) : (
+            <Text {...AppTextBreakProps} style={styles.description}>
+              {SubscriptionMessages.purchaseError}
+            </Text>
+          )}
+        </View>
+      ) : null}
       <View style={styles.details}>
         <Text {...AppTextBreakProps} style={styles.description}>
           {isPlusActive

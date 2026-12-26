@@ -98,10 +98,11 @@ const controlMocks = {
 };
 controlMocks["@expo/ui/swift-ui/modifiers"].shapes = { rectangle: () => "rectangle" };
 const load = modules(controlMocks);
+const settingsState = hooks();
 const iosLoad = modules(
   {
     ...controlMocks,
-    react: { ...require("react"), ...chartState.react },
+    react: { ...require("react"), ...settingsState.react },
     "react/jsx-runtime": require("react/jsx-runtime"),
   },
   {},
@@ -121,12 +122,13 @@ test("native display settings preserve summary, base day and free expense highli
   const { CalendarSummaryModes } = load("src/constants/calendarSummary.ts");
   const calls = [];
   const props = {
+    userId: "owner",
     calendarSummaryMode: CalendarSummaryModes.selectedMonth,
     calendarSummaryBaseDay: 15,
     calendarHeatmapMode: "highlight",
     onChangeCalendarSummaryBaseDay: (day) => calls.push(["day", day]),
   };
-  const render = () => nodes(renderTree(AppSettingsScreen(props)));
+  const render = () => settingsState.render(() => nodes(renderTree(AppSettingsScreen(props))));
   const all = render();
   for (const node of all) {
     if (node.type === "Text" || node.type === "RNText") continue;
@@ -155,10 +157,17 @@ test("native display settings preserve summary, base day and free expense highli
   const heatmap = all.find((node) => node.type === "Heatmap");
   assert.equal("isPlusActive" in heatmap.props, false);
   assert.equal(heatmap.props.mode, "highlight");
-  assert.equal(
-    all.some((node) => node.type === "Toggle"),
-    false,
+  const toggles = all.filter((node) => node.type === "Toggle");
+  assert.equal(toggles.length, 1);
+  const toggle = toggles[0];
+  assert.ok(
+    nodes(toggle).some((n) => n.props.children === AppSettingsCopy.frequentCategoriesTitle),
   );
+  assert.equal(toggle.props.isOn, false);
+  toggle.props.onIsOnChange(true);
+  assert.equal(render().find((node) => node.type === "Toggle").props.isOn, true);
+  toggle.props.onIsOnChange(false);
+  assert.equal(render().find((node) => node.type === "Toggle").props.isOn, false);
   assert.deepEqual(calls, [["day", 31]]);
 });
 
@@ -364,7 +373,12 @@ test("the share bar shows five categories and opens the exact categories for eac
   );
   const rows = tree.filter((node) => node.props.accessibilityRole === "button");
   assert.equal(rows.length, 6);
-  assert.ok(rows.every((row) => nodes(row).some((child) => child.props.name === "chevron-right")));
+  assert.ok(rows.every((row) => row.props.style.minHeight >= 44));
+  assert.ok(
+    rows.every((row) =>
+      nodes(row).some((child) => child.props.name === "chevron-right" && child.props.size === 18),
+    ),
+  );
   rows[0].props.onPress();
   rows[5].props.onPress();
   bars(tree)[0].props.children[1].props.onPress();
@@ -481,7 +495,13 @@ test("income defaults to member breakdown and share switches remain independent"
   assert.equal(switchProps(expense).value, true);
   assert.equal(switchProps(income).value, false);
   assert.ok(hasText(expense, "가족"));
-  assert.ok(hasText(expense, "70원 · 70%"));
+  const amount = expense.find(
+    (node) => node.type === "RNText" && node.props.children?.[0] === "70원",
+  );
+  const percentage = amount.props.children[1];
+  assert.equal(percentage.props.children, " · 70%");
+  assert.ok(amount.props.style.fontSize > percentage.props.style.fontSize);
+  assert.equal(amount.props.style.fontWeight, "700");
   assert.ok(hasText(income, "식비"));
   assert.ok(expense.every((node) => node.props.accessibilityRole !== "button"));
   switchProps(income).onValueChange(true);

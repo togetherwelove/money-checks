@@ -71,7 +71,7 @@ test("calendar rows and Today reserve space for larger labels and accessibility 
   const day = load("src/constants/calendarDay.ts").getCalendarDayUi();
   const { FooterTabBarUi: footer } = load("src/constants/menu.ts");
   assert.ok(calendar.CALENDAR_DAY_NUMBER_LINE_HEIGHT >= day.dayNumberFontSize);
-  assert.equal(day.amountFontSize, 10);
+  assert.equal(day.amountFontSize, 11);
   assert.equal(day.weekdayFontSize, AppFontSize.caption);
   assert.ok(day.amountLineHeight >= day.amountFontSize);
   for (const scale of [1, 1.3, 2]) {

@@ -11,7 +11,7 @@ test("asset list puts shared assets first, sorts names across kinds and opens th
   const { AssetList } = load("src/components/assets/AssetList.tsx");
   const assets = [
     { id: "private", name: "A", kind: "cash", is_shared: false, current_balance: 12345 },
-    { id: "shared-z", name: "Z", kind: "stock", is_shared: true },
+    { id: "shared-z", name: "Z", kind: "loan", is_shared: true, current_balance: 200 },
     { id: "shared-b", name: "B", kind: "property", is_shared: true },
     { id: "deleted", name: "Deleted", kind: "stock", is_shared: true, deleted_on: "2026-01-01" },
   ];
@@ -32,10 +32,22 @@ test("asset list puts shared assets first, sorts names across kinds and opens th
     ["B", "Z", "A"],
   );
   assert.equal(cards.length, 3);
+  const debtTexts = nodes(cards[1]).filter((node) => node.type === "Text");
+  const color = (node) => Object.assign({}, ...node.props.style.flat(Infinity)).color;
+  const colors = load("src/constants/colors.ts").getAppColors();
+  assert.equal(debtTexts[0].props.children, "Z");
+  assert.match(debtTexts[1].props.children, /200/);
+  assert.equal(color(debtTexts[0]), colors.text);
+  assert.equal(color(debtTexts[1]), colors.expense);
   const cashTexts = nodes(cards[2]).filter((node) => node.type === "Text");
+  assert.equal(color(cashTexts[1]), colors.text);
   assert.equal(cashTexts.length, 2);
   assert.match(cards[2].props.accessibilityValue.text, /현금·저축/);
-  assert.ok(cards[2].props.accessibilityValue.text.includes(cashTexts[0].props.children));
+  assert.equal(cashTexts[0].props.children, "A");
+  assert.match(cashTexts[1].props.children, /12,345/);
+  assert.ok(cards[2].props.accessibilityValue.text.includes(cashTexts[1].props.children));
+  const chevron = nodes(cards[2]).find((node) => node.props.name === "chevron-right");
+  assert.equal(chevron.props.size, 18);
   assert.match(cards[2].props.accessibilityValue.text, /12,345/);
   assert.equal(
     nodes(tree).some((node) => node.props.accessibilityRole === "header"),

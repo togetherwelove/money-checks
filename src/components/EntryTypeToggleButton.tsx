@@ -3,6 +3,7 @@ import { useAppTheme } from "../hooks/useAppTheme";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { getAppColors } from "../constants/colors";
+import { EntryComposerCopy } from "../constants/entryComposer";
 import { EntryTypeToggleUi } from "../constants/entryRegistration";
 import { CompactTextProps } from "../constants/textLayout";
 import { useExpenseTextColor } from "../contexts/ExpenseTextColorContext";
@@ -15,7 +16,7 @@ type EntryTypeToggleButtonProps = {
   selectedType: LedgerEntryType;
 };
 
-const ENTRY_DIRECTION_ORDER: LedgerEntryType[] = ["expense", "income"];
+const ENTRY_DIRECTION_ORDER = ["expense", "income"] as const;
 
 export function EntryTypeToggleButton({
   disabled = false,
@@ -28,22 +29,23 @@ export function EntryTypeToggleButton({
   const expenseTextStyle = useExpenseTextColor().textStyle;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={() => onSelectType(selectedType === "expense" ? "income" : "expense")}
-      style={[styles.container, disabled && dimWhenDisabled && styles.disabledContainer]}
-    >
+    <View style={[styles.container, disabled && dimWhenDisabled && styles.disabledContainer]}>
       {ENTRY_DIRECTION_ORDER.map((type) => {
         const isActive = type === selectedType;
         return (
-          <View
+          <Pressable
             key={type}
-            style={[
+            accessibilityRole="tab"
+            accessibilityState={{ disabled, selected: isActive }}
+            disabled={disabled}
+            onPress={() => {
+              if (!disabled && !isActive) onSelectType(type);
+            }}
+            style={({ pressed }) => [
               styles.option,
               isActive && type === "expense" ? styles.activeExpenseOption : null,
               isActive && type === "income" ? styles.activeIncomeOption : null,
+              pressed && styles.pressed,
             ]}
           >
             <Text
@@ -55,18 +57,19 @@ export function EntryTypeToggleButton({
                 isActive ? styles.activeLabel : null,
               ]}
             >
-              {type === "expense" ? "지출" : "수입"}
+              {EntryComposerCopy[type]}
             </Text>
-          </View>
+          </Pressable>
         );
       })}
-    </Pressable>
+    </View>
   );
 }
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
     disabledContainer: { backgroundColor: getAppColors().surfaceStrong },
+    pressed: { backgroundColor: getAppColors().surfaceMuted },
     container: {
       alignItems: "center",
       alignSelf: "stretch",

@@ -36,6 +36,7 @@ import { InstallmentConversionModal } from "./InstallmentConversionModal";
 import { InstallmentStatuses } from "../../constants/installments";
 import { InstallmentConversionCopy } from "../../constants/installmentConversion";
 import { appStorage } from "../../lib/appStorage";
+import type { CategoryHistory } from "../../lib/categoryFrequency";
 import { persistEntryComposerDraft } from "../../lib/entryComposerDraftStorage";
 import { createRecentEntryAssetLink } from "../../lib/recentEntryAsset";
 
@@ -44,6 +45,7 @@ type Props = {
   ref?: Ref<EntryComposerHandle>;
   onDismissClipboard?: () => void;
   bookId: string | null;
+  categoryHistory?: CategoryHistory;
   selectedDate: string;
   userId: string;
   disabled: boolean;
@@ -70,6 +72,7 @@ export function EntryComposer({
   sheet,
   onDismissClipboard,
   bookId,
+  categoryHistory,
   selectedDate,
   userId,
   disabled,
@@ -389,6 +392,8 @@ export function EntryComposer({
         />
       ) : null}
       <EntryComposerForm
+        categoryHistory={categoryHistory}
+        invalidField={invalidField}
         detailsExpanded={detailsExpanded}
         detailsRequired={invalidField === "assetLink"}
         onChangeDetailsExpanded={setDetailsExpanded}

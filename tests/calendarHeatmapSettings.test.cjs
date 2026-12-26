@@ -212,8 +212,12 @@ for (const [appScheme, previewScheme, expenseMode] of [
       );
       return Object.assign({}, ...[text.props.style].flat()).color;
     };
-    assert.equal(colorOf("월"), colors.mutedText);
-    assert.equal(colorOf("일"), colors.mutedStrongText);
+    assert.equal(colorOf("월"), colors.text);
+    assert.equal(
+      colorOf("일"),
+      previewScheme === "dark" ? colors.mutedStrongText : colors.mutedText,
+    );
+    assert.equal(colorOf("토"), colorOf("일"));
     assert.equal(colorOf("9"), colors.text);
     assert.equal(colorOf("+8,000"), colors.income);
     assert.equal(colorOf("-12,400"), colors.onCalendarExpenseHighlight);

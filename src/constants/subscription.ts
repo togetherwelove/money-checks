@@ -56,7 +56,7 @@ export const SubscriptionMessages = {
   inactiveRestoreMessage: "구매 내역을 확인했지만 복원할 활성 알뜰 plus 구독이 없어요.",
   manageAction: "구독 관리",
   monthlyPriceSuffix: "/월",
-  plusSummary: "현재 구독 중이에요.",
+  plusSummary: "구독 중",
   purchaseAction: "알뜰 plus 구독",
   purchaseError: "알뜰 plus 구독 처리가 잘 안됐어요.",
   androidRenewalNotice:

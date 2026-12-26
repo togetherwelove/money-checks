@@ -1,8 +1,8 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { View } from "react-native";
 import { SettingsGroup } from "../appSettings/SettingsGroup";
-import { SettingsRow } from "../appSettings/SettingsRow";
-import { Feather, MaterialCommunityIcons } from "../AppIcons";
+import { SettingsValueRow } from "../appSettings/SettingsValueRow";
+import { MaterialCommunityIcons } from "../AppIcons";
 import { AssetConfig, AssetCopy as Copy, AssetKindIcons } from "../../constants/assets";
 import { getAssetStyles } from "../../constants/assetStyles";
 import { getAppColors } from "../../constants/colors";
@@ -33,12 +33,16 @@ export function AssetList({
         const balance = formatAssetAmount(assetBalance(portfolio, asset.id));
         const kind = assetKind(asset.kind);
         return (
-          <SettingsRow
+          <SettingsValueRow
             key={asset.id}
-            label={balance}
-            labelProps={{ style: assetStyles.listBalance }}
-            description={asset.name}
-            destructive={kind.group === "debt"}
+            label={asset.name}
+            value={balance}
+            valueStyle={
+              kind.group === "debt"
+                ? [assetStyles.listBalance, styles.destructive]
+                : assetStyles.listBalance
+            }
+            indicator="right"
             disabled={!onSelect}
             accessibilityLabel={`${asset.name}${Copy.separator}${Copy.view}`}
             accessibilityValue={{ text: `${kind.label}${Copy.separator}${balance}` }}
@@ -52,13 +56,6 @@ export function AssetList({
                   color={getAppColors().mutedStrongText}
                 />
               </View>
-            }
-            trailing={
-              <Feather
-                name="chevron-right"
-                size={SettingsGroupDesign.iconSize}
-                color={getAppColors().mutedStrongText}
-              />
             }
           />
         );

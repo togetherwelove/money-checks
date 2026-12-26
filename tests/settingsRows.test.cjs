@@ -96,6 +96,11 @@ test("Plus lists ChatGPT recording and totals as the fourth benefit with a speec
       (n) => n.type === "Text" && /ChatGPT.*연결.*수입과 지출.*기간별 합계/.test(n.props.children),
     ),
   );
+  const subscribed = nodes(renderTree(SubscriptionBenefits({ promotions })));
+  assert.ok(subscribed.some((node) => node.props.children === promotions.plus_chatgpt.title));
+  assert.ok(
+    !subscribed.some((node) => node.type === "Pressable" || node.props.children === "연결 방법"),
+  );
   delete promotions.plus_books;
   delete promotions.plus_chatgpt;
   const reduced = render();

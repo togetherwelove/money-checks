@@ -9,30 +9,30 @@ import {
   CATEGORY_ICON_SIZE,
   CATEGORY_ITEM_PADDING_HORIZONTAL,
   CATEGORY_ITEM_PADDING_VERTICAL,
+  CategoryTileDesign,
 } from "../../constants/categorySelector";
-import { AuthControls } from "../../constants/authControls";
+import { AppLayout } from "../../constants/layout";
 import { getAppColors } from "../../constants/colors";
 import { CompactTextProps } from "../../constants/textLayout";
 import type { CategoryDefinition } from "../../types/category";
 
 type CategoryGridItemProps = {
   category: CategoryDefinition;
-  cellSize: number;
+  variant: "entry" | "manage" | "filter";
   isActive: boolean;
 };
 
-export function CategoryGridItem({ category, cellSize, isActive }: CategoryGridItemProps) {
+export function CategoryGridItem({ category, variant, isActive }: CategoryGridItemProps) {
   const styles = getStyles();
   useAppTheme();
+  const filter = variant === "filter";
   return (
     <View
       style={[
         styles.option,
+        variant === "manage" && styles.editable,
+        filter && styles.filter,
         isActive && styles.activeOption,
-        {
-          height: cellSize,
-          width: cellSize,
-        },
       ]}
     >
       <Feather
@@ -43,12 +43,25 @@ export function CategoryGridItem({ category, cellSize, isActive }: CategoryGridI
       <Text
         {...CompactTextProps}
         adjustsFontSizeToFit
-        minimumFontScale={0.86}
+        minimumFontScale={CategoryTileDesign.labelMinimumScale}
         numberOfLines={2}
-        style={[styles.optionText, isActive && styles.activeOptionText]}
+        style={[
+          styles.optionText,
+          filter && styles.filterLabel,
+          isActive && styles.activeOptionText,
+        ]}
       >
         {category.label}
       </Text>
+      {filter && isActive ? (
+        <View style={styles.badge}>
+          <Feather
+            name="check"
+            size={CategoryTileDesign.filterCheckSize}
+            color={getAppColors().onPrimary}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -56,17 +69,33 @@ export function CategoryGridItem({ category, cellSize, isActive }: CategoryGridI
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
     option: {
+      flexGrow: 1,
+      flexShrink: 1,
       paddingHorizontal: CATEGORY_ITEM_PADDING_HORIZONTAL,
       paddingVertical: CATEGORY_ITEM_PADDING_VERTICAL,
-      borderWidth: 1,
-      borderColor: getAppColors().border,
-      borderRadius: AuthControls.borderRadius,
-      backgroundColor: getAppColors().surface,
+      borderWidth: AppLayout.dividerWidth,
+      borderColor: getAppColors().transparent,
+      borderRadius: CategoryTileDesign.radius,
       alignItems: "center",
       justifyContent: "center",
       gap: CATEGORY_ICON_LABEL_GAP,
     },
+    editable: { borderColor: getAppColors().border },
+    filter: { minHeight: CategoryTileDesign.filterMinHeight },
+    filterLabel: { fontSize: AppFontSize.body },
+    badge: {
+      position: "absolute",
+      top: AppLayout.compactGap,
+      right: AppLayout.compactGap,
+      alignItems: "center",
+      justifyContent: "center",
+      width: CategoryTileDesign.filterBadgeSize,
+      height: CategoryTileDesign.filterBadgeSize,
+      borderRadius: CategoryTileDesign.filterBadgeSize / 2,
+      backgroundColor: getAppColors().primary,
+    },
     optionText: {
+      flexShrink: 1,
       color: getAppColors().text,
       fontSize: AppFontSize.caption,
       fontWeight: "600",
