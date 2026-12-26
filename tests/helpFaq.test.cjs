@@ -9,10 +9,11 @@ const nodes = (value) =>
       ? value.flatMap(nodes)
       : [value, ...nodes(value.props?.children)];
 
-function setup() {
+function setup(guides) {
   const h = hooks();
   const load = modules({
     react: h.react,
+    ...(guides && { "src/contexts/AppGuides.ts": { useAppGuides: () => guides } }),
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": {
       View: "View",
@@ -30,6 +31,21 @@ function setup() {
     items: HelpFaqGroups.flatMap((group) => group.items),
   };
 }
+
+test("a live FAQ edit updates an expanded answer, then hides and removes the section", () => {
+  const question = "사용 방법은?";
+  const item = { id: "recent", question, answer: "이전 설명" };
+  const guides = { faq: [{ id: "new", items: [item] }] };
+  const { render } = setup(guides);
+  nodes(render())
+    .find((node) => node.props?.accessibilityLabel === question)
+    .props.onPress();
+  assert.ok(nodes(render()).some((node) => node.props?.children === item.answer));
+  item.answer = "새로운 설명";
+  assert.ok(nodes(render()).some((node) => node.props?.children === item.answer));
+  guides.faq = [];
+  assert.equal(render(), null);
+});
 
 test("every FAQ question opens its own full answer and closes on the next press", () => {
   const { render, items } = setup();

@@ -49,14 +49,12 @@ function setup(values = new Map()) {
     "src/utils/calendar.ts": { toIsoDate: () => f.date },
     "src/lib/appStorage.ts": { appStorage: f.storage },
     "src/lib/logAppError.ts": { logAppError: (_, __, context) => f.errors.push(context.step) },
-    "../lib/ads/interstitialAd": {
-      showInterstitialAd: (...args) => {
-        f.attempts.push(args);
-        f.events.push("ad");
-        return f.present();
-      },
-    },
   });
+  f.props.presentAd = (...args) => {
+    f.attempts.push(args);
+    f.events.push("ad");
+    return f.present();
+  };
   const { useDailyFirstEntryAd } = load("src/hooks/useDailyFirstEntryAd.ts");
   const { useSheetTransition } = load("src/hooks/useSheetTransition.ts");
   f.render = () =>

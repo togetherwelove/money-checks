@@ -79,6 +79,33 @@ test("each copy loads and presents a fresh ad and concurrent presentation is rej
   assert.equal(f.ads.length, 3);
 });
 
+test("a disabled placement cannot show even if the ad loads after the policy changed", async () => {
+  const f = setup();
+  let allowed = true;
+  const pending = f.showInterstitialAd("share-code-copy", {
+    waitForLoad: true,
+    canDisplay: () => allowed,
+  });
+  allowed = false;
+  f.ads[0].emit("loaded");
+  assert.equal(await pending, false);
+  assert.equal(f.ads[0].showCalls, 0);
+  f.stopInterstitialAds();
+  assert.equal(f.ads[0].count(), 0);
+});
+
+test("disabling an already visible ad leaves dismissal with the SDK, then stops preloading", async () => {
+  const f = setup();
+  const pending = f.showInterstitialAd("share-code-copy", { waitForLoad: true });
+  f.ads[0].emit("loaded");
+  await flush();
+  f.stopInterstitialAds();
+  f.ads[0].emit("closed");
+  assert.equal(await pending, true);
+  assert.equal(f.ads.length, 1);
+  assert.equal(f.ads[0].count(), 0);
+});
+
 test("load errors resolve without blocking and the next copy retries loading", async () => {
   const f = setup();
   const pending = f.showInterstitialAd("share-code-copy", { waitForLoad: true });

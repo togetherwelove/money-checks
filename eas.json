@@ -29,6 +29,8 @@
     },
     "preview": {
       "extends": "base",
+      "environment": "preview",
+      "channel": "preview",
       "distribution": "internal"
     },
     "member-alignment": {
@@ -47,6 +49,8 @@
     },
     "production": {
       "extends": "base",
+      "environment": "production",
+      "channel": "production",
       "autoIncrement": true,
       "android": {
         "env": {

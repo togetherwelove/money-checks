@@ -18,8 +18,16 @@ let isInterstitialShowing = false;
 let isPresentationPending = false;
 let finishPresentation: ((closed: boolean) => void) | null = null;
 let loadRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let stopped = false;
+
+export function stopInterstitialAds() {
+  stopped = true;
+  clearInterstitialLoadRetry();
+  if (!isInterstitialShowing && !finishPresentation) cleanupInterstitialAd();
+}
 
 export function preloadInterstitialAd() {
+  stopped = false;
   if (interstitialAd) return;
   try {
     const adUnitId = resolveInterstitialAdUnitId();
@@ -35,7 +43,7 @@ export function preloadInterstitialAd() {
 
 export async function showInterstitialAd(
   placement: AdInterstitialPlacementKey,
-  { waitForLoad = false }: { waitForLoad?: boolean } = {},
+  { waitForLoad = false, canDisplay }: { waitForLoad?: boolean; canDisplay?: () => boolean } = {},
 ): Promise<boolean> {
   if (isPresentationPending || isInterstitialShowing) return false;
   isPresentationPending = true;
@@ -44,6 +52,7 @@ export async function showInterstitialAd(
     if (waitForLoad && interstitialAd && !isInterstitialLoaded) {
       await waitForInterstitialLoad(interstitialAd);
     }
+    if (stopped || (canDisplay && !canDisplay())) return false;
     if (!interstitialAd || !isInterstitialLoaded) {
       logAppWarning("AdMob", "Interstitial ad not ready", {
         isLoaded: isInterstitialLoaded,
@@ -98,7 +107,7 @@ function createInterstitialAd(adUnitId: string) {
   interstitialAdDisposers.push(
     listen(AdEventType.CLOSED, () => {
       cleanupInterstitialAd(true);
-      preloadInterstitialAd();
+      if (!stopped) preloadInterstitialAd();
     }),
   );
   interstitialAdDisposers.push(
@@ -129,7 +138,7 @@ function cleanupInterstitialAd(closed = false) {
 function scheduleInterstitialAdRebuild() {
   cleanupInterstitialAd();
 
-  if (loadRetryTimer) {
+  if (stopped || loadRetryTimer) {
     return;
   }
 

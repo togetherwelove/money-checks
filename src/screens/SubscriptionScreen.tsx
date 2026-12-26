@@ -4,16 +4,19 @@ import { SettingsPage } from "../components/appSettings/SettingsPage";
 import { SubscriptionBenefits } from "../components/SubscriptionBenefits";
 import { TextLinkButton } from "../components/TextLinkButton";
 import { LegalLinks } from "../constants/legal";
+import { ChatGptCopy } from "../constants/chatGptConnection";
 import { SubscriptionMessages } from "../constants/subscription";
 import { SubscriptionPageCopy } from "../constants/subscriptionPage";
 import { getSubscriptionPageStyles } from "../constants/subscriptionPageStyles";
 import { AppTextBreakProps } from "../constants/textLayout";
+import { usePromotionCopy } from "../contexts/AppPromotions";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { openExternalLink } from "../lib/openExternalLink";
 
 type SubscriptionScreenProps = {
   hasAvailablePlusPackage: boolean;
   isPlusActive: boolean;
+  onOpenChatGpt: () => void;
   onPurchasePlus: () => Promise<void>;
   onRestorePurchases: () => Promise<void>;
   plusPriceLabel: string | null;
@@ -22,23 +25,28 @@ type SubscriptionScreenProps = {
 export function SubscriptionScreen({
   hasAvailablePlusPackage,
   isPlusActive,
+  onOpenChatGpt,
   onPurchasePlus,
   onRestorePurchases,
   plusPriceLabel,
 }: SubscriptionScreenProps) {
   const styles = getSubscriptionPageStyles();
   useAppTheme();
+  const promotions = usePromotionCopy();
+  const intro = promotions?.plus_intro;
   return (
     <SettingsPage>
-      <View style={styles.intro}>
-        <Text {...AppTextBreakProps} style={styles.headline}>
-          {SubscriptionPageCopy.headline}
-        </Text>
-        <Text {...AppTextBreakProps} style={styles.description}>
-          {SubscriptionPageCopy.description}
-        </Text>
-      </View>
-      <SubscriptionBenefits />
+      {intro ? (
+        <View key={intro.campaignId} style={styles.intro} onLayout={intro.onShown}>
+          <Text {...AppTextBreakProps} style={styles.headline}>
+            {intro.title}
+          </Text>
+          <Text {...AppTextBreakProps} style={styles.description}>
+            {intro.description}
+          </Text>
+        </View>
+      ) : null}
+      <SubscriptionBenefits promotions={promotions} onOpenChatGpt={onOpenChatGpt} />
       <View style={styles.plan}>
         <View style={styles.planHeading}>
           <Text style={styles.planTitle}>{SubscriptionPageCopy.planTitle}</Text>
@@ -48,7 +56,15 @@ export function SubscriptionScreen({
           {plusPriceLabel ?? SubscriptionMessages.priceUnavailable}
         </Text>
         {isPlusActive ? (
-          <Text style={styles.activeState}>{SubscriptionMessages.plusSummary}</Text>
+          <>
+            <Text style={styles.activeState}>{SubscriptionMessages.plusSummary}</Text>
+            <ActionButton
+              shape="capsule"
+              label={ChatGptCopy.title}
+              onPress={onOpenChatGpt}
+              size="large"
+            />
+          </>
         ) : hasAvailablePlusPackage && plusPriceLabel ? (
           <ActionButton
             fullWidth

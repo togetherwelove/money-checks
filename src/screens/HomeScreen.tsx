@@ -37,7 +37,9 @@ import { AppLayout } from "../constants/layout";
 import { formatMonthLabel, formatYearLabel } from "../constants/ledgerDisplay";
 import { CompactTextProps } from "../constants/textLayout";
 import { YearCalendarUi } from "../constants/yearCalendar";
-import { BannerAdLayout } from "../constants/ads";
+import { BannerAdLayout, DisplayAdPlacement } from "../constants/ads";
+import { cooldownPassed } from "../lib/operations/adRules";
+import { AppNotices } from "../components/AppNotices";
 import type { LedgerScreenState } from "../hooks/useLedgerScreenState";
 import type { LedgerEntry } from "../types/ledger";
 import type { LedgerEntryDeleteHandler } from "../types/ledgerEntryDeletion";
@@ -82,6 +84,7 @@ type HomeScreenProps = {
   onSelectCalendarDate: (isoDate: string) => void;
   calendarHeatmapMode: CalendarHeatmapMode;
   showsBannerAd: boolean;
+  bannerCooldownMs?: number;
   reservesBannerAdSpace?: boolean;
   state: HomeScreenState;
   clipboardSuggestion?: ReactNode;
@@ -104,7 +107,8 @@ export function HomeScreen({
   onSelectCalendarDate,
   calendarHeatmapMode,
   showsBannerAd,
-  reservesBannerAdSpace = showsBannerAd,
+  bannerCooldownMs,
+  reservesBannerAdSpace: reserveAdSpace = showsBannerAd,
   state,
   clipboardSuggestion,
   entryAppend,
@@ -192,9 +196,13 @@ export function HomeScreen({
     [selectMonth, visibleMonth],
   );
 
+  const reservesBannerAdSpace = useMemo(
+    () => reserveAdSpace && cooldownPassed(DisplayAdPlacement.calendar, bannerCooldownMs),
+    [reserveAdSpace, bannerCooldownMs],
+  );
   const bannerAd = useMemo(
-    () => (showsBannerAd ? <AppBannerAd variant="embedded" /> : null),
-    [showsBannerAd],
+    () => (showsBannerAd && reservesBannerAdSpace ? <AppBannerAd variant="embedded" /> : null),
+    [showsBannerAd, reservesBannerAdSpace],
   );
 
   return (
@@ -271,6 +279,7 @@ export function HomeScreen({
                 onSelectSummaryMode={onSelectSummaryMode}
               />
             </View>
+            <AppNotices />
           </View>
         }
         transactionHeader={

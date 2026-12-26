@@ -14,7 +14,7 @@ import {
 import { createEntrySaveSideEffects } from "./lib/notifications/entrySaveSideEffects";
 import { useInitialNotificationPermission } from "./hooks/useInitialNotificationPermission";
 import { useAppNotificationRouting } from "./hooks/useAppNotificationRouting";
-import { useAppAds } from "./hooks/useAppAds";
+import { useManagedAds } from "./hooks/useManagedAds";
 import { useEntryClipboard } from "./hooks/useEntryClipboard";
 import { useEntryEditRequest } from "./hooks/useEntryEditRequest";
 import { GuestApp } from "./app/GuestApp";
@@ -60,11 +60,18 @@ import { AppMessages } from "./constants/messages";
 import { SubscriptionMessages, SubscriptionTiers } from "./constants/subscription";
 import { SupportMessages, type SupportPackageIdentifier } from "./constants/support";
 import { BottomContentInsetContext } from "./contexts/BottomContentInsetContext";
+import { AppPromotionsContext } from "./contexts/AppPromotions";
+import { AppGuidesContext } from "./contexts/AppGuides";
+import { offlineGuides } from "./lib/operations/guides";
+import type { CampaignSession } from "./lib/operations/campaignSession";
+import type { Operations } from "./lib/operations/snapshot";
 import { ExpenseTextColorProvider } from "./contexts/ExpenseTextColorContext";
 import { useAnnualLedgerReportAction } from "./hooks/useAnnualLedgerReportAction";
 import { useAuthOnboarding } from "./hooks/useAuthOnboarding";
 import { useCalendarHeatmapSetting } from "./hooks/useCalendarHeatmapSetting";
 import { useCalendarSummaryModeSetting } from "./hooks/useCalendarSummaryModeSetting";
+import { useAppOperations } from "./hooks/useAppOperations";
+import { useLaunchNotice } from "./hooks/useLaunchNotice";
 import { useDailyFirstEntryAd } from "./hooks/useDailyFirstEntryAd";
 import { useDailyFirstEntryAdNotice } from "./hooks/useDailyFirstEntryAdNotice";
 import { useDismissStartupSplash } from "./hooks/useDismissStartupSplash";
@@ -80,9 +87,9 @@ import { useLedgerWidgetSync } from "./hooks/useLedgerWidgetSync";
 import { useNotificationBadges } from "./hooks/useNotificationBadges";
 import { usePasswordRecoveryRedirect } from "./hooks/usePasswordRecoveryRedirect";
 import { useSubscriptionPlan } from "./hooks/useSubscriptionPlan";
+import { useAccountPromotions } from "./hooks/useAccountPromotions";
 import { useSupabaseSession } from "./hooks/useSupabaseSession";
 import { useSupportPackages } from "./hooks/useSupportPackages";
-import { showInterstitialAd } from "./lib/ads/interstitialAd";
 import { getAppScreenLabel } from "./lib/appScreenLabels";
 import { installAppTextDefaults } from "./lib/appTextDefaults";
 import { signOutFromApp } from "./lib/auth/signOut";
@@ -121,6 +128,7 @@ export default function App() {
   useEffect(observeSystemTheme, []);
   const colorScheme = useAppTheme();
   useGoogleAuthRedirectCompletion();
+  const { settings, campaignSession } = useAppOperations();
   const guestEntry = useGuestEntryRequest();
   const [authEntry, setAuthEntry] = useState<{ email: string | null } | null>(null);
   const [guestSelectedDate, setGuestSelectedDate] = useState(
@@ -128,6 +136,14 @@ export default function App() {
   );
   const recovery = usePasswordRecoveryRedirect();
   const { errorMessage, isLoading, session, retry } = useSupabaseSession();
+  const promotions = useMemo(
+    () =>
+      !session && !isLoading && settings
+        ? campaignSession.select(settings.campaigns, "guest", false)
+        : undefined,
+    [campaignSession, settings, session, isLoading],
+  );
+  const launchNotice = useLaunchNotice(promotions, campaignSession);
   const previousUserId = useRef<string | null>(null);
   useEffect(() => {
     if (session) setAuthEntry(null);
@@ -153,64 +169,77 @@ export default function App() {
     <AppWindowProvider>
       <View style={styles.gestureRoot}>
         <RootSiblingParent>
-          {isLoading ? (
-            <SignedOutAppShell>
-              <SessionLoadingScreen />
-            </SignedOutAppShell>
-          ) : errorMessage ? (
-            <SignedOutAppShell key="session-error" onLayout={onSignedOutLayout}>
-              <StartupErrorScreen message={errorMessage} onRetry={retry} />
-            </SignedOutAppShell>
-          ) : recovery.start ? (
-            <SignedOutAppShell key="password-recovery" onLayout={onSignedOutLayout}>
-              <PasswordResetScreen
-                initialEmail={recovery.start.email}
-                link={recovery.start.link}
-                signedIn={!!session}
-                onClose={session ? recovery.close : returnToLogin}
-                onComplete={async (email) => {
-                  if (session) await signOutFromApp("local");
-                  returnToLogin(email);
-                  showNativeToast(EmailAuthCopy.passwordReset.updateSuccess);
-                }}
-              />
-            </SignedOutAppShell>
-          ) : !session ? (
-            authEntry ? (
-              <SignedOutAppShell key="authentication" onLayout={onSignedOutLayout}>
-                <AuthScreen
-                  initialEmail={authEntry.email}
-                  initialErrorMessage={errorMessage}
-                  onClose={closeAuth}
-                  onPasswordReset={recovery.open}
+          <AppGuidesContext.Provider value={settings?.cache?.guides ?? offlineGuides}>
+            {isLoading ? (
+              <SignedOutAppShell>
+                <SessionLoadingScreen />
+              </SignedOutAppShell>
+            ) : errorMessage ? (
+              <SignedOutAppShell key="session-error" onLayout={onSignedOutLayout}>
+                <AppPromotionsContext.Provider
+                  value={settings && campaignSession.select(settings.campaigns, undefined, true)}
+                >
+                  <StartupErrorScreen message={errorMessage} onRetry={retry} />
+                </AppPromotionsContext.Provider>
+              </SignedOutAppShell>
+            ) : recovery.start ? (
+              <SignedOutAppShell key="password-recovery" onLayout={onSignedOutLayout}>
+                <PasswordResetScreen
+                  initialEmail={recovery.start.email}
+                  link={recovery.start.link}
+                  signedIn={!!session}
+                  onClose={session ? recovery.close : returnToLogin}
+                  onComplete={async (email) => {
+                    if (session) await signOutFromApp("local");
+                    returnToLogin(email);
+                    showNativeToast(EmailAuthCopy.passwordReset.updateSuccess);
+                  }}
                 />
               </SignedOutAppShell>
-            ) : (
-              <View style={styles.container} onLayout={onSignedOutLayout}>
-                <StatusBar barStyle={colorScheme === "dark" ? "light-content" : "dark-content"} />
-                <SafeAreaView edges={["left", "right"]} style={styles.bodySafeArea}>
-                  <GuestApp
-                    selectedDate={guestSelectedDate}
-                    onSelectDate={setGuestSelectedDate}
-                    onLogin={() => {
-                      guestEntry.clear();
-                      setAuthEntry({ email: null });
-                    }}
-                    onRegister={() => {
-                      guestEntry.request(guestSelectedDate);
-                      setAuthEntry({ email: null });
-                    }}
+            ) : !session ? (
+              authEntry ? (
+                <SignedOutAppShell key="authentication" onLayout={onSignedOutLayout}>
+                  <AuthScreen
+                    initialEmail={authEntry.email}
+                    initialErrorMessage={errorMessage}
+                    onClose={closeAuth}
+                    onPasswordReset={recovery.open}
                   />
-                </SafeAreaView>
-              </View>
-            )
-          ) : (
-            <SignedInApp
-              session={session}
-              guestEntryDate={guestEntry.date}
-              onConsumeGuestEntry={guestEntry.clear}
-            />
-          )}
+                </SignedOutAppShell>
+              ) : (
+                <View style={styles.container} onLayout={onSignedOutLayout}>
+                  <StatusBar barStyle={colorScheme === "dark" ? "light-content" : "dark-content"} />
+                  <SafeAreaView edges={["left", "right"]} style={styles.bodySafeArea}>
+                    <AppPromotionsContext.Provider value={promotions}>
+                      <GuestApp
+                        launchNotice={launchNotice}
+                        selectedDate={guestSelectedDate}
+                        onSelectDate={setGuestSelectedDate}
+                        onLogin={() => {
+                          guestEntry.clear();
+                          setAuthEntry({ email: null });
+                        }}
+                        onRegister={() => {
+                          guestEntry.request(guestSelectedDate);
+                          setAuthEntry({ email: null });
+                        }}
+                      />
+                    </AppPromotionsContext.Provider>
+                  </SafeAreaView>
+                </View>
+              )
+            ) : (
+              <ExpenseTextColorProvider>
+                <SignedInApp
+                  operations={settings}
+                  campaignSession={campaignSession}
+                  session={session}
+                  guestEntryDate={guestEntry.date}
+                  onConsumeGuestEntry={guestEntry.clear}
+                />
+              </ExpenseTextColorProvider>
+            )}
+          </AppGuidesContext.Provider>
         </RootSiblingParent>
       </View>
     </AppWindowProvider>
@@ -238,10 +267,14 @@ function SignedOutAppShell({
 }
 
 function SignedInApp({
+  operations,
+  campaignSession,
   session,
   guestEntryDate,
   onConsumeGuestEntry,
 }: {
+  operations?: Operations;
+  campaignSession: CampaignSession;
   session: Session;
   guestEntryDate: string | null;
   onConsumeGuestEntry: () => void;
@@ -275,17 +308,26 @@ function SignedInApp({
   const notifications = useLedgerNotifications(session.user.id);
   const calendarSummaryModeSetting = useCalendarSummaryModeSetting();
   const subscription = useSubscriptionPlan(session.user.id);
+  const { chatGpt, promotions, launchNotice } = useAccountPromotions({
+    userId: session.user.id,
+    screen: currentScreen,
+    subscription,
+    campaigns: operations?.campaigns,
+    campaignSession,
+  });
   const calendarHeatmapSetting = useCalendarHeatmapSetting(subscription.isPlusActive);
-  const shouldServeAdMobAds =
-    !subscription.isLoading && subscription.currentTier === SubscriptionTiers.free;
+  const isFree = !subscription.isLoading && subscription.currentTier === SubscriptionTiers.free;
   const {
     adTrackingPermissionState,
     hasSettledInitialAdTrackingPermission,
-    showsAdMobAds,
+    active: activeAds,
+    available: availableAds,
+    presentAd,
     showAdTrackingPermissionCard,
     handleRequestAdTrackingPermission,
     handleOpenAdTrackingSettings,
-  } = useAppAds(shouldServeAdMobAds, subscription.isLoading);
+  } = useManagedAds(isFree, subscription.isLoading, operations?.ads);
+  const showFirstEntryAd = !!activeAds?.[AdInterstitialPlacement.dailyFirstEntrySave];
   const supportPackages = useSupportPackages(session.user.id);
   const handleReadOnlyEditBlocked = useCallback(() => {
     showNativeToast(AppMessages.accountPlanReadOnly);
@@ -312,13 +354,7 @@ function SignedInApp({
   useLedgerWidgetSync(ledgerState.activeBook?.id ?? null, ledgerState.entries);
   const annualReport = useAnnualLedgerReportAction({
     activeBook: ledgerState.activeBook,
-    onBeforeDownloadReport: async () => {
-      if (!showsAdMobAds) {
-        return;
-      }
-
-      await showInterstitialAd(AdInterstitialPlacement.annualReportDownload);
-    },
+    onBeforeDownloadReport: () => presentAd(AdInterstitialPlacement.annualReportDownload),
     visibleMonth: ledgerState.visibleMonth,
   });
   const authOnboarding = useAuthOnboarding({
@@ -582,21 +618,8 @@ function SignedInApp({
     }
   };
 
-  const handleBeforeCopyShareCode = async () => {
-    if (!showsAdMobAds) {
-      return;
-    }
-
-    await showInterstitialAd(AdInterstitialPlacement.shareCodeCopy, { waitForLoad: true });
-  };
-
-  const handleBeforeSendJoinRequest = async () => {
-    if (!showsAdMobAds) {
-      return;
-    }
-
-    await showInterstitialAd(AdInterstitialPlacement.joinRequestSend);
-  };
+  const handleBeforeCopyShareCode = () => presentAd(AdInterstitialPlacement.shareCodeCopy);
+  const handleBeforeSendJoinRequest = () => presentAd(AdInterstitialPlacement.joinRequestSend);
 
   const runEntrySaveSideEffects = createEntrySaveSideEffects({
     activeBook: ledgerState.activeBook,
@@ -796,17 +819,22 @@ function SignedInApp({
     isScreenReady &&
     !notifications.isInitialPermissionCheckPending &&
     !isLedgerSheetPresented &&
-    !hasBlockingTask;
+    !hasBlockingTask &&
+    !isReportPickerOpen &&
+    !annualReport.isDownloading &&
+    !(canAddEntry && guestEntryDate);
+  const calendarReady = canShowGuide && currentScreen === "calendar";
+  const calendarNotice = calendarReady ? launchNotice : null;
   const isEntryAdNoticePending = useDailyFirstEntryAdNotice({
     userId: session.user.id,
-    isFree: showsAdMobAds,
-    ready: canShowGuide && canAddEntry && !guestEntryDate && currentScreen === "calendar",
+    isFree: showFirstEntryAd,
+    ready: calendarReady && canAddEntry && !calendarNotice,
   });
   const showTutorial =
     canShowGuide &&
+    !calendarNotice &&
     !(currentScreen === "all-entries" && deferSearchGuide) &&
-    !(canAddEntry && guestEntryDate) &&
-    !(currentScreen === "calendar" && canAddEntry && isEntryAdNoticePending) &&
+    !(calendarReady && canAddEntry && isEntryAdNoticePending) &&
     !(currentScreen === "share" && ledgerState.isReadOnlyDueToPlanLimit);
   const tutorialSheet =
     showTutorial && isHomeSheetScreen(currentScreen) ? currentScreen : undefined;
@@ -814,8 +842,9 @@ function SignedInApp({
     userId: session.user.id,
     bookId: ledgerState.activeBook?.id ?? null,
     isEntryOpen: isComposerVisible,
-    isFree: shouldServeAdMobAds,
-    isReady: showsAdMobAds && !isEntryAdNoticePending && !ledgerManagementSheet.isPresented,
+    isFree,
+    presentAd,
+    isReady: showFirstEntryAd && !isEntryAdNoticePending && !ledgerManagementSheet.isPresented,
   });
 
   useResumeGuestEntry({
@@ -847,7 +876,12 @@ function SignedInApp({
   if (authOnboarding.errorMessage) {
     return (
       <SignedOutAppShell key="profile-error" onLayout={onSignedInLayout}>
-        <StartupErrorScreen message={authOnboarding.errorMessage} onRetry={authOnboarding.retry} />
+        <AppPromotionsContext.Provider value={promotions}>
+          <StartupErrorScreen
+            message={authOnboarding.errorMessage}
+            onRetry={authOnboarding.retry}
+          />
+        </AppPromotionsContext.Provider>
       </SignedOutAppShell>
     );
   }
@@ -869,7 +903,7 @@ function SignedInApp({
   }
 
   return (
-    <ExpenseTextColorProvider>
+    <AppPromotionsContext.Provider value={promotions}>
       <BottomContentInsetContext.Provider value={FooterTabBarUi.contentBottomGap + bottom}>
         <View onLayout={onSignedInLayout} style={styles.container}>
           <StatusBar barStyle={colorScheme === "dark" ? "light-content" : "dark-content"} />
@@ -890,6 +924,7 @@ function SignedInApp({
                   ref={navigationRef}
                 >
                   <SignedInStackNavigator
+                    chatGpt={chatGpt}
                     tutorialSheet={tutorialSheet}
                     disabled={!isSignedInNavigationReady || isLedgerSheetPresented}
                     headerActions={
@@ -1029,8 +1064,9 @@ function SignedInApp({
                     )}
                     showAdTrackingPermissionCard={showAdTrackingPermissionCard}
                     showNotificationSettings={notifications.showNotificationSettings}
-                    showsBannerAd={showsAdMobAds}
-                    reservesBannerAdSpace={subscription.isLoading || shouldServeAdMobAds}
+                    adPolicies={availableAds}
+                    adsReady={!!activeAds}
+                    reservesBannerAdSpace={subscription.isLoading || (isFree && !operations)}
                     subscriptionTier={subscription.currentTier}
                     supportPackages={supportPackages.packages}
                     supportPackagesLoading={supportPackages.isLoading}
@@ -1040,6 +1076,7 @@ function SignedInApp({
                 </NavigationContainer>
               </View>
             </View>
+            {calendarNotice}
             {showTutorial && !tutorialSheet && isTutorialRoute(currentScreen) ? (
               <ScreenTutorial
                 key={currentScreen}
@@ -1126,7 +1163,7 @@ function SignedInApp({
           ) : null}
         </View>
       </BottomContentInsetContext.Provider>
-    </ExpenseTextColorProvider>
+    </AppPromotionsContext.Provider>
   );
 }
 

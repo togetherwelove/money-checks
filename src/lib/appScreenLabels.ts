@@ -3,6 +3,7 @@ import { HelpCopy } from "../constants/help";
 import { AppMessages } from "../constants/messages";
 import { AssetCopy } from "../constants/assets";
 import { AppSettingsCopy } from "../constants/appSettings";
+import { ChatGptCopy } from "../constants/chatGptConnection";
 
 export const AppScreenLabels: Record<LedgerAppScreen, string> = {
   assets: AssetCopy.title,
@@ -13,6 +14,7 @@ export const AppScreenLabels: Record<LedgerAppScreen, string> = {
   "calendar-heatmap": AppSettingsCopy.heatmapTitle,
   calendar: AppMessages.calendarTab,
   charts: AppMessages.chartScreenTitle,
+  "chatgpt-connection": ChatGptCopy.title,
   "contact-support": "개발자 문의",
   entry: "입출금 등록",
   help: "도움말",

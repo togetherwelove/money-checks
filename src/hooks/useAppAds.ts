@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { applyAdTrackingPermissionToAdRequests } from "../lib/ads/adRequestOptions";
-import { preloadInterstitialAd } from "../lib/ads/interstitialAd";
+import { preloadInterstitialAd, stopInterstitialAds } from "../lib/ads/interstitialAd";
 import { ensureMobileAdsInitialized } from "../lib/ads/mobileAds";
 import {
   type AdTrackingPermissionState,
@@ -13,13 +13,22 @@ import {
 } from "../lib/ads/trackingTransparency";
 import { logAppError } from "../lib/logAppError";
 
-export function useAppAds(shouldServeAdMobAds: boolean, isSubscriptionLoading: boolean) {
+export function useAppAds(
+  shouldServeAdMobAds: boolean,
+  isSubscriptionLoading: boolean,
+  interstitialsEnabled = true,
+) {
   const [adTrackingPermissionState, setAdTrackingPermissionState] =
     useState<AdTrackingPermissionState>("unavailable");
   const [hasSettledInitialAdTrackingPermission, setHasSettledInitialAdTrackingPermission] =
     useState(false);
   const [isMobileAdsReady, setIsMobileAdsReady] = useState(false);
   const showsAdMobAds = shouldServeAdMobAds && isMobileAdsReady;
+  useEffect(() => {
+    if (!showsAdMobAds || !interstitialsEnabled) return;
+    preloadInterstitialAd();
+    return stopInterstitialAds;
+  }, [showsAdMobAds, interstitialsEnabled]);
   const showAdTrackingPermissionCard =
     shouldServeAdMobAds &&
     isAdTrackingPermissionSupported() &&
@@ -89,7 +98,6 @@ export function useAppAds(shouldServeAdMobAds: boolean, isSubscriptionLoading: b
 
         if (isMounted) {
           setIsMobileAdsReady(true);
-          preloadInterstitialAd();
         }
       })
       .catch((error) => {

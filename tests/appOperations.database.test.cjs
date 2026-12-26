@@ -1,0 +1,162 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { test } = require("node:test");
+const { PGlite } = require("@electric-sql/pglite");
+const { modules } = require("./annualReportHelpers.cjs");
+
+test("editable content is scoped, scheduled and read-only from the app", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    grant usage on schema public to anon,authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant all on functions to anon, authenticated;
+    create publication supabase_realtime;
+  `);
+  for (const migration of [
+    "1_app_promotions",
+    "2_app_operations",
+    "3_app_guide_defaults",
+    "4_app_settings_snapshot",
+  ]) {
+    const file = join(__dirname, "../supabase/migrations", `20261226000${migration}.sql`);
+    await db.exec(new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(file)));
+    if (migration.startsWith("1_")) {
+      await db.exec(
+        "update app_promotions set title='운영 중인 문구' where placement='menu_banner'",
+      );
+    }
+  }
+  const read = async (env = "production", os = "ios", version = "1.2.9", rev = null) =>
+    (await db.query("select get_app_operations($1,$2,$3,$4) as data", [env, os, version, rev]))
+      .rows[0].data;
+
+  const original = await read();
+  const load = modules();
+  const { resolveGuides, validGuideRows, offlineGuides } = load("src/lib/operations/guides.ts");
+  const { parseCampaigns } = load("src/lib/appPromotions.ts");
+  const { parseAdPolicies } = load("src/lib/operations/adRules.ts");
+  assert.equal(parseCampaigns(original.campaigns, "1.2.9").length, 7);
+  assert.equal(
+    original.campaigns.find((item) => item.placement === "menu_banner").title,
+    "운영 중인 문구",
+  );
+  assert.equal(
+    original.campaigns.find((item) => item.placement === "launch_popup").hide_if_connected,
+    true,
+  );
+  assert.equal(Object.keys(parseAdPolicies(original.ads)).length, 7);
+  assert.equal(validGuideRows(original.guides), true);
+  const guides = resolveGuides(original.guides);
+  assert.equal(guides.tutorial.size, 17);
+  assert.deepEqual(guides.chat, offlineGuides.chat);
+  const faqCopy = (groups) =>
+    Array.from(groups).flatMap((group) =>
+      Array.from(group.items, ({ question, answer }) => [question, answer]),
+    );
+  assert.deepEqual(faqCopy(guides.faq), faqCopy(offlineGuides.faq));
+  assert.equal((await read("production", "ios", "1.2.9", original.guides_revision)).guides, null);
+  assert.equal(await read("invalid"), null);
+  assert.equal(await read("production", "web"), null);
+  assert.equal(await read("production", "ios", "invalid"), null);
+  assert.deepEqual(
+    (
+      await db.query(
+        "select tablename from pg_publication_tables where pubname='supabase_realtime'",
+      )
+    ).rows,
+    [{ tablename: "app_settings_revision" }],
+  );
+
+  await db.exec(`
+    update app_promotions set enabled=true, latest_version='1.2.10'
+      where environment='preview' and placement='update_prompt';
+    insert into app_promotions (placement,title,description,enabled,starts_at)
+      values ('service_notice','예약','비공개 문구',true,now()+ interval '1 day');
+    insert into app_promotions (placement,title,description,enabled,ends_at)
+      values ('service_notice','종료','만료 문구',true,now()- interval '1 day');
+    insert into app_promotions (placement,title,description,enabled,platform,priority,audience,min_version,max_version)
+      values ('menu_banner','iOS 우선 안내','설명',true,'ios',10,'plus','1.2.9','1.2.10');
+    insert into app_ad_settings(platform,placement,enabled) values ('ios','daily-first-entry-save',false);
+  `);
+  const preview = await read("preview");
+  assert.notEqual(preview.revision, original.revision);
+  assert.equal((await read()).revision, original.revision);
+  assert.equal(preview.campaigns[0].title, "iOS 우선 안내");
+  assert.equal(preview.campaigns[0].audience, "plus");
+  assert.equal(
+    preview.campaigns.some((item) => item.placement === "service_notice"),
+    false,
+  );
+  assert.ok(Date.parse(preview.next_change) > Date.parse(preview.server_time));
+  assert.equal(
+    preview.campaigns.some((item) => item.placement === "update_prompt"),
+    true,
+  );
+  assert.equal(
+    (await read("preview", "ios", "1.2.10")).campaigns.some(
+      (item) => item.placement === "update_prompt",
+    ),
+    false,
+  );
+  for (const [platform, version] of [
+    ["ios", "1.2.8"],
+    ["ios", "1.2.11"],
+    ["android", "1.2.9"],
+  ]) {
+    assert.ok(
+      !(await read("preview", platform, version)).campaigns.some(
+        (item) => item.title === "iOS 우선 안내",
+      ),
+    );
+  }
+  assert.equal(parseAdPolicies(preview.ads)["daily-first-entry-save"], undefined);
+  assert.ok(parseAdPolicies((await read("preview", "android")).ads)["daily-first-entry-save"]);
+  await db.exec(`
+    insert into app_guides (kind,section,item_key,platform,enabled,title,body)
+      values ('faq','entries','create-entry','ios',false,'숨김','표시하지 않는 답변');
+    insert into app_guides (kind,section,item_key,title,body,position)
+      values ('faq','entries','first','첫 질문','먼저 표시',-1);
+  `);
+  const edited = await read("preview", "ios", "1.2.9", preview.guides_revision);
+  assert.notEqual(edited.guides_revision, preview.guides_revision);
+  assert.equal(edited.guides.find((item) => item.item_key === "create-entry").body, null);
+  assert.equal(resolveGuides(edited.guides).faq[0].items[0].answer, "먼저 표시");
+  assert.ok(
+    (await read("preview", "android")).guides.find((item) => item.item_key === "create-entry").body,
+  );
+  assert.equal((await read()).revision, original.revision);
+  await db.exec("update app_guides set environment='production' where item_key='first'");
+  assert.notEqual((await read("preview")).guides_revision, edited.guides_revision);
+  const moved = await read();
+  assert.notEqual(moved.guides_revision, original.guides_revision);
+  await db.exec("delete from app_guides where item_key='first'");
+  assert.notEqual((await read()).guides_revision, moved.guides_revision);
+
+  for (const role of ["anon", "authenticated"]) {
+    await db.exec(`set role ${role}`);
+    assert.equal((await read()).campaigns.length, 7);
+    assert.equal((await db.query("select revision from app_settings_revision")).rows.length, 2);
+    for (const table of [
+      "app_promotions",
+      "app_guides",
+      "app_ad_settings",
+      "app_settings_revision",
+    ]) {
+      if (table !== "app_settings_revision")
+        await assert.rejects(db.exec(`select * from ${table}`), { code: "42501" });
+      for (const statement of [
+        `delete from ${table}`,
+        `insert into ${table} default values`,
+        `update ${table} set environment='preview'`,
+        `truncate ${table}`,
+      ]) {
+        await assert.rejects(db.exec(statement), { code: "42501" });
+      }
+    }
+    await db.exec("reset role");
+  }
+});

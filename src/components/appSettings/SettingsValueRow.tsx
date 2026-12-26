@@ -12,6 +12,7 @@ type Props = Pick<
   | "label"
   | "labelAccessory"
   | "labelProps"
+  | "rowStyle"
   | "onPress"
   | "accessibilityLabel"
   | "accessibilityValue"
@@ -20,13 +21,13 @@ type Props = Pick<
   indicator?: "right" | "down";
 };
 
-export function SettingsValueRow({ value, indicator, ...row }: Props) {
+export function SettingsValueRow({ value, indicator, rowStyle, ...row }: Props) {
   useAppTheme();
   const styles = getSettingsGroupStyles();
   return (
     <SettingsRow
       {...row}
-      rowStyle={styles.valueRow}
+      rowStyle={rowStyle ? [styles.valueRow, rowStyle] : styles.valueRow}
       trailing={
         <View style={styles.valueAction}>
           {value ? (

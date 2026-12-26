@@ -7,7 +7,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { getMenuStyles } from "../constants/menuStyles";
 import { HelpCopy } from "../constants/help";
-import { HelpFaqGroups } from "../constants/helpFaq";
+import { useAppGuides } from "../contexts/AppGuides";
 import { ReadingTextProps } from "../constants/textLayout";
 import { getSupportingTextStyle } from "../constants/uiStyles";
 
@@ -15,13 +15,15 @@ export function HelpFaqSection() {
   const styles = getStyles();
   useAppTheme();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const { faq } = useAppGuides();
+  if (!faq.length) return null;
 
   return (
     <>
       <Text {...ReadingTextProps} style={getSupportingTextStyle()}>
         {HelpCopy.faqDescription}
       </Text>
-      {HelpFaqGroups.map((group) => (
+      {faq.map((group) => (
         <SettingsGroup key={group.id}>
           {group.items.map((item) => {
             const expanded = expandedId === item.id;

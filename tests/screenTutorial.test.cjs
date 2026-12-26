@@ -6,11 +6,12 @@ const jsx = (type, props, key) => ({ type, props, key });
 const frame = { x: 0, y: 0, width: 390, height: 844 };
 const insets = { top: 47, bottom: 34, left: 0, right: 0 };
 
-function mount(screen, storage = new Map(), options = {}) {
+function mount(screen, storage = new Map(), options = {}, tutorial = new Map()) {
   const ui = hooks();
   let back;
   const load = modules({
     react: ui.react,
+    "src/contexts/AppGuides.ts": { useAppGuides: () => ({ tutorial }) },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native-safe-area-context": { SafeAreaProvider: "SheetBounds" },
     "react-native": {
@@ -83,6 +84,38 @@ function mount(screen, storage = new Map(), options = {}) {
     },
   };
 }
+
+test("remote tutorial copy keeps fixed targets and disabled entry steps release the composer", () => {
+  const storage = new Map();
+  const changes = new Map([
+    ["calendar.calendar", null],
+    ["calendar.guestEntry", { title: "체험", body: "로그인 후 기록해요." }],
+    ["calendar.unknown", { title: "추가하지 않음", body: "알 수 없는 위치" }],
+    ["entry.entryType", null],
+    ["entry.entryFields", null],
+    ["entry.save", null],
+  ]);
+  const guest = mount("calendar", storage, { guest: true }, changes);
+  assert.match(guest.description, /체험.*로그인 후 기록해요/);
+  assert.match(guest.description, /2단계 중 1단계/);
+  changes.set("calendar.guestEntry", null);
+  assert.match(guest.description, /1단계 중 1단계/);
+  let started = 0;
+  const entry = mount(
+    "entry",
+    storage,
+    {
+      onFinish() {
+        started++;
+      },
+    },
+    changes,
+  );
+  assert.equal(entry.description, undefined);
+  assert.equal(entry.back, undefined);
+  assert.equal(started, 1);
+  assert.equal(storage.size, 0);
+});
 
 test("each screen teaches its own controls once", () => {
   const routes = {

@@ -33,6 +33,7 @@ const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8")) as { versi
 const easConfigPath = path.join(__dirname, "eas.json");
 const easConfig = JSON.parse(readFileSync(easConfigPath, "utf8")) as {
   build: { base: { env: Record<string, string> } };
+  submit?: { production: { ios: { ascAppId: string } } };
 };
 const appVersion = packageJson.version ?? "0.0.0";
 const admobIosAppId = readRequiredAdMobAppId(
@@ -83,11 +84,20 @@ const config: ExpoConfig = {
   slug: "money-checks",
   scheme: appScheme,
   version: appVersion,
+  runtimeVersion: { policy: "appVersion" },
+  updates: {
+    enabled: !isDevelopmentVariant,
+    url: `https://u.expo.dev/${easProject.projectId}`,
+    checkAutomatically: "ON_LOAD",
+    // Start immediately with the last working bundle. Apply downloads on a later launch.
+    fallbackToCacheTimeout: 0,
+  },
   platforms: ["ios", "android"],
   icon: appIconPath,
   orientation: "default",
   userInterfaceStyle: "automatic",
   extra: {
+    appStoreId: easConfig.submit?.production.ios.ascAppId,
     eas: {
       projectId: easProject.projectId,
     },

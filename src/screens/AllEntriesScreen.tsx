@@ -60,6 +60,7 @@ type AllEntriesScreenProps = {
   onPrepayInstallmentEntry: InstallmentPrepaymentHandler;
   screenTitle: ReactNode;
   showsNativeAds: boolean;
+  nativeAdInterval?: number;
   reportCategoryFilter?: ReportCategoryFilter;
 };
 
@@ -75,6 +76,7 @@ export function AllEntriesScreen({
   onPrepayInstallmentEntry,
   screenTitle,
   showsNativeAds,
+  nativeAdInterval,
   reportCategoryFilter,
 }: AllEntriesScreenProps) {
   const styles = getStyles();
@@ -154,7 +156,7 @@ export function AllEntriesScreen({
   }, [deferredSearchQuery, dateRange, entryTypeFilter, memberKeys, queryCategoryIds]);
   const feedItems = useMemo(() => {
     if (showsNativeAds) {
-      return buildAllEntriesFeedItems(entries);
+      return buildAllEntriesFeedItems(entries, nativeAdInterval);
     }
 
     return entries.map((entry) => ({
@@ -162,7 +164,7 @@ export function AllEntriesScreen({
       key: entry.id,
       type: "entry" as const,
     }));
-  }, [entries, showsNativeAds]);
+  }, [entries, showsNativeAds, nativeAdInterval]);
 
   const retryDisabled = isRefreshing || isLoadingMore;
   const scrollTotals = compactHeight || (summary?.totals?.length ?? 0) > 1;

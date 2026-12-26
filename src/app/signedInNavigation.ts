@@ -19,6 +19,7 @@ export type SignedInStackParamList = {
   "calendar-heatmap": undefined;
   calendar: undefined;
   charts: { reportCategoryFilter?: ReportCategoryFilter } | undefined;
+  "chatgpt-connection": undefined;
   "contact-support": undefined;
   help: undefined;
   "help-faq": undefined;
@@ -41,6 +42,7 @@ export function isSignedInStackScreen(value: string | undefined): value is Signe
     value === "app-settings" ||
     value === "calendar-heatmap" ||
     value === "calendar" ||
+    value === "chatgpt-connection" ||
     value === "contact-support" ||
     value === "help" ||
     value === "help-faq" ||

@@ -1,6 +1,7 @@
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
-import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text } from "react-native";
+import { AppNotices } from "./AppNotices";
 
 import { StartupCopy } from "../constants/startup";
 import { AppLayout } from "../constants/layout";
@@ -15,7 +16,8 @@ export function StartupErrorScreen({ message, onRetry }: { message: string; onRe
   const styles = getStyles();
   useAppTheme();
   return (
-    <View style={styles.screen}>
+    <ScrollView contentContainerStyle={styles.screen}>
+      <AppNotices />
       <Text accessibilityRole="header" style={getCardTitleTextStyle()}>
         {StartupCopy.title}
       </Text>
@@ -23,7 +25,7 @@ export function StartupErrorScreen({ message, onRetry }: { message: string; onRe
         {message}
       </Text>
       <ActionButton label={StartupCopy.retry} onPress={onRetry} variant="primary" />
-    </View>
+    </ScrollView>
   );
 }
 
@@ -31,7 +33,7 @@ const getStyles = createThemeValue(() =>
   StyleSheet.create({
     screen: {
       ...getPageSectionStyle(),
-      flex: 1,
+      flexGrow: 1,
       justifyContent: "center",
       alignItems: "center",
       gap: AppLayout.compactGap,

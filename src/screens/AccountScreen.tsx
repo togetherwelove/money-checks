@@ -6,6 +6,8 @@ import { IconActionButton } from "../components/IconActionButton";
 import { AccountDeletionMessages } from "../constants/accountDeletion";
 import { SettingsGroup } from "../components/appSettings/SettingsGroup";
 import { SettingsRow } from "../components/appSettings/SettingsRow";
+import { SettingsValueRow } from "../components/appSettings/SettingsValueRow";
+import { ChatGptCopy } from "../constants/chatGptConnection";
 import { getSettingsGroupStyles, SettingsGroupDesign } from "../constants/settingsGroupStyles";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { type ReactNode, useEffect, useState } from "react";
@@ -33,9 +35,11 @@ import { isValidDisplayName, normalizeDisplayNameCandidate } from "../utils/disp
 type AccountScreenProps = {
   accountProviderLabel: string;
   adTrackingPermissionState: AdTrackingPermissionState;
+  chatGptStatus: string;
   email: string;
   fallbackDisplayName: string;
   onOpenAdTrackingSettings: () => void;
+  onOpenChatGpt: () => void;
   onOpenSubscriptionManagement: () => Promise<void>;
   onRequestAdTrackingPermission: () => void;
   onRestorePurchases: () => Promise<void>;
@@ -49,9 +53,11 @@ type AccountScreenProps = {
 export function AccountScreen({
   accountProviderLabel,
   adTrackingPermissionState,
+  chatGptStatus,
   email,
   fallbackDisplayName,
   onOpenAdTrackingSettings,
+  onOpenChatGpt,
   onOpenSubscriptionManagement,
   onRequestAdTrackingPermission,
   onRestorePurchases,
@@ -197,6 +203,14 @@ export function AccountScreen({
               onPress={handleOpenSubscriptionManagement}
             />
           ) : null}
+          <SettingsValueRow
+            label={ChatGptCopy.title}
+            value={chatGptStatus}
+            accessibilityLabel={ChatGptCopy.title}
+            accessibilityValue={{ text: chatGptStatus }}
+            indicator="right"
+            onPress={onOpenChatGpt}
+          />
         </SettingsGroup>
         <SettingsInput
           title={AppMessages.accountNicknameTitle}

@@ -9,23 +9,40 @@ import {
   OneLineTextFitProps,
 } from "../../constants/textLayout";
 import { useAppTheme } from "../../hooks/useAppTheme";
+import { usePromotionCopy } from "../../contexts/AppPromotions";
 import { createThemeValue } from "../../lib/appTheme";
+import { SettingsActionRow } from "./SettingsActionRow";
+import { SettingsGroup } from "./SettingsGroup";
 
 type Props = { isPlusActive: boolean; onPress: () => void };
 
 export function MenuSubscriptionCard({ isPlusActive, onPress }: Props) {
   useAppTheme();
   const styles = getStyles();
+  const banner = usePromotionCopy()?.menu_banner;
   const actionLabel = isPlusActive
     ? SubscriptionMessages.manageAction
     : MenuSubscriptionCopy.upgradeAction;
+  if (!banner) {
+    return (
+      <SettingsGroup>
+        <SettingsActionRow
+          label={
+            isPlusActive ? SubscriptionMessages.manageAction : SubscriptionMessages.screenTitle
+          }
+          leadingIcon="credit-card"
+          onPress={onPress}
+        />
+      </SettingsGroup>
+    );
+  }
   return (
-    <View style={styles.banner}>
+    <View key={banner.campaignId} style={styles.banner} onLayout={banner.onShown}>
       <View style={styles.content}>
         <Text {...AppTextBreakProps} {...ContentTextProps} style={styles.message}>
-          <Text style={styles.highlight}>{MenuSubscriptionCopy.headline}</Text>
+          <Text style={styles.highlight}>{banner.title}</Text>
           {"\n"}
-          {MenuSubscriptionCopy.description}
+          {banner.description}
         </Text>
       </View>
       <Pressable

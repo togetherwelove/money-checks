@@ -9,6 +9,16 @@ function modules(overrides = {}, globals = {}, platform) {
     "decimal.js": require("decimal.js"),
     "src/hooks/useAppTheme.ts": appThemeHookMock,
     "src/lib/appTheme.ts": appThemeMock,
+    "src/contexts/AppGuides.ts": {
+      useAppGuides: () => load("src/lib/operations/guides.ts").offlineGuides,
+    },
+    "src/contexts/AppPromotions.ts": { usePromotionCopy: () => undefined },
+    "src/lib/operations/runtime.ts": {
+      environment: "production",
+      version: require("../package.json").version,
+      platform: "ios",
+      updateUrl: null,
+    },
     "src/components/entryComposer/EntryAssetLinkFields.tsx": { EntryAssetLinkFields: () => null },
     "src/components/monthCalendarPager/calendarLayout.ts": {
       CALENDAR_DAYS_PER_WEEK: 7,

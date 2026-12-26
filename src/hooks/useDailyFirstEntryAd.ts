@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 
-import { AdInterstitialPlacement } from "../constants/ads";
+import { AdInterstitialPlacement, type AdInterstitialPlacementKey } from "../constants/ads";
 import {
   hasRecordedFirstEntrySave,
   recordFirstEntrySave,
 } from "../lib/ads/dailyFirstEntryInterstitial";
-import { showInterstitialAd } from "../lib/ads/interstitialAd";
 import { logAppError } from "../lib/logAppError";
 import { toIsoDate } from "../utils/calendar";
 
@@ -16,6 +15,7 @@ type Context = {
   isEntryOpen: boolean;
   isFree: boolean;
   isReady: boolean;
+  presentAd: (placement: AdInterstitialPlacementKey) => Promise<void>;
 };
 
 type FirstSave = {
@@ -70,7 +70,7 @@ export function useDailyFirstEntryAd(context: Context) {
     save.pending = false;
     try {
       if (!canPresent(save) || save.date !== toIsoDate(new Date())) return;
-      await showInterstitialAd(AdInterstitialPlacement.dailyFirstEntrySave);
+      await current.current.presentAd(AdInterstitialPlacement.dailyFirstEntrySave);
     } catch (error) {
       logAppError("AdMob", error, { step: "show_first_entry_ad" });
     }

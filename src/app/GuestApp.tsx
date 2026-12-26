@@ -29,6 +29,7 @@ const ignore = () => {};
 const ignoreAsync = async () => true;
 
 type Props = {
+  launchNotice: React.ReactElement | null;
   selectedDate: string;
   onSelectDate: (date: string) => void;
   onLogin: () => void;
@@ -80,7 +81,9 @@ export function GuestApp(props: Props) {
                     onAdd: props.onRegister,
                   }}
                 />
-                <ScreenTutorial screen="calendar" guest footerHeight={footerHeight} />
+                {props.launchNotice ?? (
+                  <ScreenTutorial screen="calendar" guest footerHeight={footerHeight} />
+                )}
               </>
             )}
           </Stack.Screen>

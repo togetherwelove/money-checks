@@ -12,6 +12,7 @@ function navigator(onDismissKeyboard = () => {}, props = {}, os = "ios") {
     "AppSettings",
     "CalendarHeatmap",
     "Chart",
+    "ChatGptConnection",
     "Help",
     "HelpFaq",
     "Home",
@@ -176,6 +177,45 @@ test("both free and Plus accounts can open the expense highlight sheet on either
     const close = os === "ios" ? options.unstable_headerLeftItems()[0] : options.headerLeft().props;
     close.onPress();
     assert.deepEqual(calls, [route, route, "back"]);
+  }
+});
+
+test("account and subscription open the same ChatGPT sheet on iOS and Android", () => {
+  const route = "chatgpt-connection";
+  const load = modules();
+  assert.ok(load("src/app/signedInNavigation.ts").isSignedInStackScreen(route));
+  assert.equal(load("src/lib/appScreenLabels.ts").getAppScreenLabel(route), "ChatGPT 연결");
+  for (const os of ["ios", "android"]) {
+    const calls = [];
+    const navigation = {
+      isFocused: () => true,
+      navigate: (name) => calls.push(name),
+      popTo: (name) => calls.push(name),
+      goBack: () => calls.push("back"),
+    };
+    const chatGpt = { connection: { status: "free" }, refresh: () => {} };
+    const screen = (name, disabled = false) =>
+      navigator(undefined, { chatGpt, disabled }, os).props.children.find(
+        (s) => s.props.name === name,
+      ).props;
+    for (const name of ["account", "subscription"]) {
+      screen(name, true).children({ navigation }).props.onOpenChatGpt();
+      screen(name).children({ navigation }).props.onOpenChatGpt();
+    }
+    const sheet = screen(route);
+    const options = sheet.options({ navigation });
+    assert.equal(options.presentation, "formSheet");
+    assert.equal(options.headerBackVisible, false);
+    assert.equal(options.sheetGrabberVisible, true);
+    const content = sheet.children({ navigation });
+    assert.equal(content.props.connection, chatGpt.connection);
+    assert.equal(content.props.onRefresh, chatGpt.refresh);
+    content.props.onOpenPlus();
+    const close = os === "ios" ? options.unstable_headerLeftItems()[0] : options.headerLeft().props;
+    close.onPress();
+    navigation.isFocused = () => false;
+    screen("account").children({ navigation }).props.onOpenChatGpt();
+    assert.deepEqual(calls, [route, route, "subscription", "back"]);
   }
 });
 

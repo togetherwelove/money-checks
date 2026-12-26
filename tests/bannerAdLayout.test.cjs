@@ -77,6 +77,7 @@ test("home keeps the summary below the calendar and reserves the banner without 
       StyleSheet: { hairlineWidth: 1, create: (value) => value },
     },
     "../components/AppBannerAd": { AppBannerAd: "Banner", BannerAdSlot: "Slot" },
+    "../components/AppNotices": { AppNotices: "Notices" },
     "../components/AppBottomNavigation": { AppBottomNavigation: "HomeActions" },
     "../components/MonthCalendarPager": { MonthCalendarPager: "Calendar" },
     "src/components/MonthlySummary.tsx": { MonthlySummary: "Summary" },
@@ -119,7 +120,8 @@ test("home keeps the summary below the calendar and reserves the banner without 
     const root = state.render(() => HomeScreen(props));
     assert.equal(root.type, "View");
     const [, layout] = root.props.children;
-    const [month, , calendar, summary] = layout.props.calendar.props.children;
+    const [month, , calendar, summary, notices] = layout.props.calendar.props.children;
+    assert.equal(notices.type, "Notices");
     const yearButton = header.headerLeft();
     const [item] = header.unstable_headerLeftItems();
     assert.equal(item.element, yearButton);

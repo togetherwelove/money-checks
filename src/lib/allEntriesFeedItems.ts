@@ -13,10 +13,12 @@ export type AllEntriesFeedItem =
       type: "native-ad";
     };
 
-export function buildAllEntriesFeedItems(entries: LedgerEntry[]): AllEntriesFeedItem[] {
+export function buildAllEntriesFeedItems(
+  entries: LedgerEntry[],
+  interval: number = NativeAdListConfig.entryInterval,
+): AllEntriesFeedItem[] {
   const items: AllEntriesFeedItem[] = [];
   let nativeAdSlotIndex = 0;
-  let nextNativeAdEntryCount = NativeAdListConfig.insertionStartAfterEntryCount;
 
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
@@ -28,31 +30,15 @@ export function buildAllEntriesFeedItems(entries: LedgerEntry[]): AllEntriesFeed
       type: "entry",
     });
 
-    if (shouldInsertNativeAdAfterEntryCount(entryCount)) {
+    if (entryCount < entries.length && entryCount % interval === 0) {
       items.push({
         key: `native-ad-${entryCount}`,
         slotIndex: nativeAdSlotIndex,
         type: "native-ad",
       });
       nativeAdSlotIndex += 1;
-      nextNativeAdEntryCount += getNativeAdInsertionInterval(nativeAdSlotIndex);
     }
   }
 
   return items;
-
-  function shouldInsertNativeAdAfterEntryCount(entryCount: number) {
-    return entryCount < entries.length && entryCount === nextNativeAdEntryCount;
-  }
-}
-
-function getNativeAdInsertionInterval(slotIndex: number) {
-  const intervalRange =
-    NativeAdListConfig.insertionIntervalMax - NativeAdListConfig.insertionIntervalMin + 1;
-  const stableRandomOffset =
-    (slotIndex * NativeAdListConfig.insertionIntervalRandomMultiplier +
-      NativeAdListConfig.insertionIntervalRandomSeed) %
-    intervalRange;
-
-  return NativeAdListConfig.insertionIntervalMin + stableRandomOffset;
 }

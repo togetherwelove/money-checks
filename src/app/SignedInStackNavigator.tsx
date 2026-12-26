@@ -1,5 +1,9 @@
 import { getSupportContactSheetOptions } from "./supportContactSheetOptions";
+import { type AdPolicies, DisplayAdPlacement } from "../constants/ads";
 import { calendarHeatmapSheetOptions } from "./calendarHeatmapSheetOptions";
+import { sheetCloseOptions } from "./sheetHeaderActions";
+import { ChatGptCopy, ChatGptSheetDetents } from "../constants/chatGptConnection";
+import type { useChatGptConnection } from "../hooks/useChatGptConnection";
 import { chartDetailOptions, homeSheetOptions } from "./homeSheetOptions";
 import { ChartMonthTitle } from "../components/chartScreen/ChartMonthTitle";
 import type { EntryAppendAction } from "../constants/entryAppend";
@@ -11,6 +15,7 @@ import { useAppTheme } from "../hooks/useAppTheme";
 import {
   createNativeStackNavigator,
   type NativeStackNavigationOptions,
+  type NativeStackNavigationProp,
 } from "@react-navigation/native-stack";
 import type { ReactElement, ReactNode } from "react";
 import { Keyboard } from "react-native";
@@ -42,6 +47,7 @@ import { AssetsScreen } from "../screens/AssetsScreen";
 import { AppSettingsScreen } from "../screens/AppSettingsScreen";
 import { CalendarHeatmapScreen } from "../screens/CalendarHeatmapScreen";
 import { ChartScreen } from "../screens/ChartScreen";
+import { ChatGptConnectionScreen } from "../screens/ChatGptConnectionScreen";
 import { HelpFaqScreen } from "../screens/HelpFaqScreen";
 import { HelpScreen } from "../screens/HelpScreen";
 import { HomeScreen } from "../screens/HomeScreen";
@@ -76,6 +82,7 @@ const getSignedInStackScreenOptions = createThemeValue(
 );
 
 export type SignedInStackNavigatorProps = {
+  chatGpt: ReturnType<typeof useChatGptConnection>;
   tutorialSheet?: HomeSheetScreen;
   headerActions: ReactElement;
   entryAppend: EntryAppendAction;
@@ -128,7 +135,8 @@ export type SignedInStackNavigatorProps = {
   renderScreenTitle: (screen: SignedInStackScreen, titleLabel?: string) => ReactNode;
   showAdTrackingPermissionCard: boolean;
   showNotificationSettings: boolean;
-  showsBannerAd: boolean;
+  adPolicies?: AdPolicies;
+  adsReady: boolean;
   reservesBannerAdSpace?: boolean;
   supportPackages: SupportPackageSnapshot[];
   supportPackagesLoading: boolean;
@@ -138,6 +146,7 @@ export type SignedInStackNavigatorProps = {
 };
 
 export function SignedInStackNavigator({
+  chatGpt,
   tutorialSheet,
   headerActions,
   entryAppend,
@@ -187,8 +196,9 @@ export function SignedInStackNavigator({
   renderScreenTitle,
   showAdTrackingPermissionCard,
   showNotificationSettings,
-  showsBannerAd,
-  reservesBannerAdSpace = showsBannerAd,
+  adPolicies,
+  adsReady,
+  reservesBannerAdSpace,
   supportPackages,
   supportPackagesLoading,
   subscriptionTier,
@@ -196,6 +206,12 @@ export function SignedInStackNavigator({
   userId,
 }: SignedInStackNavigatorProps) {
   useAppTheme();
+  const entriesAd = adPolicies?.[DisplayAdPlacement.entries];
+  const calendarAd = adPolicies?.[DisplayAdPlacement.calendar];
+  const chartAd = adPolicies?.[DisplayAdPlacement.charts];
+  const openChatGpt = (navigation: NativeStackNavigationProp<SignedInStackParamList>) => {
+    if (!disabled && navigation.isFocused()) navigation.navigate("chatgpt-connection");
+  };
   const renderEntries = (filter?: ReportCategoryFilter, onCloseSearch?: () => void) => (
     <AllEntriesScreen
       key={`${ledgerState.activeBook?.id ?? ""}:${filter?.requestId ?? ""}`}
@@ -210,7 +226,8 @@ export function SignedInStackNavigator({
       onEditEntry={onEditSelectedEntryFromAllEntries}
       onPrepayInstallmentEntry={onPrepayInstallmentEntry}
       screenTitle={null}
-      showsNativeAds={showsBannerAd}
+      showsNativeAds={adsReady && !!entriesAd}
+      nativeAdInterval={entriesAd?.entryInterval}
     />
   );
   return (
@@ -285,8 +302,9 @@ export function SignedInStackNavigator({
             }}
             onPrepayInstallmentEntry={onPrepayInstallmentEntry}
             onSelectCalendarDate={onSelectCalendarDate}
-            showsBannerAd={showsBannerAd}
-            reservesBannerAdSpace={reservesBannerAdSpace}
+            showsBannerAd={adsReady && !!calendarAd}
+            bannerCooldownMs={calendarAd?.cooldownMs}
+            reservesBannerAdSpace={reservesBannerAdSpace || !!calendarAd}
             state={ledgerState}
           />
         )}
@@ -336,16 +354,19 @@ export function SignedInStackNavigator({
               }
               onOpenReportCategoryEntries={onOpenReportCategoryEntries}
               renderScreenTitle={() => null}
-              showsBannerAd={showsBannerAd}
-              reservesBannerAdSpace={reservesBannerAdSpace}
+              showsBannerAd={adsReady && !!chartAd}
+              bannerCooldownMs={chartAd?.cooldownMs}
+              reservesBannerAdSpace={reservesBannerAdSpace || !!chartAd}
               state={ledgerState}
             />
           )
         }
       </Stack.Screen>
       <Stack.Screen name="account">
-        {() => (
+        {({ navigation }) => (
           <AccountScreen
+            chatGptStatus={ChatGptCopy.status[chatGpt.connection.status]}
+            onOpenChatGpt={() => openChatGpt(navigation)}
             accountProviderLabel={accountProviderLabel}
             adTrackingPermissionState={adTrackingPermissionState}
             email={email}
@@ -420,13 +441,36 @@ export function SignedInStackNavigator({
         )}
       </Stack.Screen>
       <Stack.Screen name="subscription">
-        {() => (
+        {({ navigation }) => (
           <SubscriptionScreen
+            onOpenChatGpt={() => openChatGpt(navigation)}
             hasAvailablePlusPackage={hasAvailablePlusPackage}
             isPlusActive={isPlusActive}
             onPurchasePlus={onPurchasePlus}
             onRestorePurchases={onRestorePurchases}
             plusPriceLabel={plusPriceLabel}
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen
+        name="chatgpt-connection"
+        options={({ navigation }) => ({
+          presentation: "formSheet",
+          animation: "slide_from_bottom",
+          sheetAllowedDetents: ChatGptSheetDetents,
+          sheetGrabberVisible: true,
+          sheetExpandsWhenScrolledToEdge: true,
+          headerBackVisible: false,
+          ...sheetCloseOptions(ChatGptCopy.close, navigation.goBack),
+        })}
+      >
+        {({ navigation }) => (
+          <ChatGptConnectionScreen
+            connection={chatGpt.connection}
+            onRefresh={chatGpt.refresh}
+            onOpenPlus={() => {
+              if (!disabled && navigation.isFocused()) navigation.popTo("subscription");
+            }}
           />
         )}
       </Stack.Screen>

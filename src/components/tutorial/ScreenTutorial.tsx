@@ -14,41 +14,25 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { isHomeSheetScreen } from "../../app/signedInNavigation";
 import { getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
-import {
-  ScreenTutorials,
-  TutorialCopy as Copy,
-  type TutorialScreen,
-  TutorialUi as Ui,
-} from "../../constants/screenTutorial";
+import { TutorialCopy as Copy, TutorialUi as Ui } from "../../constants/screenTutorial";
 import { AppTextBreakProps, CompactTextProps, ContentTextProps } from "../../constants/textLayout";
 import { AppFontSize, AppLineHeight } from "../../constants/typography";
 import { useAppTheme } from "../../hooks/useAppTheme";
+import { useAppGuides } from "../../contexts/AppGuides";
+import { type TutorialOptions, tutorialSteps } from "../../lib/operations/tutorial";
 import { createThemeValue } from "../../lib/appTheme";
 import { finishTutorial, hasSeenTutorial } from "../../lib/screenTutorial";
 import { ActionButton } from "../ActionButton";
 import { TutorialSpotlight } from "./TutorialSpotlight";
 
-type Props = {
-  screen: TutorialScreen;
+type Props = TutorialOptions & {
   footerHeight?: number;
-  guest?: boolean;
-  clipboard?: boolean;
-  canAdd?: boolean;
-  canCopy?: boolean;
-  allPeriods?: boolean;
   onFinish?: () => void;
 };
 
-export function ScreenTutorial({
-  screen,
-  footerHeight = 0,
-  guest,
-  clipboard,
-  canAdd = true,
-  canCopy = true,
-  allPeriods,
-  onFinish,
-}: Props) {
+export function ScreenTutorial(props: Props) {
+  const { screen, footerHeight = 0, clipboard, onFinish } = props;
+  const steps = tutorialSteps(useAppGuides().tutorial, props);
   const [finished, setFinished] = useState(() => hasSeenTutorial(screen));
   const [requestedIndex, setIndex] = useState(0);
   const description = useRef<ViewInstance>(null);
@@ -59,30 +43,25 @@ export function ScreenTutorial({
     onFinish?.();
   }, [screen, onFinish]);
   useEffect(() => {
-    if (finished || !isHomeSheetScreen(screen)) return;
+    if (finished) return;
+    if (!steps.length) {
+      // Release the entry editor without persisting a completion for a hidden guide.
+      onFinish?.();
+      return;
+    }
+    if (!isHomeSheetScreen(screen)) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       finish();
       return true;
     });
     return () => subscription.remove();
-  }, [finished, screen, finish]);
-  if (finished) return null;
+  }, [finished, screen, finish, steps.length, onFinish]);
+  if (finished || !steps.length) return null;
   const styles = getStyles();
-  const steps = ScreenTutorials[screen].filter(
-    ({ target }) =>
-      (target !== "copy" || canCopy) &&
-      (canAdd || (target !== "append" && target !== "categories")),
-  );
   const index = Math.min(requestedIndex, steps.length - 1);
-  const step =
-    screen === "charts" && allPeriods ? { ...steps[index], ...Copy.allPeriods } : steps[index];
+  const step = steps[index];
   const last = index === steps.length - 1;
-  const body =
-    step.target === "append" && guest
-      ? Copy.guestEntry
-      : step.target === "append" && clipboard
-        ? Copy.clipboardEntry
-        : step.body;
+  const body = step.body;
   const content = (
     <TutorialSpotlight
       key={step.target === "append" && clipboard ? step.target : undefined}

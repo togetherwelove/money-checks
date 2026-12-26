@@ -19,6 +19,7 @@ test("the two sheet shortcuts leave the selected day intact, and only Today chan
       StyleSheet: { hairlineWidth: 1, create: (value) => value },
     },
     "../components/AppBannerAd": { AppBannerAd: "Banner" },
+    "../components/AppNotices": { AppNotices: "Notices" },
     "../components/AppBottomNavigation": { AppBottomNavigation: "HomeActions" },
     "../components/MonthCalendarPager": { MonthCalendarPager: "Calendar" },
     "src/components/MonthlySummary.tsx": { MonthlySummary: "Summary" },

@@ -43,6 +43,20 @@ function loadAppConfig(overrides = {}) {
   return exports.default;
 }
 
+test("both store platforms use the linked Expo project, while development stays offline for updates", () => {
+  const prod = loadAppConfig({ APP_VARIANT: "production" });
+  assert.equal(prod.runtimeVersion.policy, "appVersion");
+  assert.equal(prod.updates.url, `https://u.expo.dev/${prod.extra.eas.projectId}`);
+  assert.equal(prod.updates.enabled, true);
+  assert.equal(prod.updates.checkAutomatically, "ON_LOAD");
+  assert.equal(prod.updates.fallbackToCacheTimeout, 0);
+  assert.equal(loadAppConfig({ APP_VARIANT: "development" }).updates.enabled, false);
+  const { build } = require("../eas.json");
+  assert.equal(build.production.channel, "production");
+  assert.equal(build.preview.channel, "preview");
+  assert.notEqual(build.preview.channel, build.production.channel);
+});
+
 test("photo attachments use the library without camera or microphone permissions", () => {
   const { plugins } = loadAppConfig();
   const [, picker] = plugins.find(([name]) => name === "expo-image-picker");

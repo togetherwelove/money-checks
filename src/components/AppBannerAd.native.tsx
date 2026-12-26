@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Platform, StyleSheet, View, type ViewProps } from "react-native";
 import { BannerAd, BannerAdSize, TestIds } from "react-native-google-mobile-ads";
 
-import { AdMobBannerConfig, BannerAdLayout } from "../constants/ads";
+import { AdMobBannerConfig, BannerAdLayout, DisplayAdPlacement } from "../constants/ads";
+import { markAdShown } from "../lib/operations/adRules";
 import { getAppColors } from "../constants/colors";
 import { resolveAdMobAdUnitId } from "../lib/ads/adUnitId";
 import { logAdMobLoadError } from "../lib/ads/adMobLoadError";
@@ -44,6 +45,9 @@ export function AppBannerAd({ variant = "default" }: AppBannerAdProps) {
           <BannerAd
             onAdLoaded={() => {
               setLoadedUnitId(adUnitId);
+              markAdShown(
+                variant === "embedded" ? DisplayAdPlacement.calendar : DisplayAdPlacement.charts,
+              );
               logDevelopmentTrace?.("AdMob", "banner_loaded");
             }}
             onAdFailedToLoad={(error) => {

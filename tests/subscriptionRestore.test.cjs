@@ -35,7 +35,10 @@ test("paywall shows renewal disclosures and restore without expanding, and never
   const jsx = (type, props) => ({ type, props });
   const { modules } = require("./annualReportHelpers.cjs");
   const platform = { OS: "ios" };
+  const intro = { title: "새 구독 안내", description: "달라진 안내 문구" };
+  let promotions = { plus_intro: intro };
   const load = modules({
+    "src/contexts/AppPromotions.ts": { usePromotionCopy: () => promotions },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": {
       Platform: platform,
@@ -52,7 +55,6 @@ test("paywall shows renewal disclosures and restore without expanding, and never
     "src/lib/nativeToast.ts": { showNativeToast() {} },
   });
   const { SubscriptionScreen } = load("src/screens/SubscriptionScreen.tsx");
-  const { SubscriptionPageCopy } = load("src/constants/subscriptionPage.ts");
   function flatten(node) {
     if (Array.isArray(node)) return node.flatMap(flatten);
     if (!node?.props) return [];
@@ -62,6 +64,7 @@ test("paywall shows renewal disclosures and restore without expanding, and never
   const props = {
     hasAvailablePlusPackage: true,
     isPlusActive: false,
+    onOpenChatGpt: () => {},
     onPurchasePlus: async () => {},
     onRestorePurchases: async () => {
       restored++;
@@ -77,15 +80,26 @@ test("paywall shows renewal disclosures and restore without expanding, and never
   );
   assert.ok(!android.some((node) => node.props.children === SubscriptionMessages.renewalNotice));
   assert.equal(nodes.filter((node) => node.props.children === props.plusPriceLabel).length, 1);
-  assert.ok(nodes.some((node) => node.props.children === SubscriptionPageCopy.headline));
-  assert.ok(nodes.some((node) => node.props.children === SubscriptionPageCopy.description));
+  assert.ok(nodes.some((node) => node.props.children === intro.title));
+  assert.ok(nodes.some((node) => node.props.children === intro.description));
   assert.ok(nodes.some((node) => node.props.label === "개인정보 처리방침"));
   assert.ok(nodes.some((node) => node.props.label === "이용약관"));
   nodes.find((node) => node.props.label === SubscriptionMessages.restoreAction).props.onPress();
   assert.equal(restored, 1);
   const purchase = nodes.find((node) => node.props.label === SubscriptionMessages.purchaseAction);
   assert.equal(purchase.props.onPress, props.onPurchasePlus);
+  promotions = {};
+  const hidden = flatten(SubscriptionScreen(props));
+  assert.ok(!hidden.some((node) => node.props.children === intro.title));
+  assert.ok(hidden.some((node) => node.props.onPress === props.onRestorePurchases));
+  assert.ok(hidden.some((node) => node.props.onPress === props.onPurchasePlus));
+  assert.ok(hidden.some((node) => node.props.children === props.plusPriceLabel));
   const active = flatten(SubscriptionScreen({ ...props, isPlusActive: true }));
+  assert.equal(nodes.find((n) => n.type === "Benefits").props.onOpenChatGpt, props.onOpenChatGpt);
+  assert.equal(
+    active.find((n) => n.props.label === "ChatGPT 연결").props.onPress,
+    props.onOpenChatGpt,
+  );
   assert.equal(
     active.some((node) => node.props.label === SubscriptionMessages.purchaseAction),
     false,
@@ -130,6 +144,7 @@ for (const tier of [SubscriptionTiers.free, SubscriptionTiers.plus]) {
           StyleSheet: { create: (styles) => styles },
         },
         "../constants/subscription": { SubscriptionMessages, SubscriptionTiers },
+        "../constants/chatGptConnection": { ChatGptCopy: { title: "ChatGPT 연결" } },
         "../constants/messages": { AppMessages: {} },
         "../lib/auth/applePrivateRelayEmail": evaluate(
           fs.readFileSync(path.join(root, "src/lib/auth/applePrivateRelayEmail.ts"), "utf8"),
@@ -159,6 +174,8 @@ for (const tier of [SubscriptionTiers.free, SubscriptionTiers.plus]) {
     visit(
       AccountScreen({
         email: "user@example.com",
+        chatGptStatus: tier === SubscriptionTiers.plus ? "연결됨" : "plus 전용",
+        onOpenChatGpt: () => {},
         subscriptionTier: tier,
         onRestorePurchases: async () => {
           restored++;
@@ -176,6 +193,10 @@ for (const tier of [SubscriptionTiers.free, SubscriptionTiers.plus]) {
     restoreButtons[0].props.onPress();
     assert.equal(restored, 1);
     const manage = nodes.find((node) => node.props.label === SubscriptionMessages.manageAction);
+    const chat = nodes.find((node) => node.props.label === "ChatGPT 연결");
+    assert.equal(chat.props.value, tier === SubscriptionTiers.plus ? "연결됨" : "plus 전용");
+    assert.equal(chat.props.accessibilityValue.text, chat.props.value);
+    assert.equal(typeof chat.props.onPress, "function");
     assert.equal(Boolean(manage), tier === SubscriptionTiers.plus);
     if (manage) {
       manage.props.onPress();

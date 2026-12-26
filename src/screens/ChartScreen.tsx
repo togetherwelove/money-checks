@@ -7,7 +7,8 @@ import { StyleSheet, Text, View } from "react-native";
 import { ChartMonthPager } from "../components/chartScreen/ChartMonthPager";
 import { ChartMonthPageContent } from "../components/chartScreen/ChartMonthPageContent";
 import { getAppColors } from "../constants/colors";
-import { BannerAdLayout } from "../constants/ads";
+import { BannerAdLayout, DisplayAdPlacement } from "../constants/ads";
+import { cooldownPassed } from "../lib/operations/adRules";
 import type { OpenReportCategoryEntries } from "../constants/allEntries";
 import type { LedgerScreenState } from "../hooks/useLedgerScreenState";
 import { MonthlyInsightChartCopy } from "../constants/monthlyInsightCharts";
@@ -18,6 +19,7 @@ type ChartScreenProps = {
   tutorial?: ReactNode;
   renderScreenTitle: (titleLabel: string) => ReactNode;
   showsBannerAd: boolean;
+  bannerCooldownMs?: number;
   reservesBannerAdSpace?: boolean;
   state: LedgerScreenState;
   onOpenReportCategoryEntries?: OpenReportCategoryEntries;
@@ -28,12 +30,20 @@ export function ChartScreen({
   onOpenReportCategoryEntries,
   renderScreenTitle,
   showsBannerAd,
-  reservesBannerAdSpace = showsBannerAd,
+  bannerCooldownMs,
+  reservesBannerAdSpace: reserveAdSpace = showsBannerAd,
   state,
 }: ChartScreenProps) {
   const styles = getStyles();
   useAppTheme();
-  const bannerAd = useMemo(() => (showsBannerAd ? <AppBannerAd /> : null), [showsBannerAd]);
+  const reservesBannerAdSpace = useMemo(
+    () => reserveAdSpace && cooldownPassed(DisplayAdPlacement.charts, bannerCooldownMs),
+    [reserveAdSpace, bannerCooldownMs],
+  );
+  const bannerAd = useMemo(
+    () => (showsBannerAd && reservesBannerAdSpace ? <AppBannerAd /> : null),
+    [showsBannerAd, reservesBannerAdSpace],
+  );
 
   useEffect(() => {
     if (state.currentChartMonth.scope === "all") {

@@ -1,4 +1,3 @@
-import { SubscriptionPageCopy } from "./subscriptionPage";
 import { LegalLinks } from "./legal";
 
 export const AllMenuCopy = {
@@ -13,8 +12,6 @@ export const AllMenuLegalLinks = [
 export const AllMenuIcons = { excelExport: "file-excel-outline" } as const;
 
 export const MenuSubscriptionCopy = {
-  headline: SubscriptionPageCopy.headline.replace(/\n/g, " "),
-  description: SubscriptionPageCopy.description,
   upgradeAction: "업그레이드",
 } as const;
 

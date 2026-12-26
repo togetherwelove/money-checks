@@ -38,12 +38,22 @@ export const AdInterstitialPlacement = {
 export type AdInterstitialPlacementKey =
   (typeof AdInterstitialPlacement)[keyof typeof AdInterstitialPlacement];
 
+export const DisplayAdPlacement = {
+  calendar: "calendar-banner",
+  charts: "chart-banner",
+  entries: "entries-native",
+} as const;
+
+export const AdPlacements = [
+  ...Object.values(DisplayAdPlacement),
+  ...Object.values(AdInterstitialPlacement),
+];
+export type AdPlacement = (typeof AdPlacements)[number];
+export type AdPolicy = { cooldownMs: number; entryInterval: number };
+export type AdPolicies = Partial<Record<AdPlacement, AdPolicy>>;
+
 export const NativeAdListConfig = {
-  insertionStartAfterEntryCount: 10,
-  insertionIntervalMax: 10,
-  insertionIntervalMin: 10,
-  insertionIntervalRandomMultiplier: 37,
-  insertionIntervalRandomSeed: 11,
+  entryInterval: 10,
   sponsoredLabel: "광고 ",
 } as const;
 

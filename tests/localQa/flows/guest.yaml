@@ -9,6 +9,11 @@ env:
 - tapOn:
     id: "${QA_SCREEN}"
 - extendedWaitUntil:
+    visible: "다시 보지 않기"
+    timeout: 20000
+- assertVisible: "(?s).*ChatGPT.*플러그인.*"
+- tapOn: "닫기"
+- extendedWaitUntil:
     visible: "기록할 날짜를 골라요"
     timeout: 20000
 - takeScreenshot: guest-tutorial
@@ -22,5 +27,6 @@ env:
 - takeScreenshot: guest-login
 - tapOn: "${BACK_HOME}"
 - assertVisible: "${ADD_ENTRY}"
+- assertNotVisible: "다시 보지 않기"
 - assertNotVisible: "${BACK_HOME}"
 - takeScreenshot: guest-return

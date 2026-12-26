@@ -57,6 +57,53 @@ test("menu and account divide only visible rows, across the full card width", ()
   assert.equal(menu.filter((n) => n.props.style === styles.iconSlot).length, buttons.length);
 });
 
+test("Plus lists ChatGPT recording and totals as the fourth benefit with a speech bubble", () => {
+  const load = loadSettings();
+  const { SubscriptionBenefits } = load("src/components/SubscriptionBenefits.tsx");
+  const { getSubscriptionPageStyles } = load("src/constants/subscriptionPageStyles.ts");
+  const { getSettingsGroupStyles } = load("src/constants/settingsGroupStyles.ts");
+  const { SystemIcons } = load("src/constants/systemIcons.ts");
+  let opened = 0;
+  const promotions = {
+    plus_no_ads: { title: "광고 제거", description: "광고 없이 쓰세요." },
+    plus_books: { title: "가계부", description: "여러 개의 가계부" },
+    plus_members: { title: "공유", description: "함께 쓰세요." },
+    plus_chatgpt: {
+      title: "대화로 기록하는 가계부",
+      description: "ChatGPT에 알뜰을 연결해 수입과 지출을 기록하고, 기간별 합계를 확인하세요.",
+    },
+  };
+  const render = () =>
+    nodes(renderTree(SubscriptionBenefits({ promotions, onOpenChatGpt: () => opened++ })));
+  const tree = render();
+  const rows = tree.filter((n) => n.props.style === getSubscriptionPageStyles().benefit);
+  assert.equal(rows.length, 4);
+  assert.equal(tree.filter((n) => n.props.style === getSettingsGroupStyles().divider).length, 3);
+  const chat = nodes(rows.at(-1));
+  const icon = chat.find((n) => n.type === "Icon").props.name;
+  assert.equal(icon, "message-circle");
+  assert.equal(SystemIcons[icon], "message");
+  const actions = tree.filter((node) => node.type === "Pressable");
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].props.accessibilityRole, "button");
+  assert.ok(nodes(actions[0]).includes(rows.at(-1)));
+  assert.ok(chat.some((n) => n.props.children === "연결 방법"));
+  actions[0].props.onPress();
+  assert.equal(opened, 1);
+  assert.ok(chat.some((n) => n.props.children === "대화로 기록하는 가계부"));
+  assert.ok(
+    chat.some(
+      (n) => n.type === "Text" && /ChatGPT.*연결.*수입과 지출.*기간별 합계/.test(n.props.children),
+    ),
+  );
+  delete promotions.plus_books;
+  delete promotions.plus_chatgpt;
+  const reduced = render();
+  assert.equal(reduced.filter((n) => n.props.style === getSettingsGroupStyles().divider).length, 1);
+  assert.ok(!reduced.some((n) => n.type === "Pressable"));
+  assert.equal(SubscriptionBenefits({ promotions: {}, onOpenChatGpt() {} }), null);
+});
+
 test("long emails retain selection, the full accessible address and an optional badge", () => {
   const load = loadSettings();
   const { SettingsEmailRow } = load("src/components/accountScreen/SettingsEmailRow.tsx");

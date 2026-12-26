@@ -7,6 +7,7 @@ export type LedgerAppScreen =
   | "calendar-heatmap"
   | "calendar"
   | "charts"
+  | "chatgpt-connection"
   | "contact-support"
   | "entry"
   | "help"

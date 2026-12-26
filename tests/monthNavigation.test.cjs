@@ -131,8 +131,12 @@ test("chart navigation updates its own month, leaving the calendar untouched", (
     "../components/chartScreen/ChartMonthPager": { ChartMonthPager: "Pager" },
     "../components/chartScreen/ChartMonthPageContent": { ChartMonthPageContent: "Page" },
     "../components/AppBannerAd": { AppBannerAd: "Ad" },
+    "../lib/operations/adRules": { cooldownPassed: () => true },
     "../constants/colors": { getAppColors: () => ({}) },
-    "../constants/ads": { BannerAdLayout: { height: 50 } },
+    "../constants/ads": {
+      BannerAdLayout: { height: 50 },
+      DisplayAdPlacement: { charts: "chart-banner" },
+    },
     "../constants/monthlyInsightCharts": { MonthlyInsightChartCopy: {} },
     "../constants/uiStyles": { getCompactLabelTextStyle: () => ({}) },
     "../constants/textLayout": { CompactTextProps: {} },
