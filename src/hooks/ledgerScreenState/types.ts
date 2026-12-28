@@ -43,6 +43,9 @@ export type LedgerScreenState = {
   isBusy: boolean;
   isLoading: boolean;
   isLoadingChartEntries: boolean;
+  chartLoadFailed: boolean;
+  hasChartSnapshot: boolean;
+  retryChart: () => void;
   isLoadingSelectedDateEntries: boolean;
   isLoadingTotalSummary: boolean;
   isReadOnlyDueToPlanLimit: boolean;

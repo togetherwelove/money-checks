@@ -16,10 +16,15 @@ import {
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppNativeAdCard } from "../components/AppNativeAdCard";
 import { AppFooterContentInset } from "../components/AppFooterContentInset";
-import { AllEntriesFilterBar } from "../components/allEntries/AllEntriesFilterBar";
+import {
+  AllEntriesActiveFilters,
+  AllEntriesFilterBar,
+} from "../components/allEntries/AllEntriesFilterBar";
+import { countAllEntriesFilters } from "../lib/allEntriesFilters";
 import { AllEntriesFilterSheet } from "../components/allEntries/AllEntriesFilterSheet";
 import { showLedgerEntryDeleteAlert } from "../components/ledgerEntryDeleteAlert";
 import { LedgerEntryEmptyState } from "../components/LedgerEntryEmptyState";
@@ -30,6 +35,7 @@ import {
   AllEntriesFilterCopy,
 } from "../constants/allEntries";
 import { getAppColors } from "../constants/colors";
+import { scrollEdgeFade } from "../constants/headerActions";
 import { RefreshableScrollBehavior, EntryListScrollUi } from "../constants/scroll";
 import { AppLayout } from "../constants/layout";
 import { ResponsiveLayout } from "../constants/responsiveLayout";
@@ -83,6 +89,9 @@ export function AllEntriesScreen({
   useAppTheme();
   const listRef = useRef<FlatList<AllEntriesFeedItem>>(null);
   const [compactHeight, setCompactHeight] = useState(false);
+  const [searchHeight, setSearchHeight] = useState(0);
+  // Keep the first row in place while extending the scroll view behind the search controls.
+  const overlap = onCloseSearch ? searchHeight : 0;
   const nativeAdCache = useNativeAdCache(showsNativeAds);
   const activeBookId = activeBook?.id ?? null;
   const initialFilter =
@@ -112,10 +121,12 @@ export function AllEntriesScreen({
   const categories = useLedgerCategories(activeBookId);
   const categoryIconByKey = useLedgerCategoryIconMap(activeBookId);
   const queryCategoryIds = useMemo(() => [...new Set(selectedCategoryIds)], [selectedCategoryIds]);
-  const categoryLabelById = useMemo(
-    () => new Map(categories.map((category) => [category.id, category.label])),
-    [categories],
-  );
+  const categoryLabelById = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const { id, label } of initialFilter?.categories ?? []) labels.set(id, label);
+    for (const { id, label } of categories) labels.set(id, label);
+    return labels;
+  }, [categories, initialFilter?.categories]);
   useEffect(() => {
     setDateRange(initialFilter?.dateRange ?? null);
     setSearchQuery("");
@@ -143,12 +154,13 @@ export function AllEntriesScreen({
     dateRange,
     entryTypeFilter,
   });
-  const hasAppliedFilters =
-    deferredSearchQuery.length > 0 ||
-    entryTypeFilter !== AllEntriesEntryTypeFilters.all ||
-    selectedCategoryIds.length > 0 ||
-    memberKeys.length > 0 ||
-    Boolean(dateRange);
+  const filterCount = countAllEntriesFilters(
+    entryTypeFilter,
+    selectedCategoryIds,
+    dateRange,
+    memberKeys,
+  );
+  const hasAppliedFilters = deferredSearchQuery.length > 0 || filterCount > 0;
   // This callback changes with the book and query, clearing any previous pull indicator.
   const { isPullRefreshing, onPullRefresh } = usePullToRefresh(refreshEntries, refreshEntries);
   useEffect(() => {
@@ -166,8 +178,27 @@ export function AllEntriesScreen({
     }));
   }, [entries, showsNativeAds, nativeAdInterval]);
 
+  const contentStyle = entries.length === 0 ? styles.emptyContent : styles.listContent;
   const retryDisabled = isRefreshing || isLoadingMore;
-  const scrollTotals = compactHeight || (summary?.totals?.length ?? 0) > 1;
+  const scrollTotals =
+    Boolean(onCloseSearch) || compactHeight || (summary?.totals?.length ?? 0) > 1;
+  const activeFilters =
+    filterCount > 0 ? (
+      <AllEntriesActiveFilters
+        dateRange={dateRange}
+        onRemoveDateRange={() => setDateRange(null)}
+        categoryLabelById={categoryLabelById}
+        selectedCategoryIds={selectedCategoryIds}
+        onRemoveCategory={(id) =>
+          setSelectedCategoryIds((ids) => ids.filter((item) => item !== id))
+        }
+        members={memberOptions.members}
+        memberKeys={memberKeys}
+        onRemoveMember={(key) => setMemberKeys((keys) => keys.filter((id) => id !== key))}
+        entryTypeFilter={entryTypeFilter}
+        onRemoveEntryType={() => setEntryTypeFilter(AllEntriesEntryTypeFilters.all)}
+      />
+    ) : null;
   const totals =
     hasAppliedFilters || searchQuery.trim() ? (
       <AllEntriesTotals
@@ -206,41 +237,37 @@ export function AllEntriesScreen({
   ) : null;
 
   return (
-    <View
+    <SafeAreaView
+      edges={onCloseSearch ? ["top"] : []}
       style={styles.screen}
       onLayout={({ nativeEvent: { layout } }) => {
         setCompactHeight(layout.height > 0 && layout.height <= ResponsiveLayout.compactHeight);
       }}
     >
-      <View style={styles.header}>
+      <View
+        pointerEvents="box-none"
+        onLayout={
+          onCloseSearch
+            ? ({ nativeEvent }) => setSearchHeight(nativeEvent.layout.height)
+            : undefined
+        }
+        style={onCloseSearch ? [styles.header, styles.floatingHeader] : styles.header}
+      >
+        {onCloseSearch ? <View pointerEvents="none" style={styles.topFade} /> : null}
         <View style={styles.title}>{screenTitle}</View>
-        <View style={styles.controls}>
+        <View pointerEvents="box-none" style={styles.controls}>
           <AllEntriesFilterBar
-            dateRange={dateRange}
-            onRemoveDateRange={() => setDateRange(null)}
-            categories={categories}
-            reportCategories={initialFilter?.categories}
-            members={memberOptions.members}
-            memberKeys={memberKeys}
-            onRemoveMember={(key) => setMemberKeys((keys) => keys.filter((id) => id !== key))}
-            entryTypeFilter={entryTypeFilter}
+            filterCount={filterCount}
+            searchQuery={searchQuery}
             onChangeSearchQuery={setSearchQuery}
             onCloseSearch={onCloseSearch}
             onOpenFilter={() => {
               Keyboard.dismiss();
               setIsFilterSheetOpen(true);
             }}
-            onRemoveCategory={(categoryId) => {
-              setSelectedCategoryIds((currentCategoryIds) =>
-                currentCategoryIds.filter((currentCategoryId) => currentCategoryId !== categoryId),
-              );
-            }}
-            onRemoveEntryType={() => {
-              setEntryTypeFilter(AllEntriesEntryTypeFilters.all);
-            }}
-            searchQuery={searchQuery}
-            selectedCategoryIds={selectedCategoryIds}
-          />
+          >
+            {!onCloseSearch && activeFilters}
+          </AllEntriesFilterBar>
           {!scrollTotals && totals}
         </View>
       </View>
@@ -249,22 +276,27 @@ export function AllEntriesScreen({
         windowSize={NativeAdCacheConfig.listWindowSize}
         {...RefreshableScrollBehavior}
         automaticallyAdjustKeyboardInsets
+        scrollIndicatorInsets={overlap ? { top: overlap } : undefined}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
+            progressViewOffset={overlap}
             refreshing={isPullRefreshing}
             onRefresh={onPullRefresh}
             tintColor={getAppColors().primary}
             colors={[getAppColors().primary]}
           />
         }
-        contentContainerStyle={entries.length === 0 ? styles.emptyContent : styles.listContent}
+        contentContainerStyle={overlap ? [contentStyle, { paddingTop: overlap }] : contentStyle}
         data={feedItems}
         keyExtractor={(item) => item.key}
         ListHeaderComponent={
           <>
-            {scrollTotals && totals ? <View style={styles.scrollTotals}>{totals}</View> : null}
+            {onCloseSearch && activeFilters ? (
+              <View style={styles.scrollSummary}>{activeFilters}</View>
+            ) : null}
+            {scrollTotals && totals ? <View style={styles.scrollSummary}>{totals}</View> : null}
             {clipboardSuggestion}
             {isLoadMoreError ? null : retry}
           </>
@@ -329,7 +361,7 @@ export function AllEntriesScreen({
             />
           )
         }
-        style={styles.list}
+        style={overlap ? [styles.list, { marginTop: -overlap }] : styles.list}
       />
       {isFilterSheetOpen ? (
         <AllEntriesFilterSheet
@@ -348,7 +380,7 @@ export function AllEntriesScreen({
           selectedCategoryIds={selectedCategoryIds}
         />
       ) : null}
-    </View>
+    </SafeAreaView>
   );
 
   async function handleDeleteEntry(entry: LedgerEntry, scope: LedgerEntryDeleteScope) {
@@ -383,6 +415,8 @@ const getStyles = createThemeValue(() =>
     header: {
       paddingBottom: AppLayout.cardGap,
     },
+    floatingHeader: { zIndex: 1 },
+    topFade: scrollEdgeFade(getAppColors().screenBackground, "top"),
     title: {
       paddingHorizontal: AppLayout.screenPadding,
     },
@@ -390,7 +424,7 @@ const getStyles = createThemeValue(() =>
       gap: AppLayout.cardGap,
       paddingHorizontal: AppLayout.screenPadding,
     },
-    scrollTotals: {
+    scrollSummary: {
       paddingHorizontal: AppLayout.screenPadding,
       paddingBottom: AppLayout.cardGap,
     },

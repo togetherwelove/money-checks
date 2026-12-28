@@ -71,4 +71,15 @@ test("chart has one stable ad outside paging and scrolling across month and scop
   assert.equal(render().props.children[2].type, "LocalLoading");
   props.state.isLoadingTotalSummary = false;
   assert.equal(render().props.children[2], props.tutorial);
+  props.state.chartLoadFailed = true;
+  let retries = 0;
+  props.state.retryChart = () => retries++;
+  const failed = render();
+  assert.equal(failed.props.children[2], null);
+  const [retry, empty] = failed.props.children[1].props.children;
+  assert.equal(empty.type, "View");
+  retry.props.onPress();
+  assert.equal(retries, 1);
+  props.state.hasChartSnapshot = true;
+  assert.equal(render().props.children[1].props.children[1].type, "Page");
 });

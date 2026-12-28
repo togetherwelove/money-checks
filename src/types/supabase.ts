@@ -47,15 +47,6 @@ export type EnrichedLedgerEntryRow = LedgerEntryRow & {
   target_member_has_book_access: boolean;
 };
 
-export type LedgerEntryAttachmentRow = {
-  created_at: string;
-  id: string;
-  installment_group_id: string | null;
-  ledger_entry_id: string | null;
-  receipt_file_id: string;
-  user_id: string | null;
-};
-
 export type LedgerBookRow = {
   id: string;
   name: string;

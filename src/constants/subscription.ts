@@ -12,7 +12,17 @@ export const SubscriptionTiers = {
 
 export type SubscriptionTier = (typeof SubscriptionTiers)[keyof typeof SubscriptionTiers];
 
+export type SubscriptionBilling =
+  | "none"
+  | "renewing"
+  | "ending"
+  | "permanent"
+  | "account"
+  | "unverified";
+
 export const SubscriptionConfig = {
+  // Reopening the app via an ad, the clipboard or a file picker should not resync a fresh plan.
+  foregroundRefreshIntervalMs: 60_000,
   freeAccessibleLedgerBookLimit: 1,
   freeSharedMemberLimit: 2,
   freeOwnedLedgerBookLimit: 1,
@@ -57,6 +67,16 @@ export const SubscriptionMessages = {
   manageAction: "구독 관리",
   monthlyPriceSuffix: "/월",
   plusSummary: "구독 중",
+  permanentLabel: "영구 이용권",
+  endingLabel: "자동 갱신 해제",
+  accountLabel: "계정 이용권",
+  unverifiedLabel: "확인 필요",
+  permanentNotice: "이 계정에는 알뜰 plus 영구 이용권이 있어요. 이용권에 대한 정기 결제는 없어요.",
+  endingNotice: "자동 갱신이 꺼져 있어요. 남은 이용 기간 동안 알뜰 plus를 사용할 수 있어요.",
+  accountNotice:
+    "계정의 알뜰 plus 이용 권한을 확인했어요. 결제 정보는 구매한 스토어에서 확인해 주세요.",
+  statusUnavailable: "구독 상태를 확인하지 못했어요. 네트워크 연결을 확인해 주세요.",
+  retry: "다시 확인",
   purchaseAction: "알뜰 plus 구독",
   purchaseError: "알뜰 plus 구독 처리가 잘 안됐어요.",
   androidRenewalNotice:

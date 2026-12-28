@@ -8,7 +8,6 @@ import {
   type LedgerEntryDeleteScope,
 } from "../../types/ledgerEntryDeletion";
 import type { LedgerBook } from "../../types/ledgerBook";
-import { mergeEntries } from "../../utils/ledgerEntries";
 import { loadInstallmentEntries, removeLedgerEntry } from "./helpers";
 import { persistLedgerEntryDraft } from "./persistLedgerEntryDraft";
 import type { BusyTaskTracker, LedgerScreenState } from "./types";
@@ -30,7 +29,6 @@ type Options = {
     ReturnType<typeof useSelectedDateEntries>,
     "removeSelectedDateEntries" | "refreshSelectedDateEntries"
   >;
-  setAllChartEntries: Dispatch<SetStateAction<LedgerEntry[] | null>>;
   setLedgerMutationRevision: Dispatch<SetStateAction<number>>;
 };
 
@@ -43,7 +41,6 @@ export function createLedgerEntryActions({
   blockReadOnlyEditIfNeeded,
   entryData,
   selectedDateData,
-  setAllChartEntries,
   setLedgerMutationRevision,
 }: Options) {
   const { setEntries, removeEntriesFromCache, replaceInstallmentGroupInCache } = entryData;
@@ -104,13 +101,8 @@ export function createLedgerEntryActions({
       await removeLedgerEntry(entry.id);
     }
 
-    const deletedEntryIdSet = new Set(deletedEntryIds);
     removeEntriesFromCache(deletedEntryIds);
     removeSelectedDateEntries(deletedEntryIds);
-    setAllChartEntries(
-      (currentEntries) =>
-        currentEntries?.filter((currentEntry) => !deletedEntryIdSet.has(currentEntry.id)) ?? null,
-    );
     setLedgerMutationRevision((currentRevision) => currentRevision + 1);
 
     return entriesToDelete;
@@ -170,16 +162,6 @@ export function createLedgerEntryActions({
 
     replaceInstallmentGroupInCache(installmentGroupId, updatedEntries);
     await refreshSelectedDateEntries();
-    setAllChartEntries((currentEntries) =>
-      currentEntries
-        ? mergeEntries(
-            currentEntries.filter(
-              (currentEntry) => currentEntry.installmentGroupId !== installmentGroupId,
-            ),
-            updatedEntries,
-          )
-        : null,
-    );
     setLedgerMutationRevision((currentRevision) => currentRevision + 1);
 
     return {

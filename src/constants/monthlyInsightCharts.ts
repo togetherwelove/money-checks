@@ -2,6 +2,9 @@ import { AppFontSize, AppLineHeight } from "./typography";
 import { getAppColors } from "./colors";
 import { createThemeValue } from "../lib/appTheme";
 export const MonthlyInsightChartCopy = {
+  loadFailed: "분석을 불러오지 못했어요.",
+  refreshFailed: "최근 변경을 불러오지 못해 이전 분석을 표시하고 있어요.",
+  retry: "다시 시도",
   swipeHint: "좌우로 넘겨 다른 달을 확인하세요.",
   expenseLabel: "지출",
   incomeLabel: "수입",

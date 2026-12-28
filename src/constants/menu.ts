@@ -29,10 +29,9 @@ export const FooterTabBarUi = {
   pressedOpacity: HeaderActionUi.pressedOpacity,
 } as const;
 
+// Scrollable panes reserve this space at the end of their content, inside the viewport.
+export const HOME_FOOTER_CLEARANCE = FooterTabBarUi.buttonSize + FooterTabBarUi.contentBottomGap;
+
 export function homeFooterInset(bottom: number) {
-  return (
-    Math.max(bottom, FooterTabBarUi.bottomGap) +
-    FooterTabBarUi.buttonSize +
-    FooterTabBarUi.contentBottomGap
-  );
+  return Math.max(bottom, FooterTabBarUi.bottomGap) + HOME_FOOTER_CLEARANCE;
 }

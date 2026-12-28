@@ -4,7 +4,7 @@ import {
 } from "../../components/monthCalendarPager/monthCalendarPagerUtils";
 import { type CalendarSummaryMode, CalendarSummaryModes } from "../../constants/calendarSummary";
 import { AppMessages } from "../../constants/messages";
-import type { LedgerEntry, MonthlyInsights, MonthlyLedgerSummary } from "../../types/ledger";
+import type { InsightEntry, MonthlyInsights, MonthlyLedgerSummary } from "../../types/ledger";
 import {
   addMonths,
   addDays,
@@ -17,7 +17,6 @@ import {
 } from "../../utils/calendar";
 import { buildSelectedMonthSummaryRangeForMonth } from "../../utils/calendarSummaryRange";
 import {
-  MONTHLY_TREND_MONTH_COUNT,
   buildMonthlyInsightsFromMonths,
   buildOverallInsights,
   buildPeriodInsights,
@@ -68,7 +67,7 @@ export function getChartMonthDataFromCache(
   entryCache: LedgerEntryCache,
   targetMonth: Date,
   options?: {
-    allEntries?: LedgerEntry[];
+    allEntries?: InsightEntry[];
     calendarSummaryBaseDay?: number | null;
     calendarSummaryMode?: CalendarSummaryMode;
   },
@@ -76,9 +75,7 @@ export function getChartMonthDataFromCache(
   if (options?.calendarSummaryMode === CalendarSummaryModes.all) {
     return {
       key: "all",
-      monthlyInsights: buildOverallInsights(
-        options.allEntries ?? getAllEntriesFromCache(entryCache),
-      ),
+      monthlyInsights: buildOverallInsights(options.allEntries ?? []),
       monthlyLedger: getMonthlyLedgerFromCache(entryCache, targetMonth),
       scope: "all",
       title: `전체 ${AppMessages.chartScreenTitle}`,
@@ -127,45 +124,30 @@ function getPeriodInsightsFromCache(
 ): MonthlyInsights {
   const currentRange = buildSelectedMonthSummaryRangeForMonth(targetMonth, baseDay);
   const previousRange = buildSelectedMonthSummaryRangeForMonth(addMonths(targetMonth, -1), baseDay);
-  const allEntries = getAllEntriesFromCache(entryCache);
-
+  const trendPeriods = getTrendMonths(targetMonth).map((month) => {
+    const range = buildSelectedMonthSummaryRangeForMonth(month, baseDay);
+    const first = parseIsoDate(range.startDate);
+    const last = parseIsoDate(range.endDate);
+    const rows = getMonthEntries(entryCache, first);
+    const covered =
+      getMonthKey(first) === getMonthKey(last)
+        ? rows
+        : rows.concat(getMonthEntries(entryCache, last));
+    return {
+      entries: covered.filter((item) => item.date >= range.startDate && item.date <= range.endDate),
+      label: formatCompactIsoDate(range.startDate),
+      month: first,
+    };
+  });
   return buildPeriodInsights({
     currentRange,
     previousRange,
     currentLabel: currentRange.label,
-    currentPeriodEntries: filterEntriesByDateRange(
-      allEntries,
-      currentRange.startDate,
-      currentRange.endDate,
-    ),
+    currentPeriodEntries: trendPeriods[trendPeriods.length - 1].entries,
     previousLabel: previousRange.label,
-    previousPeriodEntries: filterEntriesByDateRange(
-      allEntries,
-      previousRange.startDate,
-      previousRange.endDate,
-    ),
-    trendPeriods: Array.from({ length: MONTHLY_TREND_MONTH_COUNT }, (_, index) => {
-      const month = addMonths(targetMonth, index - MONTHLY_TREND_MONTH_COUNT + 1);
-      const range = buildSelectedMonthSummaryRangeForMonth(month, baseDay);
-      return {
-        entries: filterEntriesByDateRange(allEntries, range.startDate, range.endDate),
-        label: formatCompactIsoDate(range.startDate),
-        month: parseIsoDate(range.startDate),
-      };
-    }),
+    previousPeriodEntries: trendPeriods[trendPeriods.length - 2].entries,
+    trendPeriods,
   });
-}
-
-function getAllEntriesFromCache(entryCache: LedgerEntryCache): LedgerEntry[] {
-  return Object.values(entryCache).flat();
-}
-
-function filterEntriesByDateRange(
-  entries: LedgerEntry[],
-  dateFrom: string,
-  dateTo: string,
-): LedgerEntry[] {
-  return entries.filter((entry) => entry.date >= dateFrom && entry.date <= dateTo);
 }
 
 function formatCompactIsoDate(isoDate: string): string {

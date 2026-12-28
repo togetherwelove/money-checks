@@ -1,10 +1,10 @@
-import type { AllEntriesDateRange, ReportCategory, ReportMember } from "../../constants/allEntries";
+import type { AllEntriesDateRange, ReportMember } from "../../constants/allEntries";
 import { createThemeValue } from "../../lib/appTheme";
 import { tutorialTargets } from "../../lib/tutorialTargets";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { AppScrollBehavior } from "../../constants/scroll";
 import { Feather } from "../AppIcons";
-import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import {
@@ -19,63 +19,26 @@ import { HeaderActionUi } from "../../constants/headerActions";
 import { EntrySearchHeader } from "./EntrySearchHeader";
 import { AppLayout } from "../../constants/layout";
 import { getFormInputTextStyle } from "../../constants/uiStyles";
-import type { CategoryDefinition } from "../../types/category";
-import { countAllEntriesFilters } from "../../lib/allEntriesFilters";
 
 type AllEntriesFilterBarProps = {
-  dateRange?: AllEntriesDateRange | null;
-  onRemoveDateRange?: () => void;
-  categories: readonly CategoryDefinition[];
-  reportCategories?: ReportCategory[];
-  members?: readonly ReportMember[];
-  memberKeys: readonly string[];
-  onRemoveMember: (key: string) => void;
-  entryTypeFilter: AllEntriesEntryTypeFilter;
+  filterCount: number;
+  searchQuery: string;
   onChangeSearchQuery: (searchQuery: string) => void;
   onCloseSearch?: () => void;
   onOpenFilter: () => void;
-  onRemoveCategory: (categoryId: string) => void;
-  onRemoveEntryType: () => void;
-  searchQuery: string;
-  selectedCategoryIds: readonly string[];
+  children?: ReactNode;
 };
 
 export function AllEntriesFilterBar({
-  dateRange,
-  onRemoveDateRange,
-  categories,
-  reportCategories,
-  members,
-  memberKeys,
-  onRemoveMember,
-  entryTypeFilter,
+  filterCount,
+  searchQuery,
   onChangeSearchQuery,
   onCloseSearch,
   onOpenFilter,
-  onRemoveCategory,
-  onRemoveEntryType,
-  searchQuery,
-  selectedCategoryIds,
+  children,
 }: AllEntriesFilterBarProps) {
   const styles = getStyles();
   useAppTheme();
-  const filterCount = countAllEntriesFilters(
-    entryTypeFilter,
-    selectedCategoryIds,
-    dateRange,
-    memberKeys,
-  );
-  const categoryLabelById = useMemo(
-    () =>
-      new Map(
-        [...(reportCategories ?? []), ...categories].map((category) => [
-          category.id,
-          category.label,
-        ]),
-      ),
-    [categories, reportCategories],
-  );
-
   const filterButton = (
     <Pressable
       {...tutorialTargets.filter}
@@ -104,7 +67,7 @@ export function AllEntriesFilterBar({
   );
 
   return (
-    <View style={styles.container}>
+    <View pointerEvents="box-none" style={styles.container}>
       {onCloseSearch ? (
         <EntrySearchHeader
           value={searchQuery}
@@ -128,49 +91,79 @@ export function AllEntriesFilterBar({
         </View>
       )}
 
-      {filterCount > 0 ? (
-        <View style={styles.activeFilterRow}>
-          <ScrollView
-            {...AppScrollBehavior}
-            contentContainerStyle={styles.activeFilterContent}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.activeFilterList}
-          >
-            {members?.map(({ key, label }) =>
-              memberKeys.includes(key) ? (
-                <ActiveFilterChip
-                  key={key}
-                  label={`${AllEntriesFilterCopy.memberLabel} · ${label}`}
-                  onRemove={() => onRemoveMember(key)}
-                />
-              ) : null,
-            )}
-            {dateRange ? (
-              <ActiveFilterChip
-                label={`${dateRange.startDate} ~ ${dateRange.endDate}`}
-                onRemove={() => onRemoveDateRange?.()}
-              />
-            ) : null}
-            {entryTypeFilter !== AllEntriesEntryTypeFilters.all ? (
-              <ActiveFilterChip
-                label={formatAllEntriesEntryTypeFilterLabel(entryTypeFilter)}
-                onRemove={onRemoveEntryType}
-              />
-            ) : null}
-            {selectedCategoryIds.map((categoryId) => {
-              const categoryLabel = categoryLabelById.get(categoryId);
-              return categoryLabel ? (
-                <ActiveFilterChip
-                  key={categoryId}
-                  label={categoryLabel}
-                  onRemove={() => onRemoveCategory(categoryId)}
-                />
-              ) : null;
-            })}
-          </ScrollView>
-        </View>
-      ) : null}
+      {children}
+    </View>
+  );
+}
+
+type ActiveFiltersProps = {
+  dateRange: AllEntriesDateRange | null;
+  onRemoveDateRange: () => void;
+  categoryLabelById: ReadonlyMap<string, string>;
+  selectedCategoryIds: readonly string[];
+  onRemoveCategory: (categoryId: string) => void;
+  members?: readonly ReportMember[];
+  memberKeys: readonly string[];
+  onRemoveMember: (key: string) => void;
+  entryTypeFilter: AllEntriesEntryTypeFilter;
+  onRemoveEntryType: () => void;
+};
+
+export function AllEntriesActiveFilters({
+  dateRange,
+  onRemoveDateRange,
+  categoryLabelById,
+  selectedCategoryIds,
+  onRemoveCategory,
+  members,
+  memberKeys,
+  onRemoveMember,
+  entryTypeFilter,
+  onRemoveEntryType,
+}: ActiveFiltersProps) {
+  const styles = getStyles();
+  useAppTheme();
+  return (
+    <View style={styles.activeFilterRow}>
+      <ScrollView
+        {...AppScrollBehavior}
+        contentContainerStyle={styles.activeFilterContent}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.activeFilterList}
+      >
+        {members?.map(({ key, label }) =>
+          memberKeys.includes(key) ? (
+            <ActiveFilterChip
+              key={key}
+              label={`${AllEntriesFilterCopy.memberLabel} · ${label}`}
+              onRemove={() => onRemoveMember(key)}
+            />
+          ) : null,
+        )}
+        {dateRange ? (
+          <ActiveFilterChip
+            label={`${dateRange.startDate} ~ ${dateRange.endDate}`}
+            onRemove={onRemoveDateRange}
+          />
+        ) : null}
+        {entryTypeFilter !== AllEntriesEntryTypeFilters.all ? (
+          <ActiveFilterChip
+            label={formatAllEntriesEntryTypeFilterLabel(entryTypeFilter)}
+            onRemove={onRemoveEntryType}
+          />
+        ) : null}
+        {selectedCategoryIds.map((categoryId) => {
+          const categoryLabel = categoryLabelById.get(categoryId);
+          return categoryLabel ? (
+            <ActiveFilterChip
+              key={categoryId}
+              label={categoryLabel}
+              onRemove={() => onRemoveCategory(categoryId)}
+            />
+          ) : null;
+        })}
+      </ScrollView>
     </View>
   );
 }

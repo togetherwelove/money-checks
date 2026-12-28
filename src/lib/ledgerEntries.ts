@@ -1,35 +1,26 @@
-import type { LedgerEntryType } from "../types/ledger";
+import type { LedgerEntryType, InsightEntry } from "../types/ledger";
 import {
   DEFAULT_MEMBER_DISPLAY_NAME,
   DELETED_MEMBER_DISPLAY_NAME,
 } from "../constants/ledgerDisplay";
-import { LedgerQueryConfig, LedgerEntrySelectColumns } from "../constants/ledgerQueries";
+import { LedgerQueryConfig } from "../constants/ledgerQueries";
 import type { LedgerEntry } from "../types/ledger";
-import type {
-  EnrichedLedgerEntryRow,
-  LedgerEntryRow,
-  LedgerEntrySummaryRow,
-} from "../types/supabase";
+import type { EnrichedLedgerEntryRow, LedgerEntrySummaryRow } from "../types/supabase";
 import { mapLedgerEntryRow } from "../utils/ledgerMapper";
-import { resolveDisplayCurrency } from "./currencyPreference";
-import { buildLedgerEntryMetadata, resolveLedgerEntryTargetMemberId } from "./ledgerEntryMetadata";
+import { resolveLedgerEntryTargetMemberId } from "./ledgerEntryMetadata";
+import { fetchLedgerListPage } from "./ledgerListPage";
 import { matchesLedgerMember } from "./ledgerMemberFilter";
 import {
   createLedgerEntryPhotoSignedUrlMap,
-  deleteLedgerEntryPhotoAttachmentsForEntries,
   mapLedgerEntryPhotoAttachmentFromReceiptFile,
-  syncLedgerEntryPhotoAttachments,
 } from "./ledgerEntryPhotoAttachments";
 import { createPerformanceTrace } from "./performanceTrace";
 import { supabase } from "./supabase";
-import { deleteAssetLinkedEntry } from "./deleteAssetLinkedEntry";
-import { AssetLinkConfig } from "../constants/assetLink";
 
 const LEDGER_TABLE = "ledger_entries";
 const GET_ENRICHED_LEDGER_ENTRIES_FUNCTION = "get_enriched_ledger_entries";
 const GET_ENRICHED_LEDGER_ENTRIES_V2_FUNCTION = "get_enriched_ledger_entries_v2";
 const GET_LEDGER_ENTRY_SUMMARIES_FUNCTION = "get_ledger_entry_summaries_with_names";
-const DEFAULT_SOURCE_TYPE = "manual";
 
 export type LedgerEntriesPageCursor = {
   createdAt: string;
@@ -90,45 +81,90 @@ export async function fetchLedgerEntriesSummary(
     dateTo: dateTo ?? null,
     step: "fetch_ledger_entries_summary",
   });
-  const query = supabase.rpc(GET_LEDGER_ENTRY_SUMMARIES_FUNCTION, {
-    date_from: dateFrom ?? null,
-    date_to: dateTo ?? null,
-    target_book_id: bookId,
-  });
-  if (signal) query.abortSignal(signal);
-  const { data, error } = await query.returns<LedgerEntrySummaryRow[]>();
-  const rows = Array.isArray(data) ? data : [];
-  trace("fetched_ledger_entry_summary_rows", { rowCount: rows.length });
-
-  if (error) {
-    throw error;
-  }
-
-  const entries = mapLedgerEntrySummaries(rows);
+  const entries: LedgerEntry[] = [];
+  const pageSize = LedgerQueryConfig.summaryPageSize;
+  const seen = new Set<string>();
+  let expected: number | null = null;
+  do {
+    if (signal?.aborted) throw new Error("Aborted");
+    const query = supabase
+      .rpc(
+        GET_LEDGER_ENTRY_SUMMARIES_FUNCTION,
+        {
+          date_from: dateFrom ?? null,
+          date_to: dateTo ?? null,
+          target_book_id: bookId,
+        },
+        { count: "exact" },
+      )
+      .order("occurred_on")
+      .order("id")
+      .range(entries.length, entries.length + pageSize - 1);
+    if (signal) query.abortSignal(signal);
+    const { data, error, count } = await query.returns<LedgerEntrySummaryRow[]>();
+    if (error) throw error;
+    if (!Array.isArray(data) || (expected !== null && count !== expected))
+      throw new Error("Incomplete ledger summary");
+    expected = count ?? null;
+    if (!data.length) {
+      if (expected !== null && entries.length !== expected)
+        throw new Error("Incomplete ledger summary");
+      break;
+    }
+    for (const row of data) {
+      if (seen.has(row.id)) throw new Error("Repeated summary page");
+      seen.add(row.id);
+    }
+    entries.push(...mapLedgerEntrySummaries(data));
+  } while (expected === null || entries.length < expected);
   trace("mapped_ledger_entry_summaries", { entryCount: entries.length });
   return entries;
 }
 
+export async function fetchLedgerBreakdown(
+  bookId: string,
+  signal: AbortSignal,
+): Promise<InsightEntry[]> {
+  const { data, error } = await supabase
+    .rpc("get_ledger_breakdown", { p_book: bookId })
+    .abortSignal(signal)
+    .returns<InsightEntry[]>();
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error("Missing ledger breakdown");
+  return data.map((row) => ({
+    ...row,
+    targetMemberName:
+      row.targetMemberName?.trim() ||
+      (row.targetMemberId ? DEFAULT_MEMBER_DISPLAY_NAME : DELETED_MEMBER_DISPLAY_NAME),
+  }));
+}
+
+export type LedgerListParams = {
+  cursor?: LedgerEntriesPageCursor | null;
+  limit: number;
+  ascending?: boolean;
+  categoryIds?: readonly string[];
+  orderBy?: LedgerEntryOrderBy;
+  searchQuery?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  entryType?: LedgerEntryType;
+  memberKeys?: readonly string[];
+  signal?: AbortSignal;
+  previousEntries?: readonly LedgerEntry[];
+};
+
 export async function fetchLedgerEntriesPage(
   bookId: string,
-  params: {
-    cursor?: LedgerEntriesPageCursor | null;
-    limit: number;
-    ascending?: boolean;
-    categoryIds?: readonly string[];
-    orderBy?: LedgerEntryOrderBy;
-    searchQuery?: string;
-    dateFrom?: string;
-    dateTo?: string;
-    entryType?: LedgerEntryType;
-    memberKeys?: readonly string[];
-    signal?: AbortSignal;
-  },
+  params: LedgerListParams,
 ): Promise<{
   entries: LedgerEntry[];
   hasMore: boolean;
   nextCursor: LedgerEntriesPageCursor | null;
 }> {
+  const page = await fetchLedgerListPage(bookId, params, mapSummary);
+  if (page) return page;
+  // Older servers and historical name-only filters use the original paged query.
   const {
     cursor,
     limit,
@@ -247,6 +283,19 @@ export async function fetchEnrichedLedgerEntryRows(
   return Array.isArray(data) ? data : [];
 }
 
+export async function fetchLatestLedgerEntry(bookId: string, entryId: string) {
+  const { data, error } = await supabase
+    .from(LEDGER_TABLE)
+    .select("occurred_on")
+    .eq("book_id", bookId)
+    .eq("id", entryId)
+    .maybeSingle<{ occurred_on: string }>();
+  if (error) throw error;
+  if (!data) return;
+  const day = await fetchLedgerEntries(bookId, data.occurred_on, data.occurred_on);
+  return day.find((entry) => entry.id === entryId);
+}
+
 export async function fetchFirstLedgerEntryDate(bookId: string): Promise<string | null> {
   const { data, error } = await supabase
     .from(LEDGER_TABLE)
@@ -302,159 +351,6 @@ export async function fetchLedgerEntryDateBounds(bookId: string): Promise<{
   };
 }
 
-export async function insertLedgerEntry(
-  bookId: string,
-  userId: string,
-  entry: LedgerEntry,
-): Promise<LedgerEntry> {
-  const [savedEntry] = await insertLedgerEntries(bookId, userId, [entry]);
-  if (!savedEntry) {
-    throw new Error("Failed to create ledger entry.");
-  }
-
-  return savedEntry;
-}
-
-export async function insertLedgerEntries(
-  bookId: string,
-  userId: string,
-  entries: LedgerEntry[],
-): Promise<LedgerEntry[]> {
-  const trace = createPerformanceTrace("LedgerEntriesWrite", {
-    bookId,
-    entryCount: entries.length,
-    photoCount: entries[0]?.photoAttachments.length ?? 0,
-    step: "insert_ledger_entries",
-  });
-  const payload = entries.map((entry) => ({
-    ...(entry.assetLink?.requestId ? { id: entry.assetLink.requestId } : {}),
-    book_id: bookId,
-    user_id: userId,
-    source_type: DEFAULT_SOURCE_TYPE,
-    entry_type: entry.type,
-    occurred_on: entry.date,
-    amount: entry.amount,
-    content: entry.content,
-    currency: entry.currency ?? resolveDisplayCurrency(),
-    category: entry.category,
-    category_id: entry.categoryId,
-    metadata: buildLedgerEntryMetadata(
-      entry.targetMemberId ?? userId,
-      entry.installmentStatus,
-      entry.assetLink,
-    ),
-    installment_group_id: entry.installmentGroupId ?? null,
-    installment_months: entry.installmentMonths ?? null,
-    installment_order: entry.installmentOrder ?? null,
-    note: entry.note,
-  }));
-  const table = supabase.from(LEDGER_TABLE);
-  const write = entries.some((entry) => entry.assetLink?.requestId)
-    ? table.upsert(payload, { onConflict: "id" })
-    : table.insert(payload);
-  const { data, error } = await write
-    .select(LedgerEntrySelectColumns.list)
-    .returns<LedgerEntryRow[]>();
-
-  if (error || !data) {
-    throw error ?? new Error("Failed to create ledger entries.");
-  }
-  trace("inserted_ledger_entry_rows", { rowCount: data.length });
-
-  let savedPhotoAttachments = entries[0]?.photoAttachments ?? [];
-  if (entries.length > 0) {
-    const targetInstallmentGroupId = data[0]?.installment_group_id ?? null;
-    const photoAttachments = entries[0]?.photoAttachments ?? [];
-    if (data[0]?.id && photoAttachments.length > 0) {
-      savedPhotoAttachments = await syncLedgerEntryPhotoAttachments({
-        entryId: data[0].id,
-        installmentGroupId: targetInstallmentGroupId,
-        photoAttachments,
-        userId,
-      });
-      trace("synced_ledger_entry_photos", { photoCount: savedPhotoAttachments.length });
-    }
-  }
-
-  const savedEntries = data.map((row, index) =>
-    mapSavedLedgerEntry(row, entries[index] ?? entries[0], savedPhotoAttachments),
-  );
-  trace("completed_insert", { savedEntryCount: savedEntries.length });
-  return savedEntries;
-}
-
-export async function updateLedgerEntry(
-  entry: LedgerEntry,
-  options?: { syncPhotoAttachments?: boolean },
-): Promise<LedgerEntry> {
-  const trace = createPerformanceTrace("LedgerEntriesWrite", {
-    entryId: entry.id,
-    photoCount: entry.photoAttachments.length,
-    step: "update_ledger_entry",
-    syncPhotoAttachments: options?.syncPhotoAttachments !== false,
-  });
-  const { data, error } = await supabase
-    .from(LEDGER_TABLE)
-    .update({
-      entry_type: entry.type,
-      occurred_on: entry.date,
-      amount: entry.amount,
-      currency: entry.currency ?? resolveDisplayCurrency(),
-      content: entry.content,
-      category: entry.category,
-      category_id: entry.categoryId,
-      metadata: buildLedgerEntryMetadata(
-        entry.targetMemberId ?? entry.authorId ?? "",
-        entry.installmentStatus,
-        entry.assetLink,
-      ),
-      note: entry.note,
-    })
-    .eq("id", entry.id)
-    .select(LedgerEntrySelectColumns.list)
-    .single<LedgerEntryRow>();
-
-  if (error || !data) {
-    throw error ?? new Error("Failed to update ledger entry.");
-  }
-  trace("updated_ledger_entry_row");
-
-  const savedPhotoAttachments =
-    options?.syncPhotoAttachments === false
-      ? entry.photoAttachments
-      : await syncLedgerEntryPhotoAttachments({
-          entryId: data.id,
-          installmentGroupId: data.installment_group_id,
-          photoAttachments: entry.photoAttachments,
-          userId: await resolveLedgerEntryAttachmentOwnerId(data.user_id),
-        });
-  trace("completed_update", { savedPhotoCount: savedPhotoAttachments.length });
-  return mapSavedLedgerEntry(data, entry, savedPhotoAttachments);
-}
-
-export async function deleteLedgerEntry(entryId: string): Promise<void> {
-  const { data: entryRows, error: entryRowsError } = await supabase
-    .from(LEDGER_TABLE)
-    .select(LedgerEntrySelectColumns.attachmentCleanup)
-    .eq("id", entryId)
-    .returns<Pick<LedgerEntryRow, "id" | "installment_group_id" | "metadata">[]>();
-
-  if (entryRowsError) {
-    throw entryRowsError;
-  }
-
-  if (entryRows?.some((row) => row.metadata?.[AssetLinkConfig.metadataKey])) {
-    await deleteAssetLinkedEntry(entryId);
-    return;
-  }
-  await deleteLedgerEntryPhotoAttachmentsForEntries(entryRows ?? []);
-
-  const { error } = await supabase.from(LEDGER_TABLE).delete().eq("id", entryId);
-  if (error) {
-    throw error;
-  }
-}
-
 export async function fetchLedgerEntriesByInstallmentGroup(
   bookId: string,
   installmentGroupId: string,
@@ -471,25 +367,13 @@ export async function fetchLedgerEntriesByInstallmentGroup(
 }
 
 export function mapLedgerEntrySummaries(rows: LedgerEntrySummaryRow[]): LedgerEntry[] {
-  return rows.map((row) => ({
-    ...mapLedgerEntryRow(row, resolveAuthorDisplayName(row)),
-    targetMemberName: resolveTargetMemberDisplayName(row),
-  }));
+  return rows.map(mapSummary);
 }
 
-function mapSavedLedgerEntry(
-  row: LedgerEntryRow,
-  sourceEntry: LedgerEntry | undefined,
-  photoAttachments: LedgerEntry["photoAttachments"],
-): LedgerEntry {
-  const mappedEntry = mapLedgerEntryRow(row, sourceEntry?.authorName);
+function mapSummary(row: LedgerEntrySummaryRow): LedgerEntry {
   return {
-    ...sourceEntry,
-    ...mappedEntry,
-    authorHasBookAccess: sourceEntry?.authorHasBookAccess ?? Boolean(row.user_id),
-    photoAttachments,
-    targetMemberHasBookAccess:
-      sourceEntry?.targetMemberHasBookAccess ?? Boolean(mappedEntry.targetMemberId),
+    ...mapLedgerEntryRow(row, resolveAuthorDisplayName(row)),
+    targetMemberName: resolveTargetMemberDisplayName(row),
   };
 }
 
@@ -541,19 +425,6 @@ function resolveTargetMemberDisplayName(row: LedgerEntrySummaryRow): string {
   }
 
   return DELETED_MEMBER_DISPLAY_NAME;
-}
-
-async function resolveLedgerEntryAttachmentOwnerId(entryUserId: string | null): Promise<string> {
-  if (entryUserId) {
-    return entryUserId;
-  }
-
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user?.id) {
-    throw error ?? new Error("Authenticated user is required to update ledger entry photos.");
-  }
-
-  return data.user.id;
 }
 
 function normalizeEnrichedPhotoAttachmentRows(

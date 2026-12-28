@@ -78,6 +78,7 @@ test("home keeps the summary below the calendar and reserves the banner without 
     },
     "../components/AppBannerAd": { AppBannerAd: "Banner", BannerAdSlot: "Slot" },
     "../components/AppNotices": { AppNotices: "Notices" },
+    "@react-navigation/elements": { useHeaderHeight: () => 96 },
     "../components/AppBottomNavigation": { AppBottomNavigation: "HomeActions" },
     "../components/MonthCalendarPager": { MonthCalendarPager: "Calendar" },
     "src/components/MonthlySummary.tsx": { MonthlySummary: "Summary" },
@@ -119,6 +120,11 @@ test("home keeps the summary below the calendar and reserves the banner without 
   const renderSlot = () => {
     const root = state.render(() => HomeScreen(props));
     assert.equal(root.type, "View");
+    const { AppLayout } = load("src/constants/layout.ts");
+    assert.equal(
+      Object.assign({}, ...root.props.style).paddingTop,
+      96 + AppLayout.screenTopPadding,
+    );
     const [, layout] = root.props.children;
     const [month, , calendar, summary, notices] = layout.props.calendar.props.children;
     assert.equal(notices.type, "Notices");
@@ -197,6 +203,7 @@ test("home keeps the summary below the calendar and reserves the banner without 
   assert.equal(header.scrollEdgeEffects, undefined);
   year.props.onListLayout();
   assert.equal(header.scrollEdgeEffects.top, "hidden");
+  assert.equal(header.scrollEdgeEffects.bottom, "hidden");
   year.props.onSelectMonth(props.state.visibleMonth);
   assert.deepEqual(dates, []);
   const today = parseIsoDate(year.props.todayIsoDate);

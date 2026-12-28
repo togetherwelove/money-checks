@@ -85,6 +85,8 @@ function setup(values = new Map()) {
     runEntrySaveSideEffects: (_saved, _entries, action) => f.events.push(action),
     logAppError: (_, __, context) => f.errors.push(context.step),
     showNativeToast: (text) => f.events.push(text),
+    isLedgerEditConflict: (error) => error.message === "ledger_entry_conflict",
+    fetchLatestLedgerEntry: async (_book, id) => ({ id, amount: 15000 }),
     resolveLedgerSaveErrorMessage: () => "failure",
   });
   return f;

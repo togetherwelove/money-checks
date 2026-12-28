@@ -64,6 +64,13 @@ test("subscription warning only runs the selected action and keeps cancellation 
   assert.deepEqual(events, ["manage"]);
   buttons.find((button) => button.style === "destructive").onPress();
   assert.deepEqual(events, ["manage", "continue"]);
+  showDeleteSubscriptionWarning(
+    () => {},
+    () => {},
+    false,
+  );
+  assert.doesNotMatch(alerts[1][0], /구독 중/);
+  assert.match(alerts[1][1], /확인하지 못했어요/);
 });
 
 test("ordinary sheets allow the native dismissal gesture and synchronize the close handler", () => {
@@ -270,7 +277,7 @@ test("filter sheet applies the selected transaction type and its categories toge
 test("member filter chips and the draft let users remove one member or reset all", () => {
   const { h, load } = setup();
   const { AllEntriesFilterSheet } = load("src/components/allEntries/AllEntriesFilterSheet.tsx");
-  const { AllEntriesFilterBar } = load("src/components/allEntries/AllEntriesFilterBar.tsx");
+  const { AllEntriesActiveFilters } = load("src/components/allEntries/AllEntriesFilterBar.tsx");
   const { AllEntriesMemberFilter } = load("src/components/allEntries/AllEntriesMemberFilter.tsx");
   const applied = [],
     removed = [];
@@ -285,7 +292,7 @@ test("member filter chips and the draft let users remove one member or reset all
     memberKeys: ["id:a", "id:b"],
   };
   const bar = h.render(() =>
-    AllEntriesFilterBar({ ...props, onRemoveMember: (key) => removed.push(key) }),
+    AllEntriesActiveFilters({ ...props, onRemoveMember: (key) => removed.push(key) }),
   );
   const chip = nodes(bar).find((node) => node.props.label === "구성원 · 가족");
   const target = chip.type(chip.props);

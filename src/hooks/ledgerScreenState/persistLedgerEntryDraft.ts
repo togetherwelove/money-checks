@@ -62,6 +62,8 @@ export async function persistLedgerEntryDraft(
     const savedEntry = await saveLedgerEntry({
       activeBookId: activeBook.id,
       editingEntryId: sourceEntry.id,
+      requestId: draftToSave.requestId,
+      previousPhotos: sourceEntry.photoAttachments,
       entry: nextEntry,
       syncPhotoAttachments: havePhotoAttachmentsChanged(
         sourceEntry.photoAttachments ?? [],
@@ -89,6 +91,7 @@ export async function persistLedgerEntryDraft(
   const savedEntries = await saveLedgerEntries({
     activeBookId: activeBook.id,
     entries: entriesToSave,
+    requestId: draftToSave.requestId,
     trackBusyTask,
     userId: session.user.id,
   });

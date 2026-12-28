@@ -45,7 +45,9 @@ export function buildLedgerEntriesFromDraft(draft: LedgerEntryDraft): LedgerEntr
     ];
   }
 
-  const installmentGroupId = createInstallmentGroupId();
+  const installmentGroupId = draft.requestId
+    ? `${INSTALLMENT_GROUP_PREFIX}-${draft.requestId}`
+    : createInstallmentGroupId();
   const installmentAmounts = splitInstallmentAmount(
     amount,
     draft.installmentMonths,

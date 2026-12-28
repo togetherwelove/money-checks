@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { SubscriptionBilling } from "../constants/subscription";
 import type { Campaign } from "../constants/appPromotions";
 import type { CampaignSession } from "../lib/operations/campaignSession";
 import type { LedgerAppScreen } from "../types/app";
@@ -8,7 +9,7 @@ import { useLaunchNotice } from "./useLaunchNotice";
 type Options = {
   userId: string;
   screen: LedgerAppScreen;
-  subscription: { isLoading: boolean; isPlusActive: boolean };
+  subscription: { isLoading: boolean; isPlusActive: boolean; billing: SubscriptionBilling };
   campaigns?: Campaign[];
   campaignSession: CampaignSession;
 };
@@ -23,10 +24,10 @@ export function useAccountPromotions({
   const audience = subscription.isPlusActive ? "plus" : "free";
   const eligible = useMemo(
     () =>
-      campaigns && !subscription.isLoading
+      campaigns && !subscription.isLoading && subscription.billing !== "unverified"
         ? campaignSession.select(campaigns, audience, false)
         : undefined,
-    [campaignSession, campaigns, subscription.isLoading, audience],
+    [campaignSession, campaigns, subscription.isLoading, subscription.billing, audience],
   );
   // Skip the extra permission query for opted-out users and unrelated campaigns.
   const checkPromotion =

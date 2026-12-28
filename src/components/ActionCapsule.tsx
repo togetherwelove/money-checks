@@ -2,7 +2,7 @@ import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "ex
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { getAppColors } from "../constants/colors";
-import { HeaderActionUi } from "../constants/headerActions";
+import { floatingControlSurface, HeaderActionUi } from "../constants/headerActions";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { createThemeValue } from "../lib/appTheme";
 
@@ -12,9 +12,15 @@ type Props = {
   children: ReactNode;
   disabled?: boolean;
   primary?: boolean;
+  inToolbar?: boolean;
 };
 
-export function ActionCapsule({ children, disabled = false, primary = false }: Props) {
+export function ActionCapsule({
+  children,
+  disabled = false,
+  primary = false,
+  inToolbar = false,
+}: Props) {
   const colorScheme = useAppTheme();
   const styles = getStyles();
   // One glass surface moves all the controls together. Each child handles its own taps.
@@ -29,7 +35,9 @@ export function ActionCapsule({ children, disabled = false, primary = false }: P
       {children}
     </GlassView>
   ) : (
-    <View style={[styles.capsule, styles.surface]}>{children}</View>
+    <View style={[styles.capsule, inToolbar ? styles.toolbarSurface : styles.surface]}>
+      {children}
+    </View>
   );
 }
 
@@ -41,6 +49,8 @@ const getStyles = createThemeValue(() =>
       borderRadius: HeaderActionUi.buttonSize / 2,
     },
     shrink: { flexShrink: 1 },
-    surface: { backgroundColor: getAppColors().surfaceStrong },
+    // Native navigation items clip shadows to the item's rectangular bounds.
+    toolbarSurface: { backgroundColor: getAppColors().floatingToolbarSurface },
+    surface: floatingControlSurface(getAppColors()),
   }),
 );

@@ -2,8 +2,10 @@ import { DELETED_MEMBER_DISPLAY_NAME } from "../constants/ledgerDisplay";
 import type { LedgerEntrySummaryRow } from "../types/supabase";
 import { resolveLedgerEntryTargetMemberId } from "./ledgerEntryMetadata";
 
+export const MEMBER_ID_PREFIX = "id:";
+
 export function ledgerMemberKey(id: string | null | undefined, name: string) {
-  return id ? `id:${id}` : `name:${name}`;
+  return id ? `${MEMBER_ID_PREFIX}${id}` : `name:${name}`;
 }
 
 export function matchesLedgerMember(row: LedgerEntrySummaryRow, memberKeys?: readonly string[]) {

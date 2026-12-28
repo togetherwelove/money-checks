@@ -20,7 +20,7 @@ export function PrimaryHeaderActions({ badges, onSearch, onMenu }: Props) {
   useAppTheme();
   const styles = getStyles();
   return (
-    <ActionCapsule>
+    <ActionCapsule inToolbar>
       {HeaderActions.map(({ screen, icon, label, unread }) => {
         const hasBadge = badges?.includes(screen);
         return (

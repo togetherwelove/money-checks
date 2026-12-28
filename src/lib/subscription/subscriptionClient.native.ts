@@ -2,6 +2,7 @@ import Purchases, { type CustomerInfo, type PurchasesPackage } from "react-nativ
 
 import {
   SubscriptionConfig,
+  type SubscriptionBilling,
   type SubscriptionTier,
   SubscriptionTiers,
 } from "../../constants/subscription";
@@ -9,7 +10,8 @@ import { logAppWarning } from "../logAppError";
 import { formatSubscriptionPriceLabel } from "./formatSubscriptionPriceLabel";
 import { getRevenueCatPublicApiKey } from "./revenueCatApiKey";
 
-type SubscriptionSnapshot = {
+export type SubscriptionSnapshot = {
+  billing: SubscriptionBilling;
   hasAvailablePlusPackage: boolean;
   plusPriceLabel: string | null;
   tier: SubscriptionTier;
@@ -34,6 +36,7 @@ export async function configureSubscriptionClient(appUserId: string): Promise<vo
   }
 
   if (configuredAppUserId !== appUserId) {
+    currentPlusPackage = null;
     await Purchases.logIn(appUserId);
     configuredAppUserId = appUserId;
   }
@@ -46,6 +49,7 @@ export async function signOutSubscriptionClient(): Promise<void> {
   }
 
   if (configuredAppUserId !== null) {
+    currentPlusPackage = null;
     await Purchases.logOut();
     configuredAppUserId = null;
   }
@@ -57,24 +61,41 @@ export async function loadSubscriptionSnapshot(): Promise<SubscriptionSnapshot> 
       hasAvailablePlusPackage: false,
       plusPriceLabel: null,
       tier: SubscriptionTiers.free,
+      billing: "none",
     };
   }
 
   currentPlusPackage = await loadCurrentPlusPackage();
   const customerInfo = await Purchases.getCustomerInfo();
 
+  return storeSnapshot(customerInfo);
+}
+
+function storeSnapshot(customerInfo: CustomerInfo): SubscriptionSnapshot {
+  const entitlement = customerInfo.entitlements.active[SubscriptionConfig.plusEntitlementId];
+  const monthly =
+    entitlement &&
+    (entitlement.store === "APP_STORE" || entitlement.store === "PLAY_STORE") &&
+    !!entitlement.expirationDate;
   return {
     hasAvailablePlusPackage: Boolean(currentPlusPackage),
     plusPriceLabel: formatSubscriptionPriceLabel(currentPlusPackage?.product.priceString ?? null),
     tier: resolveSubscriptionTier(customerInfo),
+    billing: !entitlement
+      ? "none"
+      : !monthly
+        ? "account"
+        : entitlement.willRenew
+          ? "renewing"
+          : "ending",
   };
 }
 
 export function addSubscriptionTierListener(
-  listener: (tier: SubscriptionTier) => void,
+  listener: (snapshot: SubscriptionSnapshot) => void,
 ): () => void {
   const handleCustomerInfoUpdate = (customerInfo: CustomerInfo) => {
-    listener(resolveSubscriptionTier(customerInfo));
+    listener(storeSnapshot(customerInfo));
   };
 
   Purchases.addCustomerInfoUpdateListener(handleCustomerInfoUpdate);

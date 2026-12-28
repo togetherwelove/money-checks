@@ -1,5 +1,5 @@
 import { Alert } from "react-native";
-import { File, Paths } from "expo-file-system";
+import { File, FileMode, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 
 import { AnnualReportCopy } from "../../constants/annualReport";
@@ -14,6 +14,8 @@ type DownloadAnnualReportParams = {
   entries: Parameters<typeof buildAnnualReportData>[1];
   onBeforeDownload?: (() => Promise<void> | void) | null;
   period: AnnualReportPeriod;
+  onProgress?: (completed: number, total: number) => void;
+  isCurrent?: () => boolean;
 };
 
 export async function confirmAndDownloadAnnualReport(params: DownloadAnnualReportParams) {
@@ -32,15 +34,34 @@ export async function confirmAndDownloadAnnualReport(params: DownloadAnnualRepor
     return false;
   }
 
+  if (params.isCurrent?.() === false) return false;
   await onBeforeDownload?.();
+  if (params.isCurrent?.() === false) return false;
 
   const fileName = buildAnnualReportFileName(bookName, period.dateFrom, period.dateTo);
-  const workbookBytes = writeAnnualReportWorkbook(report);
-
   const reportFile = new File(Paths.cache, fileName);
-
   reportFile.create({ overwrite: true });
-  await reportFile.write(workbookBytes);
+  let complete = false;
+  try {
+    const handle = reportFile.open(FileMode.WriteOnly);
+    try {
+      await writeAnnualReportWorkbook(
+        report,
+        async (bytes) => {
+          if (params.isCurrent?.() === false)
+            throw new Error(AnnualReportCopy.incompleteDataMessage);
+          await handle.writeBytes(bytes);
+        },
+        params.onProgress,
+      );
+    } finally {
+      handle.close();
+    }
+    if (params.isCurrent?.() === false) return false;
+    complete = true;
+  } finally {
+    if (!complete && reportFile.exists) reportFile.delete();
+  }
 
   await Sharing.shareAsync(reportFile.uri, {
     dialogTitle: fileName,

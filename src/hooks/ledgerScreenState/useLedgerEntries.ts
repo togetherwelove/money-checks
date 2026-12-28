@@ -36,8 +36,9 @@ type LedgerEntriesState = {
   entriesError: string | null;
   isLoadingEntries: boolean;
   isLoadingChartEntries: boolean;
+  failedChartKey: string | null;
   isRefreshing: boolean;
-  preloadChartEntries: (chartMonth?: Date) => Promise<void>;
+  preloadChartEntries: (chartMonth?: Date, baseDay?: number | null) => Promise<void>;
   refreshLedger: (invalidateCachedMonths?: boolean) => Promise<void>;
   removeEntriesFromCache: (entryIds: readonly string[]) => void;
   replaceInstallmentGroupInCache: (
@@ -63,12 +64,12 @@ export function useLedgerEntries(
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [isLoadingEntries, setIsLoadingEntries] = useState(false);
   const [chartLoadingCount, setChartLoadingCount] = useState(0);
+  const [failedChartKey, setFailedChartKey] = useState<string | null>(null);
   const pendingChartRequestsRef = useRef(new Map<string, Promise<void>>());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const cachedBookIdRef = useRef<string | null>(activeBookId);
   const refreshLedgerRef = useRef<LedgerEntriesState["refreshLedger"] | null>(null);
   const cacheRevisionRef = useRef(0);
-  const scheduledBackgroundPreloadKeysRef = useRef<Set<string>>(new Set());
   const entryCache = activeBookId
     ? (entryCacheByBookId[activeBookId] ?? EMPTY_ENTRY_CACHE)
     : EMPTY_ENTRY_CACHE;
@@ -144,15 +145,17 @@ export function useLedgerEntries(
     [activeBookId],
   );
   const preloadChartEntries = useCallback(
-    async (chartMonth = visibleMonth) => {
+    async (chartMonth = visibleMonth, baseDay?: number | null) => {
       if (!activeBookId) {
         return;
       }
-      const requestKey = `${activeBookId}:${getMonthKey(chartMonth)}:${cacheRevisionRef.current}`;
+      const requestKey = `${activeBookId}:${getMonthKey(chartMonth)}:${baseDay ?? ""}:${cacheRevisionRef.current}`;
       const pending = pendingChartRequestsRef.current.get(requestKey);
       if (pending) return pending;
+      const revision = cacheRevisionRef.current;
+      setFailedChartKey(null);
 
-      const missingChartMonths = getChartTrendPreloadMonths(chartMonth).filter(
+      const missingChartMonths = getChartTrendPreloadMonths(chartMonth, baseDay).filter(
         (month) => !hasCachedMonth(entryCache, month),
       );
       if (missingChartMonths.length === 0) {
@@ -167,7 +170,9 @@ export function useLedgerEntries(
             step: "preload_chart_entries",
             visibleMonth: chartMonth.toISOString(),
           });
-          setEntriesError(AppMessages.ledgerError);
+          if (revision === cacheRevisionRef.current) {
+            setFailedChartKey(`${activeBookId}:${getMonthKey(chartMonth)}`);
+          }
         })
         .finally(() => {
           setChartLoadingCount((count) => Math.max(0, count - 1));
@@ -273,38 +278,9 @@ export function useLedgerEntries(
         await loadPreloadMonths(missingPagePreloadMonths);
       }
 
-      const backgroundMonthsToPreload = missingBackgroundPreloadMonths.filter((month) => {
-        const preloadKey = createBookMonthPreloadKey(activeBookId, month);
-        if (scheduledBackgroundPreloadKeysRef.current.has(preloadKey)) {
-          return false;
-        }
-
-        scheduledBackgroundPreloadKeysRef.current.add(preloadKey);
-        return true;
-      });
-      if (backgroundMonthsToPreload.length === 0) {
-        return;
-      }
-
+      if (!missingBackgroundPreloadMonths.length || !isMounted) return;
       await wait(LedgerQueryConfig.calendarBackgroundPreloadDelayMs);
-      if (!isMounted) {
-        for (const month of backgroundMonthsToPreload) {
-          scheduledBackgroundPreloadKeysRef.current.delete(
-            createBookMonthPreloadKey(activeBookId, month),
-          );
-        }
-        return;
-      }
-
-      try {
-        await loadPreloadMonths(backgroundMonthsToPreload);
-      } finally {
-        for (const month of backgroundMonthsToPreload) {
-          scheduledBackgroundPreloadKeysRef.current.delete(
-            createBookMonthPreloadKey(activeBookId, month),
-          );
-        }
-      }
+      if (isMounted) await loadPreloadMonths(missingBackgroundPreloadMonths);
     };
 
     void loadEntriesIntoCache()
@@ -391,6 +367,7 @@ export function useLedgerEntries(
     entriesError,
     isLoadingEntries,
     isLoadingChartEntries: chartLoadingCount > 0,
+    failedChartKey,
     isRefreshing,
     refreshLedger,
     removeEntriesFromCache: (entryIds) => {
@@ -451,8 +428,4 @@ function wait(durationMs: number) {
   return new Promise<void>((resolve) => {
     setTimeout(resolve, durationMs);
   });
-}
-
-function createBookMonthPreloadKey(bookId: string, month: Date) {
-  return `${bookId}:${getMonthKey(month)}`;
 }

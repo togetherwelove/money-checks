@@ -1,7 +1,15 @@
 import { EntryRegistrationCopy } from "../constants/entryRegistration";
 
+const EDIT_CONFLICT = "ledger_entry_conflict";
+
+export function isLedgerEditConflict(error: unknown) {
+  return extractLedgerSaveErrorText(error).includes(EDIT_CONFLICT);
+}
+
 export function resolveLedgerSaveErrorMessage(error: unknown): string {
   const errorText = extractLedgerSaveErrorText(error);
+  if (errorText.includes(EDIT_CONFLICT)) return EntryRegistrationCopy.editConflict;
+  if (errorText.includes("ledger_request_changed")) return EntryRegistrationCopy.alreadySaved;
 
   if (isMissingInstallmentTransactionMigration(error)) {
     return EntryRegistrationCopy.saveMigrationError;

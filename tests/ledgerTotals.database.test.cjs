@@ -93,3 +93,113 @@ test("the aggregate matches enriched pages across filters and respects ledger RL
     await db.close();
   }
 });
+
+test("filtered lists select before paging and revalidate only changed bodies in a five-year ledger", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(
+    schema +
+      `
+ truncate ledger_entries;
+ insert into profiles values ('${member}','동명이인'), ('${other}','동명이인');
+ insert into ledger_entries(book_id,id,user_id,entry_type,occurred_on,amount,currency,content,category_id,note,created_at,metadata,target_member_id,updated_at)
+ select '${book}',md5(g::text)::uuid,'${member}',case when g%10=1 then 'income' else 'expense' end,
+ date '2022-01-01'+g/10,g+1000,'KRW',case when g%3=0 then '커피' else '차' end,
+ case when g%2=0 then 'food' else 'shop' end, 'note', timestamptz '2022-01-01'+(g/10)*interval '1 day',
+ jsonb_build_object('target_member_id',target),target,timestamptz '2026-01-01'
+ from generate_series(0,18259) g cross join lateral
+ (select case when g%1000=0 then '${other}'::uuid else '${member}'::uuid end as target) m;`,
+  );
+  await db.exec(migration("202612270003_ledger_list_page"));
+  const { modules } = require("./annualReportHelpers.cjs");
+  const calls = [];
+  const supabase = {
+    rpc(name, p) {
+      assert.equal(name, "get_ledger_list_page");
+      return {
+        abortSignal() {
+          return this;
+        },
+        async returns() {
+          const args = [
+            p.p_book_id,
+            p.p_date_from,
+            p.p_date_to,
+            p.p_category_ids,
+            p.p_search,
+            p.p_entry_type,
+            p.p_member_ids,
+            p.p_include_deleted,
+            p.p_ascending,
+            p.p_cursor_time,
+            p.p_cursor_id,
+            p.p_offset,
+            p.p_limit,
+            JSON.stringify(p.p_known),
+          ];
+          const data = (
+            await db.query(
+              "select public.get_ledger_list_page($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) as result",
+              args,
+            )
+          ).rows[0].result;
+          calls.push({
+            bodies: data.filter((x) => typeof x !== "string").length,
+            size: data.length,
+          });
+          return { data };
+        },
+      };
+    },
+  };
+  const { fetchLedgerEntriesPage: page } = modules({
+    "src/lib/supabase.ts": { supabase },
+    "src/lib/performanceTrace.ts": {},
+    "src/lib/ledgerEntryPhotoAttachments.ts": {},
+  })("src/lib/ledgerEntries.ts");
+  const params = { limit: 30, ascending: false, signal: new AbortController().signal };
+  await db.exec("set role authenticated");
+  const sparse = await page(book, { ...params, entryType: "expense", memberKeys: ["id:" + other] });
+  assert.deepEqual(calls, [{ bodies: 19, size: 19 }]);
+  assert.equal(sparse.hasMore, false);
+  assert.ok(sparse.entries.every((e) => e.targetMemberId === other && e.type === "expense"));
+  const search = {
+    ...params,
+    entryType: "income",
+    dateFrom: "2026-12-01",
+    dateTo: "2026-12-31",
+    categoryIds: ["shop"],
+    searchQuery: "커피",
+    limit: 4,
+  };
+  const first = await page(book, search);
+  const next = await page(book, { ...search, cursor: first.nextCursor });
+  assert.equal(first.nextCursor.offset, 4);
+  assert.equal(new Set([...first.entries, ...next.entries].map((e) => e.id)).size, 8);
+  assert.ok(
+    next.entries.every(
+      (e) => e.content === "커피" && e.type === "income" && e.date >= "2026-12-01",
+    ),
+  );
+  const deep = await page(book, { ...params, limit: 1500 });
+  assert.equal(deep.entries.length, 1500);
+  const more = await page(book, { ...params, cursor: deep.nextCursor });
+  assert.equal(new Set([...deep.entries, ...more.entries].map((e) => e.id)).size, 1530);
+  const changed = deep.entries[350].id;
+  await db.exec(
+    `reset role; update ledger_entries set amount=7890, updated_at=now() where id='${changed}'; set role authenticated`,
+  );
+  const refreshed = await page(book, { ...params, limit: 1500, previousEntries: deep.entries });
+  // One changed entry and the previously unseen lookahead row.
+  assert.deepEqual(calls.at(-1), { bodies: 2, size: 1501 });
+  assert.equal(refreshed.entries[350].amount, 7890);
+  assert.equal(refreshed.entries[349], deep.entries[349]);
+  await db.exec(`reset role; update profiles set display_name='변경' where id='${other}';
+ delete from ledger_entries where id='${changed}'; set role authenticated`);
+  const revised = await page(book, { ...params, limit: 1500, previousEntries: refreshed.entries });
+  assert.ok(!revised.entries.some((x) => x.id === changed));
+  assert.ok(revised.entries.some((x) => x.targetMemberName === "변경"));
+  await assert.rejects(page(other, params), /Book unavailable/);
+  await db.exec("reset role;set role anon");
+  await assert.rejects(page(book, params), (e) => e.code === "42501");
+});

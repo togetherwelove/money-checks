@@ -8,9 +8,11 @@ import { LedgerClipboardSuggestion } from "./components/LedgerClipboardSuggestio
 import { EntryComposerCopy } from "./constants/entryComposer";
 import { useTrackedTask } from "./hooks/useTrackedTask";
 import {
+  isLedgerEditConflict,
   resolveLedgerSaveErrorMessage,
   isMissingInstallmentTransactionMigration,
 } from "./lib/ledgerEntryErrors";
+import { fetchLatestLedgerEntry } from "./lib/ledgerEntries";
 import { createEntrySaveSideEffects } from "./lib/notifications/entrySaveSideEffects";
 import { useInitialNotificationPermission } from "./hooks/useInitialNotificationPermission";
 import { useAppNotificationRouting } from "./hooks/useAppNotificationRouting";
@@ -316,7 +318,7 @@ function SignedInApp({
     campaignSession,
   });
   const calendarHeatmapSetting = useCalendarHeatmapSetting(subscription.isPlusActive);
-  const isFree = !subscription.isLoading && subscription.currentTier === SubscriptionTiers.free;
+  const isFree = subscription.billing === "none";
   const {
     adTrackingPermissionState,
     hasSettledInitialAdTrackingPermission,
@@ -653,6 +655,15 @@ function SignedInApp({
       logAppError("App", error, {
         step: "save_entry",
       });
+      if (sourceEntry && isLedgerEditConflict(error)) {
+        void ledgerState.refreshLedger(true);
+        try {
+          const latest = await fetchLatestLedgerEntry(ledgerState.activeBook.id, sourceEntry.id);
+          if (latest) return { latest };
+        } catch (refreshError) {
+          logAppError("App", refreshError, { step: "reload_conflicting_edit" });
+        }
+      }
       showNativeToast(resolveLedgerSaveErrorMessage(error));
       return false;
     } finally {
@@ -970,6 +981,8 @@ function SignedInApp({
                     email={session.user.email ?? ""}
                     fallbackDisplayName={fallbackDisplayName}
                     hasAvailablePlusPackage={subscription.hasAvailablePlusPackage}
+                    subscriptionBilling={subscription.billing}
+                    onRetrySubscription={subscription.retry}
                     calendarHeatmapMode={calendarHeatmapSetting.mode}
                     isPlusActive={subscription.isPlusActive}
                     ledgerState={ledgerState}
@@ -1160,7 +1173,7 @@ function SignedInApp({
             />
           </SafeAreaView>
           {hasBlockingTask || ledgerState.isBusy || annualReport.isDownloading ? (
-            <BlockingOverlay />
+            <BlockingOverlay message={annualReport.progress} />
           ) : null}
         </View>
       </BottomContentInsetContext.Provider>

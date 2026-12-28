@@ -173,6 +173,22 @@ test("each footer capsule has one interactive glass surface with independent but
   }
 });
 
+test("the year footer keeps its translucent tint behind both groups in light and dark", () => {
+  for (const theme of ["light", "dark"]) {
+    const load = footerModules({ width: 390, fontScale: 1 }, false, theme);
+    const { AppBottomNavigation } = load("src/components/AppBottomNavigation.tsx");
+    const colors = load("src/constants/colors.ts").getAppColors();
+    const root = AppBottomNavigation({ activeScreen: "calendar" });
+    assert.equal(root.props.pointerEvents, "box-none");
+    assert.match(colors.floatingControlSurface, /rgba\(.+, 0\.\d+\)/);
+    for (const group of root.props.children.props.children) {
+      const style = styleOf(group);
+      assert.equal(style.backgroundColor, colors.floatingControlSurface);
+      assert.equal(style.opacity, undefined);
+    }
+  }
+});
+
 test("floating actions respect the home indicator and reserve scroll space only where shown", () => {
   let bottom = 0,
     measured = null;

@@ -9,7 +9,6 @@ function setup(reduceMotion = false, glassAvailable = true) {
   const load = modules({
     react: h.react,
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native-safe-area-context": { SafeAreaView: "SafeArea" },
     "expo-glass-effect": {
       GlassView: "Glass",
       isLiquidGlassAvailable: () => glassAvailable,
@@ -53,8 +52,11 @@ test("search and menu share one interactive capsule and keep the search close bu
   assert.notEqual(glass.props.pointerEvents, "none");
   assert.equal(glass.props.children.length, 2);
   assert.equal(Object.assign({}, ...glass.props.style).borderRadius, 22);
-  const [field, capsule] = render(() => EntrySearchHeader({ value: "" })).props.children.props
-    .children;
+  const header = render(() => EntrySearchHeader({ value: "" })).props;
+  assert.equal(header.pointerEvents, "box-none");
+  assert.equal(header.children.props.pointerEvents, "box-none");
+  assert.equal(header.style.backgroundColor, undefined);
+  const [field, capsule] = header.children.props.children;
   const fieldBackground = field.props.children[0];
   const fieldGlass = fieldBackground.type(fieldBackground.props);
   assert.equal(fieldGlass.props.pointerEvents, "none");
@@ -79,28 +81,40 @@ test("search and menu share one interactive capsule and keep the search close bu
   unmount();
 });
 
-test("the header keeps its single solid surface and press feedback without Liquid Glass", () => {
+test("the header keeps one translucent surface and independent press feedback without Liquid Glass", () => {
   const { load } = setup(false, false);
   const { PrimaryHeaderActions } = load("src/components/PrimaryHeaderActions.tsx");
   const actions = PrimaryHeaderActions({});
   const group = actions.type(actions.props);
   assert.equal(group.type, "View");
-  assert.ok(Object.assign({}, ...group.props.style).backgroundColor);
+  const style = Object.assign({}, ...group.props.style);
+  assert.equal(
+    style.backgroundColor,
+    load("src/constants/colors.ts").getAppColors().floatingToolbarSurface,
+  );
+  assert.equal(style.opacity, undefined);
   for (const button of group.props.children) {
     const pressed = Object.assign({}, ...button.props.style({ pressed: true }));
     assert.ok(pressed.opacity < 1);
   }
 });
 
-test("search close keeps solid press feedback and dismisses the keyboard without Liquid Glass", () => {
+test("search and close share a translucent fallback while keeping keyboard and press feedback", () => {
   const { load, events, render, unmount } = setup(false, false);
   const { EntrySearchHeader } = load("src/components/allEntries/EntrySearchHeader.tsx");
-  const [, capsule] = render(() =>
+  const [field, capsule] = render(() =>
     EntrySearchHeader({ value: "", onClose: () => events.push("close") }),
   ).props.children.props.children;
   const surface = capsule.type(capsule.props);
   assert.equal(surface.type, "View");
-  assert.ok(Object.assign({}, ...surface.props.style).backgroundColor);
+  const backdrop = field.props.children[0];
+  const shape = backdrop.type(backdrop.props);
+  const fieldStyle = Object.assign({}, ...shape.props.style);
+  const closeStyle = Object.assign({}, ...surface.props.style);
+  assert.match(fieldStyle.backgroundColor, /rgba\(.+, 0\.\d+\)/);
+  assert.equal(fieldStyle.backgroundColor, closeStyle.backgroundColor);
+  assert.equal(closeStyle.opacity, undefined);
+  assert.equal(shape.props.pointerEvents, "none");
   const close = surface.props.children;
   assert.ok(Object.assign({}, ...close.props.style({ pressed: true })).opacity < 1);
   close.props.onPress();

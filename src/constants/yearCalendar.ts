@@ -12,7 +12,7 @@ export const YearCalendarUi = {
   adjacentYears: 1,
   maintainPosition: { minIndexForVisible: 0 },
   scrollEventThrottleMs: 16,
-  scrollEdgeEffects: { top: "hidden" },
+  scrollEdgeEffects: { top: "hidden", bottom: "hidden" },
   columns: 3,
   rows: 4,
   yearHeadingHeight: AppLineHeight.display + AppLayout.screenPadding * 2,

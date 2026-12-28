@@ -117,6 +117,41 @@ test("PostgreSQL atomically applies, edits, removes and protects linked asset mo
         [id, book, owner, amount, date, type, JSON.stringify({ asset_link: details })],
       );
     }
+    await db.exec(`
+      alter table ledger_entries add column source_type text, add column content text,add column category text,
+        add column installment_months integer,add column installment_order integer,add column updated_at timestamptz default now();
+      alter table ledger_entry_attachments add column installment_group_id text;
+    `);
+    await db.exec(
+      fs.readFileSync(
+        path.join(__dirname, "../supabase/migrations/202612270001_atomic_ledger_writes.sql"),
+        "utf8",
+      ),
+    );
+    const payload = JSON.stringify([
+      {
+        entry_type: "expense",
+        amount: 100,
+        occurred_on: "2020-01-02",
+        currency: "KRW",
+        category_id: "custom-category-loan-repayment",
+        metadata: { asset_link: link },
+        note: "test",
+      },
+    ]);
+    const commit = () =>
+      db.query("select public.save_ledger_draft($1,$2,$3,null,null,'{}',null) result", [
+        book,
+        payment,
+        payload,
+      ]);
+    assert.equal((await commit()).rows[0].result.replayed, false);
+    assert.equal((await commit()).rows[0].result.replayed, true);
+    assert.equal(await balance(cash), 900);
+    assert.equal(await balance(loan), 4920);
+    await db.query("select public.delete_ledger_entry_with_photos($1)", [payment]);
+    assert.equal(await balance(cash), 1000);
+    assert.equal(await balance(loan), 5000);
     await insert(payment, 100);
     assert.equal(await balance(cash), 900);
     assert.equal(await balance(loan), 4920);

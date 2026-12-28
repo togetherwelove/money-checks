@@ -1,144 +1,61 @@
-import {
-  ENTRY_PHOTO_BUCKET,
-  ENTRY_PHOTO_RANDOM_MAX,
-  ENTRY_PHOTO_STORAGE_FOLDER,
-} from "../constants/entryPhotos";
+import { ENTRY_PHOTO_BUCKET, ENTRY_PHOTO_STORAGE_FOLDER } from "../constants/entryPhotos";
 import type { LedgerEntryPhotoAttachment } from "../types/ledger";
-import type { ReceiptFileRow } from "../types/supabase";
 import { logAppWarning } from "./logAppError";
-import { createPerformanceTrace } from "./performanceTrace";
 import { supabase } from "./supabase";
 
-const RECEIPT_FILES_TABLE = "receipt_files";
-const DEFAULT_ATTACHMENT_CONTENT_TYPE = "image/jpeg";
-const FILE_NAME_REPLACEMENT_PATTERN = /[^A-Za-z0-9._-]/g;
-const FILE_NAME_FALLBACK = "photo.jpg";
-const STORAGE_PATH_SEPARATOR = "/";
-
-type FileSystemModule = {
-  File: new (...segments: string[]) => { arrayBuffer: () => Promise<ArrayBuffer> };
+// A retry uses the same immutable object. The transaction checks ownership and
+// existence before it replaces any links, including on a duplicate upload.
+type UploadContext = {
+  p_book: string;
+  p_request: string;
+  p_edit: string | null;
+  p_version: string | null;
 };
-
-type UploadedStorageFile = {
-  attachment: LedgerEntryPhotoAttachment;
-  contentType: string;
-  storagePath: string;
-};
-
-export type UploadedReceiptFile = UploadedStorageFile & {
-  receiptFile: ReceiptFileRow;
-};
-
-export async function uploadReceiptFiles(
-  attachments: LedgerEntryPhotoAttachment[],
+export async function stageEntryPhotos(
+  photos: LedgerEntryPhotoAttachment[],
   userId: string,
-): Promise<UploadedReceiptFile[]> {
-  const trace = createPerformanceTrace("LedgerEntryPhotoUpload", {
-    fileCount: attachments.length,
-    step: "upload_receipt_files",
-  });
-  const fileSystem = (await import("expo-file-system")) as unknown as FileSystemModule;
-  const uploadResults = await Promise.allSettled(
-    attachments.map(async (attachment): Promise<UploadedStorageFile> => {
-      const storagePath = buildStoragePath(userId, attachment.fileName);
-      const attachmentFile = new fileSystem.File(attachment.uri);
-      const arrayBuffer = await attachmentFile.arrayBuffer();
-      const contentType = attachment.mimeType ?? DEFAULT_ATTACHMENT_CONTENT_TYPE;
-
-      const { error: uploadError } = await supabase.storage
-        .from(ENTRY_PHOTO_BUCKET)
-        .upload(storagePath, arrayBuffer, {
-          contentType,
-          upsert: false,
-        });
-
-      if (uploadError) {
-        throw uploadError;
-      }
-
-      return { attachment, contentType, storagePath };
-    }),
+  context: UploadContext,
+) {
+  const p_uploads = photos.flatMap((photo) =>
+    !photo.id && photo.uploadId ? [photo.uploadId] : [],
   );
-  const uploadedStorageFiles = uploadResults.flatMap((result) =>
-    result.status === "fulfilled" ? [result.value] : [],
-  );
-  const failedUpload = uploadResults.find((result) => result.status === "rejected");
-  if (failedUpload?.status === "rejected") {
-    await cleanupUploadedStoragePaths(uploadedStorageFiles.map((file) => file.storagePath));
-    throw failedUpload.reason;
+  let missing: string[] = [];
+  if (p_uploads.length) {
+    const { data, error } = await supabase.rpc("missing_ledger_photos", { ...context, p_uploads });
+    if (error) throw error;
+    if (!Array.isArray(data)) throw new Error("Missing photo status");
+    missing = data;
   }
-  trace("uploaded_storage_files", { fileCount: uploadedStorageFiles.length });
-
-  const { data: receiptFileRows, error: receiptFileError } = await supabase
-    .from(RECEIPT_FILES_TABLE)
-    .insert(
-      uploadedStorageFiles.map((uploadedFile) => ({
-        content_type: uploadedFile.contentType,
-        original_filename: uploadedFile.attachment.fileName,
-        storage_bucket: ENTRY_PHOTO_BUCKET,
-        storage_path: uploadedFile.storagePath,
-        user_id: userId,
-      })),
-    )
-    .select("*")
-    .returns<ReceiptFileRow[]>();
-
-  if (receiptFileError || !receiptFileRows) {
-    await cleanupUploadedStoragePaths(uploadedStorageFiles.map((file) => file.storagePath));
-    throw receiptFileError ?? new Error("Failed to save receipt files.");
-  }
-  trace("saved_receipt_file_rows", { rowCount: receiptFileRows.length });
-
-  const receiptFileByStoragePath = new Map(
-    receiptFileRows.map((receiptFile) => [receiptFile.storage_path, receiptFile]),
-  );
-  return uploadedStorageFiles.map((uploadedFile) => {
-    const receiptFile = receiptFileByStoragePath.get(uploadedFile.storagePath);
-    if (!receiptFile) {
-      throw new Error("Saved receipt file metadata is missing.");
+  const staged = [];
+  for (const photo of photos) {
+    if (photo.id) {
+      staged.push({ id: photo.id });
+      continue;
     }
-
-    return { ...uploadedFile, receiptFile };
-  });
-}
-
-export function mapUploadedReceiptFileAttachment(
-  uploadedFile: UploadedReceiptFile,
-): LedgerEntryPhotoAttachment {
-  return {
-    fileName: uploadedFile.receiptFile.original_filename,
-    id: uploadedFile.receiptFile.id,
-    mimeType: uploadedFile.receiptFile.content_type,
-    storageBucket: uploadedFile.receiptFile.storage_bucket,
-    storagePath: uploadedFile.receiptFile.storage_path,
-    uri: uploadedFile.attachment.uri,
-  };
-}
-
-async function cleanupUploadedStoragePaths(storagePaths: string[]): Promise<void> {
-  if (storagePaths.length === 0) {
-    return;
+    if (!photo.uploadId) throw new Error("Missing staged photo ID");
+    staged.push({ upload_id: photo.uploadId, file_name: photo.fileName });
+    if (!missing.includes(photo.uploadId)) continue;
+    const { File } = await import("expo-file-system");
+    const path = [userId, ENTRY_PHOTO_STORAGE_FOLDER, `${photo.uploadId}.jpg`].join("/");
+    const body = await new File(photo.uri).arrayBuffer();
+    const { error } = await supabase.storage
+      .from(ENTRY_PHOTO_BUCKET)
+      .upload(path, body, { contentType: "image/jpeg", upsert: false });
+    if (error && !("statusCode" in error && String(error.statusCode) === "409")) throw error;
   }
+  return staged;
+}
 
-  const { error } = await supabase.storage.from(ENTRY_PHOTO_BUCKET).remove(storagePaths);
-  if (error) {
-    logAppWarning("LedgerEntryPhotoUpload", "Failed to clean up uploaded storage files.", {
+export async function discardDetachedPhotos(paths: string[]) {
+  if (!paths.length) return;
+  try {
+    const { error } = await supabase.storage.from(ENTRY_PHOTO_BUCKET).remove(paths);
+    if (error) throw error;
+  } catch (error) {
+    logAppWarning("LedgerEntryPhotos", "Could not remove detached files.", {
       error,
-      fileCount: storagePaths.length,
-      step: "cleanup_uploaded_storage_paths",
+      step: "remove_detached_files",
+      fileCount: paths.length,
     });
   }
-}
-
-function buildStoragePath(userId: string, fileName: string) {
-  const sanitizedFileName = sanitizeFileName(fileName);
-  const uniquePrefix = `${Date.now()}-${Math.floor(Math.random() * ENTRY_PHOTO_RANDOM_MAX)}`;
-  return [userId, ENTRY_PHOTO_STORAGE_FOLDER, `${uniquePrefix}-${sanitizedFileName}`].join(
-    STORAGE_PATH_SEPARATOR,
-  );
-}
-
-function sanitizeFileName(fileName: string) {
-  const sanitizedFileName = fileName.replace(FILE_NAME_REPLACEMENT_PATTERN, "-");
-  return sanitizedFileName || FILE_NAME_FALLBACK;
 }

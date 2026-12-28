@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 
-import { AnnualReportCopy, type AnnualReportRangeMode } from "../constants/annualReport";
+import {
+  AnnualReportUi,
+  AnnualReportCopy,
+  type AnnualReportRangeMode,
+} from "../constants/annualReport";
 import {
   buildCustomRangePeriod,
   buildFirstToLastPeriod,
@@ -37,6 +41,7 @@ export function useAnnualLedgerReportAction({
     (ReportSelection & { isOpen: boolean }) | null
   >(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [progress, setProgress] = useState<string>();
   const busy = useRef(false);
   const mounted = useRef(true);
   const activeBookId = useRef(activeBook?.id);
@@ -64,7 +69,10 @@ export function useAnnualLedgerReportAction({
       return false;
     } finally {
       busy.current = false;
-      if (mounted.current) setIsDownloading(false);
+      if (mounted.current) {
+        setIsDownloading(false);
+        setProgress(undefined);
+      }
     }
   };
 
@@ -90,13 +98,27 @@ export function useAnnualLedgerReportAction({
   const download = (selection: ReportSelection, period: AnnualReportPeriod) =>
     run(async () => {
       if (activeBookId.current !== selection.bookId) return false;
+      setProgress(AnnualReportCopy.fetching);
       const entries = await fetchAnnualReportEntries(
         selection.bookId,
         period.dateFrom,
         period.dateTo,
       );
       if (!mounted.current || activeBookId.current !== selection.bookId) return false;
+      let updatedAt = 0;
+      const isCurrent = () => mounted.current && activeBookId.current === selection.bookId;
       const completed = await confirmAndDownloadAnnualReport({
+        isCurrent,
+        onProgress: (count, total) => {
+          const now = Date.now();
+          if (
+            isCurrent() &&
+            (count === total || now - updatedAt >= AnnualReportUi.progressUpdateMs)
+          ) {
+            updatedAt = now;
+            setProgress(AnnualReportCopy.exporting(count, total));
+          }
+        },
         bookName: selection.bookName,
         entries,
         period,
@@ -143,5 +165,6 @@ export function useAnnualLedgerReportAction({
     handleConfirmCustomRange,
     handleDownloadReport,
     isDownloading,
+    progress,
   };
 }

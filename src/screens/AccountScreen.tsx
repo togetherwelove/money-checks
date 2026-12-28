@@ -21,6 +21,7 @@ import { AppMessages } from "../constants/messages";
 import {
   SubscriptionMessages,
   type SubscriptionTier,
+  type SubscriptionBilling,
   SubscriptionTiers,
 } from "../constants/subscription";
 import { getBrandPlusTextStyle } from "../constants/uiStyles";
@@ -46,6 +47,7 @@ type AccountScreenProps = {
   screenTitle: ReactNode;
   showAdTrackingPermissionCard: boolean;
   subscriptionTier: SubscriptionTier;
+  billing: SubscriptionBilling;
   trackBlockingTask: BusyTaskTracker;
   userId: string;
 };
@@ -64,6 +66,7 @@ export function AccountScreen({
   screenTitle,
   showAdTrackingPermissionCard,
   subscriptionTier,
+  billing,
   trackBlockingTask,
   userId,
 }: AccountScreenProps) {
@@ -152,9 +155,11 @@ export function AccountScreen({
   };
 
   const handleOpenDeleteFlow = () => {
-    if (subscriptionTier === SubscriptionTiers.plus) {
-      showDeleteSubscriptionWarning(handleOpenSubscriptionManagement, () =>
-        setIsDeleteModalOpen(true),
+    if (billing === "renewing" || billing === "account" || billing === "unverified") {
+      showDeleteSubscriptionWarning(
+        handleOpenSubscriptionManagement,
+        () => setIsDeleteModalOpen(true),
+        billing === "renewing",
       );
       return;
     }
@@ -190,14 +195,18 @@ export function AccountScreen({
               subscriptionTier === SubscriptionTiers.plus ? (
                 <Text style={group.value}>
                   <Text style={getBrandPlusTextStyle()}>{SubscriptionMessages.heroBrandPlus}</Text>{" "}
-                  {SubscriptionMessages.activePlanLabel}
+                  {billing === "permanent"
+                    ? SubscriptionMessages.permanentLabel
+                    : SubscriptionMessages.activePlanLabel}
                 </Text>
+              ) : billing === "unverified" ? (
+                SubscriptionMessages.unverifiedLabel
               ) : (
                 SubscriptionMessages.freePlanLabel
               )
             }
           />
-          {subscriptionTier === SubscriptionTiers.plus ? (
+          {billing === "renewing" || billing === "ending" ? (
             <SettingsRow
               label={SubscriptionMessages.manageAction}
               onPress={handleOpenSubscriptionManagement}

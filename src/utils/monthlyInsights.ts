@@ -6,6 +6,7 @@ import {
 } from "../constants/ledgerDisplay";
 import type {
   LedgerEntry,
+  InsightEntry,
   MonthlyCategoryBreakdown,
   MonthlyChangeDirection,
   MonthlyComparisonMetric,
@@ -111,7 +112,7 @@ export function buildPeriodInsights({
   };
 }
 
-export function buildOverallInsights(entries: LedgerEntry[]): MonthlyInsights {
+export function buildOverallInsights(entries: InsightEntry[]): MonthlyInsights {
   return {
     comparisonBasis: "period",
     categoryExpenses: buildCategoryExpenses(entries),
@@ -127,8 +128,8 @@ export function buildOverallInsights(entries: LedgerEntry[]): MonthlyInsights {
 }
 
 function buildComparisonMetric(
-  currentEntries: LedgerEntry[],
-  previousEntries: LedgerEntry[],
+  currentEntries: InsightEntry[],
+  previousEntries: InsightEntry[],
   type: "expense" | "income",
 ): MonthlyComparisonMetric {
   const currentAmount = sumEntriesByType(currentEntries, type);
@@ -143,16 +144,16 @@ function buildComparisonMetric(
   };
 }
 
-function buildCategoryExpenses(entries: LedgerEntry[]): MonthlyCategoryBreakdown[] {
+function buildCategoryExpenses(entries: InsightEntry[]): MonthlyCategoryBreakdown[] {
   return buildCategoryBreakdown(entries, "expense");
 }
 
-function buildCategoryIncomes(entries: LedgerEntry[]): MonthlyCategoryBreakdown[] {
+function buildCategoryIncomes(entries: InsightEntry[]): MonthlyCategoryBreakdown[] {
   return buildCategoryBreakdown(entries, "income");
 }
 
 function buildCategoryBreakdown(
-  entries: LedgerEntry[],
+  entries: InsightEntry[],
   type: "expense" | "income",
 ): MonthlyCategoryBreakdown[] {
   const typedEntries = entries.filter((entry) => entry.type === type);
@@ -188,16 +189,16 @@ function buildCategoryBreakdown(
     }));
 }
 
-function buildMemberExpenses(entries: LedgerEntry[]): MonthlyMemberBreakdown[] {
+function buildMemberExpenses(entries: InsightEntry[]): MonthlyMemberBreakdown[] {
   return buildMemberBreakdown(entries, "expense");
 }
 
-function buildMemberIncomes(entries: LedgerEntry[]): MonthlyMemberBreakdown[] {
+function buildMemberIncomes(entries: InsightEntry[]): MonthlyMemberBreakdown[] {
   return buildMemberBreakdown(entries, "income");
 }
 
 function buildMemberBreakdown(
-  entries: LedgerEntry[],
+  entries: InsightEntry[],
   type: "expense" | "income",
 ): MonthlyMemberBreakdown[] {
   const typedEntries = entries.filter((entry) => entry.type === type);
@@ -252,7 +253,7 @@ function buildTrendMonthsFromInputs(trendInputs: MonthlyTrendInput[]): MonthlyTr
   }));
 }
 
-function sumEntriesByType(entries: LedgerEntry[], type: "expense" | "income"): number {
+function sumEntriesByType(entries: InsightEntry[], type: "expense" | "income"): number {
   return entries
     .filter((entry) => entry.type === type)
     .reduce((sum, entry) => sum + entry.amount, 0);

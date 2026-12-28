@@ -24,7 +24,7 @@ export function useAllLedgerEntries(query: FilteredLedgerQuery) {
   const [isRefreshing, setIsRefreshing] = useState(Boolean(activeBookId));
   const [nextCursor, setNextCursor] = useState<LedgerEntriesPageCursor | null>(null);
   const queryRevisionRef = useRef(0);
-  const loadedCount = useRef(0);
+  const loadedEntries = useRef<LedgerEntry[]>(EMPTY_ENTRIES);
   const loadingMoreRef = useRef(false);
   const requestController = useRef<AbortController | null>(null);
   const entriesBookRef = useRef(queryKey);
@@ -38,7 +38,7 @@ export function useAllLedgerEntries(query: FilteredLedgerQuery) {
     queryRevisionRef.current = queryRevision;
     if (entriesBookRef.current !== queryKey) {
       entriesBookRef.current = queryKey;
-      loadedCount.current = 0;
+      loadedEntries.current = EMPTY_ENTRIES;
       setEntries(EMPTY_ENTRIES);
       setHasMore(false);
       setNextCursor(null);
@@ -67,7 +67,8 @@ export function useAllLedgerEntries(query: FilteredLedgerQuery) {
         ascending: false,
         categoryIds: selectedCategoryIds,
         memberKeys,
-        limit: Math.max(LedgerQueryConfig.allEntriesPageSize, loadedCount.current),
+        limit: Math.max(LedgerQueryConfig.allEntriesPageSize, loadedEntries.current.length),
+        previousEntries: loadedEntries.current,
         signal: controller.signal,
         searchQuery,
         dateFrom: dateRange?.startDate,
@@ -77,7 +78,7 @@ export function useAllLedgerEntries(query: FilteredLedgerQuery) {
       if (queryRevisionRef.current !== queryRevision) {
         return;
       }
-      loadedCount.current = nextEntries.length;
+      loadedEntries.current = nextEntries;
       setEntries(nextEntries);
       setHasMore(nextHasMore);
       setNextCursor(firstPageNextCursor);
@@ -184,8 +185,12 @@ export function useAllLedgerEntries(query: FilteredLedgerQuery) {
       if (queryRevisionRef.current !== queryRevision) {
         return;
       }
-      loadedCount.current += nextEntries.length;
-      setEntries((currentEntries) => [...currentEntries, ...nextEntries]);
+      const ids = new Set(loadedEntries.current.map((entry) => entry.id));
+      loadedEntries.current = [
+        ...loadedEntries.current,
+        ...nextEntries.filter((entry) => !ids.has(entry.id)),
+      ];
+      setEntries(loadedEntries.current);
       setHasMore(nextHasMore);
       setNextCursor(loadedPageNextCursor);
     } catch (error) {
@@ -231,9 +236,10 @@ export function useAllLedgerEntries(query: FilteredLedgerQuery) {
     removeEntriesFromFeed: (entryIds: readonly string[]) => {
       setSummaryRevision((current) => current + 1);
       const deletedEntryIds = new Set(entryIds);
-      setEntries((currentEntries) =>
-        currentEntries.filter((entry) => !deletedEntryIds.has(entry.id)),
+      loadedEntries.current = loadedEntries.current.filter(
+        (entry) => !deletedEntryIds.has(entry.id),
       );
+      setEntries(loadedEntries.current);
     },
   };
 }

@@ -10,6 +10,16 @@ export const DailyFirstEntryAdNotice = {
 } as const;
 
 export const EntryRegistrationCopy = {
+  reviewChangesTitle: "다른 기기에서 내역이 바뀌었어요",
+  reviewChangesMessage:
+    "최신 내역에 내가 수정한 항목을 반영해 확인할 수 있어요. 변경된 금액과 사진을 확인한 뒤 직접 저장해 주세요.",
+  reviewChanges: "내 변경 확인",
+  useLatest: "최신 내역만 열기",
+  editConflict:
+    "다른 기기에서 변경되었거나 삭제된 내역이에요. 다시 열어 최신 내용을 확인해 주세요.",
+  alreadySaved: "이전 요청이 이미 저장됐어요. 내역을 확인한 뒤 수정해 주세요.",
+  draftStorageError: "작성 중인 내역을 기기에 보관할 수 없어요. 저장 공간을 확인해 주세요.",
+  editRecovered: "저장하지 못한 수정 내용을 불러왔어요.",
   editLoadError: "내역과 첨부 사진을 불러오지 못했어요. 다시 시도해 주세요.",
   amountClearAccessibilityLabel: "금액 지우기",
   categoryLabel: "분류",

@@ -3,7 +3,14 @@ const test = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
 const missingTotals = { data: null, error: { code: "PGRST202" } };
 const legacyServer = {
-  supabase: { rpc: () => ({ abortSignal: () => ({ returns: async () => missingTotals }) }) },
+  supabase: {
+    rpc: () => ({
+      abortSignal() {
+        return this;
+      },
+      returns: async () => missingTotals,
+    }),
+  },
 };
 const query = {
   activeBookId: "book",
@@ -236,7 +243,8 @@ test("type-filtered list pages scan past opposite-type rows and preserve date bo
       "src/lib/supabase.ts": {
         supabase: {
           rpc: (name, params) => {
-            if (name === "get_filtered_ledger_totals") return legacyServer.supabase.rpc();
+            if (name === "get_filtered_ledger_totals" || name === "get_ledger_list_page")
+              return legacyServer.supabase.rpc();
             calls.push(params);
             const start = searchQuery
               ? params.page_offset

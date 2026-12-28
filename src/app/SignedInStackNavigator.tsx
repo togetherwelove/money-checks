@@ -26,7 +26,7 @@ import type { CalendarHeatmapMode } from "../constants/calendarHeatmap";
 import type { OpenReportCategoryEntries, ReportCategoryFilter } from "../constants/allEntries";
 import { getAppColors } from "../constants/colors";
 import { AppFontSize } from "../constants/typography";
-import type { SubscriptionTier } from "../constants/subscription";
+import type { SubscriptionTier, SubscriptionBilling } from "../constants/subscription";
 import type { SupportPackageIdentifier } from "../constants/support";
 import type { BusyTaskTracker } from "../hooks/ledgerScreenState/types";
 import type { LedgerScreenState } from "../hooks/useLedgerScreenState";
@@ -141,6 +141,8 @@ export type SignedInStackNavigatorProps = {
   supportPackages: SupportPackageSnapshot[];
   supportPackagesLoading: boolean;
   subscriptionTier: SubscriptionTier;
+  subscriptionBilling: SubscriptionBilling;
+  onRetrySubscription: () => void;
   trackBlockingTask: BusyTaskTracker;
   userId: string;
 };
@@ -202,6 +204,8 @@ export function SignedInStackNavigator({
   supportPackages,
   supportPackagesLoading,
   subscriptionTier,
+  subscriptionBilling,
+  onRetrySubscription,
   trackBlockingTask,
   userId,
 }: SignedInStackNavigatorProps) {
@@ -378,6 +382,7 @@ export function SignedInStackNavigator({
             screenTitle={null}
             showAdTrackingPermissionCard={showAdTrackingPermissionCard}
             subscriptionTier={subscriptionTier}
+            billing={subscriptionBilling}
             trackBlockingTask={trackBlockingTask}
             userId={userId}
           />
@@ -445,6 +450,8 @@ export function SignedInStackNavigator({
       <Stack.Screen name="subscription">
         {({ navigation }) => (
           <SubscriptionScreen
+            billing={subscriptionBilling}
+            onRetrySubscription={onRetrySubscription}
             chatGptStatus={ChatGptCopy.status[chatGpt.connection.status]}
             onOpenSubscriptionManagement={onOpenSubscriptionManagement}
             onOpenChatGpt={() => openChatGpt(navigation)}

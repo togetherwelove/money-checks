@@ -7,7 +7,7 @@ import { SubscriptionBenefits } from "../components/SubscriptionBenefits";
 import { TextLinkButton } from "../components/TextLinkButton";
 import { LegalLinks } from "../constants/legal";
 import { ChatGptCopy } from "../constants/chatGptConnection";
-import { SubscriptionMessages } from "../constants/subscription";
+import { SubscriptionMessages, type SubscriptionBilling } from "../constants/subscription";
 import { SubscriptionPageCopy } from "../constants/subscriptionPage";
 import { getSubscriptionPageStyles } from "../constants/subscriptionPageStyles";
 import { AppTextBreakProps } from "../constants/textLayout";
@@ -16,6 +16,8 @@ import { useAppTheme } from "../hooks/useAppTheme";
 import { openExternalLink } from "../lib/openExternalLink";
 
 type SubscriptionScreenProps = {
+  billing: SubscriptionBilling;
+  onRetrySubscription: () => void;
   chatGptStatus: string;
   onOpenSubscriptionManagement: () => Promise<void>;
   hasAvailablePlusPackage: boolean;
@@ -27,6 +29,8 @@ type SubscriptionScreenProps = {
 };
 
 export function SubscriptionScreen({
+  billing,
+  onRetrySubscription,
   chatGptStatus,
   onOpenSubscriptionManagement,
   hasAvailablePlusPackage,
@@ -39,18 +43,35 @@ export function SubscriptionScreen({
   const styles = getSubscriptionPageStyles();
   useAppTheme();
   const promotions = usePromotionCopy();
-  const intro = !isPlusActive && promotions?.plus_intro;
+  const unavailable = billing === "unverified";
+  const intro = !isPlusActive && !unavailable && promotions?.plus_intro;
+  const hasSubscription = billing === "renewing" || billing === "ending";
   return (
     <SettingsPage>
       {isPlusActive ? (
         <SettingsGroup>
-          <SettingsValueRow
-            label={SubscriptionMessages.manageAction}
-            value={SubscriptionMessages.plusSummary}
-            valueStyle={styles.benefitValue}
-            indicator="right"
-            onPress={onOpenSubscriptionManagement}
-          />
+          {hasSubscription ? (
+            <SettingsValueRow
+              label={SubscriptionMessages.manageAction}
+              value={
+                billing === "ending"
+                  ? SubscriptionMessages.endingLabel
+                  : SubscriptionMessages.plusSummary
+              }
+              valueStyle={styles.benefitValue}
+              indicator="right"
+              onPress={onOpenSubscriptionManagement}
+            />
+          ) : (
+            <SettingsValueRow
+              label={SubscriptionMessages.statusLabel}
+              value={
+                billing === "permanent"
+                  ? SubscriptionMessages.permanentLabel
+                  : SubscriptionMessages.accountLabel
+              }
+            />
+          )}
           <SettingsValueRow
             label={ChatGptCopy.title}
             value={chatGptStatus}
@@ -59,9 +80,6 @@ export function SubscriptionScreen({
             indicator="right"
             onPress={onOpenChatGpt}
           />
-          {plusPriceLabel ? (
-            <SettingsValueRow label={SubscriptionPageCopy.planTitle} value={plusPriceLabel} />
-          ) : null}
         </SettingsGroup>
       ) : null}
       {intro ? (
@@ -78,7 +96,9 @@ export function SubscriptionScreen({
         promotions={promotions}
         onOpenChatGpt={isPlusActive ? undefined : onOpenChatGpt}
       />
-      {!isPlusActive ? (
+      {unavailable ? (
+        <ActionButton label={SubscriptionMessages.retry} onPress={onRetrySubscription} />
+      ) : !isPlusActive ? (
         <View style={styles.plan}>
           <View style={styles.planHeading}>
             <Text style={styles.planTitle}>{SubscriptionPageCopy.planTitle}</Text>
@@ -105,11 +125,19 @@ export function SubscriptionScreen({
       ) : null}
       <View style={styles.details}>
         <Text {...AppTextBreakProps} style={styles.description}>
-          {isPlusActive
-            ? SubscriptionMessages.activeRenewalNotice
-            : Platform.OS === "android"
-              ? SubscriptionMessages.androidRenewalNotice
-              : SubscriptionMessages.renewalNotice}
+          {unavailable
+            ? SubscriptionMessages.statusUnavailable
+            : billing === "permanent"
+              ? SubscriptionMessages.permanentNotice
+              : billing === "ending"
+                ? SubscriptionMessages.endingNotice
+                : billing === "account"
+                  ? SubscriptionMessages.accountNotice
+                  : isPlusActive
+                    ? SubscriptionMessages.activeRenewalNotice
+                    : Platform.OS === "android"
+                      ? SubscriptionMessages.androidRenewalNotice
+                      : SubscriptionMessages.renewalNotice}
         </Text>
         <View style={styles.legalLinks}>
           <TextLinkButton label={SubscriptionMessages.restoreAction} onPress={onRestorePurchases} />

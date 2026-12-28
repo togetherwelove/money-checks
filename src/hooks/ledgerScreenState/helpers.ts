@@ -1,11 +1,8 @@
 import {
-  deleteLedgerEntry,
   fetchLedgerEntriesByInstallmentGroup,
   fetchLedgerEntriesSummary,
-  insertLedgerEntries,
-  insertLedgerEntry,
-  updateLedgerEntry,
 } from "../../lib/ledgerEntries";
+import { deleteLedgerEntry, saveLedgerDraft } from "../../lib/ledgerWrites";
 import type { LedgerEntry } from "../../types/ledger";
 import { addMonths, getMonthKey, parseIsoDate } from "../../utils/calendar";
 import { getLedgerMonthEnd, getLedgerMonthStart } from "../../utils/ledgerMonthWindow";
@@ -71,31 +68,32 @@ function splitContiguousMonths(months: Date[]): Date[][] {
   }, []);
 }
 
-export async function saveLedgerEntry(params: {
+type SaveOptions = {
   activeBookId: string;
-  editingEntryId: string | null;
-  entry: LedgerEntry;
+  requestId?: string;
   trackBusyTask: BusyTaskTracker;
   userId: string;
-  syncPhotoAttachments?: boolean;
-}): Promise<LedgerEntry> {
-  const { activeBookId, editingEntryId, entry, syncPhotoAttachments, trackBusyTask, userId } =
-    params;
-  if (editingEntryId) {
-    return trackBusyTask(() => updateLedgerEntry(entry, { syncPhotoAttachments }));
-  }
+};
 
-  return trackBusyTask(() => insertLedgerEntry(activeBookId, userId, entry));
+export async function saveLedgerEntry(
+  params: SaveOptions & {
+    editingEntryId: string;
+    entry: LedgerEntry;
+    previousPhotos: LedgerEntry["photoAttachments"];
+    syncPhotoAttachments: boolean;
+  },
+): Promise<LedgerEntry> {
+  const saved = await params.trackBusyTask(() =>
+    saveLedgerDraft(params, [params.entry], {
+      id: params.editingEntryId,
+      previousPhotos: params.syncPhotoAttachments ? params.previousPhotos : undefined,
+    }),
+  );
+  return saved[0];
 }
 
-export async function saveLedgerEntries(params: {
-  activeBookId: string;
-  entries: LedgerEntry[];
-  trackBusyTask: BusyTaskTracker;
-  userId: string;
-}): Promise<LedgerEntry[]> {
-  const { activeBookId, entries, trackBusyTask, userId } = params;
-  return trackBusyTask(() => insertLedgerEntries(activeBookId, userId, entries));
+export async function saveLedgerEntries(params: SaveOptions & { entries: LedgerEntry[] }) {
+  return params.trackBusyTask(() => saveLedgerDraft(params, params.entries));
 }
 
 export async function removeLedgerEntry(entryId: string): Promise<void> {

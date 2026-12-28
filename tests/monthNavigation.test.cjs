@@ -137,6 +137,7 @@ test("chart navigation updates its own month, leaving the calendar untouched", (
       BannerAdLayout: { height: 50 },
       DisplayAdPlacement: { charts: "chart-banner" },
     },
+    "../constants/layout": { AppLayout: {} },
     "../constants/monthlyInsightCharts": { MonthlyInsightChartCopy: {} },
     "../constants/uiStyles": { getCompactLabelTextStyle: () => ({}) },
     "../constants/textLayout": { CompactTextProps: {} },

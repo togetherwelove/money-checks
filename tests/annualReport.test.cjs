@@ -6,7 +6,7 @@ const load = modules({ "src/lib/currencyPreference.ts": currencyMock });
 const { AnnualReportCopy } = load("src/constants/annualReport.ts");
 const { buildAnnualReportData } = load("src/lib/annualReport/annualReportData.ts");
 const { writeAnnualReportWorkbook } = load("src/lib/annualReport/annualReportWorkbook.ts");
-const { readStoredZipEntries, decodeZipText } = load("src/lib/annualReport/xlsxZip.ts");
+const { unzipSync, strFromU8 } = require("fflate/browser");
 
 test("report pagination retrieves over 1000 entries even when the server caps each page below the request", async () => {
   const all = Array.from({ length: 1205 }, (_, index) => entry(String(index)));
@@ -155,7 +155,7 @@ test("ID-based aggregation separates identical names and unifies renamed categor
   );
 });
 
-test("workbook has summary first, separate filters, frozen headers, numeric dates and valid chart references", () => {
+test("workbook has summary first, separate filters, frozen headers, numeric dates and valid chart references", async () => {
   const report = buildAnnualReportData(
     "공유 가계부",
     [
@@ -171,9 +171,11 @@ test("workbook has summary first, separate filters, frozen headers, numeric date
     "2026-01-01",
     "2026-02-28",
   );
-  const bytes = writeAnnualReportWorkbook(report);
+  const chunks = [];
+  await writeAnnualReportWorkbook(report, async (chunk) => chunks.push(chunk));
+  const bytes = Buffer.concat(chunks);
   const xml = new Map(
-    readStoredZipEntries(bytes).map((item) => [item.name, decodeZipText(item.data)]),
+    Object.entries(unzipSync(bytes)).map(([path, data]) => [path, strFromU8(data)]),
   );
   const workbook = xml.get("xl/workbook.xml");
   assert.ok(workbook.indexOf('name="요약"') < workbook.indexOf('name="원장"'));
@@ -235,13 +237,30 @@ function downloadEnvironment({
     },
     "expo-file-system": {
       Paths: { cache: "cache" },
+      FileMode: { WriteOnly: "w" },
       File: class {
         uri = "cache/report.xlsx";
-        create() {}
-        async write(bytes) {
-          await Promise.resolve();
-          if (failWrite) throw Error("write failed");
-          files.push(bytes);
+        exists = false;
+        create() {
+          this.exists = true;
+        }
+        delete() {
+          this.exists = false;
+          files.length = 0;
+        }
+        open(mode) {
+          assert.equal(mode, "w");
+          const chunks = [];
+          return {
+            async writeBytes(bytes) {
+              await Promise.resolve();
+              if (failWrite) throw Error("write failed");
+              chunks.push(bytes);
+            },
+            close() {
+              files.push(Buffer.concat(chunks));
+            },
+          };
         }
       },
     },
@@ -306,6 +325,37 @@ test("share failure propagates without a success toast", async () => {
 test("file write failure prevents sharing and success toast", async () => {
   const e = downloadEnvironment({ failWrite: true });
   await assert.rejects(e.run(), /write failed/);
+  assert.equal(e.files.length, 0);
   assert.equal(e.shares, 0);
   assert.equal(e.toasts.length, 0);
+});
+
+test("large exports stream row batches with bounded writes, valid dimensions and a final progress count", async () => {
+  const { AnnualReportQuery } = load("src/constants/annualReport.ts");
+  const size = AnnualReportQuery.rowsPerChunk * 3 + 1;
+  const entries = Array.from({ length: size }, (_, i) => entry(String(i)));
+  const report = buildAnnualReportData("테스트", entries, "2026-01-01", "2026-12-31");
+  const chunks = [],
+    progress = [];
+  let writing = false;
+  await writeAnnualReportWorkbook(
+    report,
+    async (bytes) => {
+      assert.equal(writing, false);
+      writing = true;
+      await new Promise(setImmediate);
+      chunks.push(bytes);
+      writing = false;
+    },
+    (count, total) => {
+      assert.equal(total, size);
+      progress.push(count);
+    },
+  );
+  assert.equal(progress.length, 4);
+  assert.equal(progress.at(-1), size);
+  const xml = strFromU8(unzipSync(Buffer.concat(chunks))["xl/worksheets/sheet2.xml"]);
+  assert.equal((xml.match(/<row /g) ?? []).length, size + 1);
+  assert.ok(xml.includes(`<autoFilter ref="A1:Q${size + 1}"`));
+  assert.ok(xml.includes(`<dimension ref="A1:Q${size + 1}"`));
 });

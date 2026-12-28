@@ -9,7 +9,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { AllEntriesFilterCopy as Copy, AllEntriesFilterUi } from "../../constants/allEntries";
 import { getAppColors } from "../../constants/colors";
 import { HeaderActionUi as Ui } from "../../constants/headerActions";
@@ -61,8 +60,11 @@ export function EntrySearchHeader({ value, onChangeText, onClose, filterButton }
   }, [offset]);
 
   return (
-    <SafeAreaView edges={["top"]} style={styles.header} onAccessibilityEscape={onClose}>
-      <Animated.View style={[styles.row, { transform: [{ translateY: offset }] }]}>
+    <View pointerEvents="box-none" style={styles.header} onAccessibilityEscape={onClose}>
+      <Animated.View
+        pointerEvents="box-none"
+        style={[styles.row, { transform: [{ translateY: offset }] }]}
+      >
         <View {...tutorialTargets.search} style={styles.field}>
           <HeaderGlass />
           <Feather name="search" size={Ui.iconSize} color={colors.text} />
@@ -113,13 +115,13 @@ export function EntrySearchHeader({ value, onChangeText, onClose, filterButton }
           </Pressable>
         </ActionCapsule>
       </Animated.View>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    header: { alignSelf: "stretch", overflow: "hidden" },
+    header: { alignSelf: "stretch" },
     row: { flexDirection: "row", alignItems: "center", gap: AppLayout.screenPadding },
     field: {
       flex: 1,

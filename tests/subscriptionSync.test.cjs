@@ -55,6 +55,10 @@ for (const [storeTier, savedTier] of [
       },
     );
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { success: true, subscriptionTier: savedTier });
+    assert.deepEqual(await response.json(), {
+      success: true,
+      subscriptionTier: savedTier,
+      retainedPlus: storeTier === "free" && savedTier === "plus",
+    });
   });
 }

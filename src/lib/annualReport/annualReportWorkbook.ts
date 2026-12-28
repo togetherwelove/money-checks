@@ -1,4 +1,4 @@
-import { AnnualReportCopy } from "../../constants/annualReport";
+import { AnnualReportCopy, AnnualReportQuery } from "../../constants/annualReport";
 import { InstallmentStatuses } from "../../constants/installments";
 import { parseIsoDate } from "../../utils/calendar";
 import type {
@@ -8,7 +8,7 @@ import type {
   AnnualReportMonthRow,
 } from "./annualReportData";
 import { addAnnualReportXlsxCharts } from "./annualReportXlsxCharts";
-import { type XlsxZipEntry, encodeZipText, writeStoredZipEntries } from "./xlsxZip";
+import { type WorkbookWriter, writeXlsxZip } from "./xlsxZip";
 import { buildReportStylesXml, ReportSheetStyle } from "./annualReportStyles";
 
 type SheetCellValue = Date | number | string;
@@ -50,9 +50,29 @@ const MemberSummaryColumnWidths = [16, 14, 14, 14, 10];
 const SummaryColumnWidths = [24, 90];
 const ChartSheetColumnWidths = Array.from({ length: 16 }, () => 12);
 
-export function writeAnnualReportWorkbook(report: AnnualReportData): Uint8Array {
-  const workbookBytes = writeStoredZipEntries(buildAnnualReportWorkbookEntries(report));
-  return addAnnualReportXlsxCharts(workbookBytes, report);
+export async function writeAnnualReportWorkbook(
+  report: AnnualReportData,
+  write: WorkbookWriter,
+  onProgress?: (count: number, total: number) => void,
+) {
+  const sheets = buildWorkbookSheets(report);
+  const files = new Map<string, string>([
+    ["[Content_Types].xml", buildContentTypesXml(sheets.length)],
+    ["_rels/.rels", buildRootRelationshipsXml()],
+    ["xl/workbook.xml", buildWorkbookXml(sheets)],
+    ["xl/_rels/workbook.xml.rels", buildWorkbookRelationshipsXml(sheets.length)],
+    ["xl/styles.xml", buildReportStylesXml()],
+  ]);
+  const ledgerIndex = sheets.findIndex((sheet) => sheet.name === AnnualReportCopy.ledgerSheetName);
+  const sheetPath = (index: number) => `xl/worksheets/sheet${index + 1}.xml`;
+  for (const [index, sheet] of sheets.entries()) {
+    if (index !== ledgerIndex)
+      files.set(sheetPath(index), Array.from(worksheetXml(sheet)).join(""));
+  }
+  addAnnualReportXlsxCharts(files, report);
+  const parts = new Map<string, string | Iterable<string>>(files);
+  parts.set(sheetPath(ledgerIndex), worksheetXml(sheets[ledgerIndex], report.entries, onProgress));
+  await writeXlsxZip(parts, write);
 }
 
 export function buildAnnualReportFileName(
@@ -67,20 +87,6 @@ export function buildAnnualReportFileName(
   return `${normalizedBookName}-${normalizedDateFrom}-${normalizedDateTo}.xlsx`;
 }
 
-function buildAnnualReportWorkbookEntries(report: AnnualReportData): XlsxZipEntry[] {
-  const sheets = buildWorkbookSheets(report);
-  return [
-    createTextEntry("[Content_Types].xml", buildContentTypesXml(sheets.length)),
-    createTextEntry("_rels/.rels", buildRootRelationshipsXml()),
-    createTextEntry("xl/workbook.xml", buildWorkbookXml(sheets)),
-    createTextEntry("xl/_rels/workbook.xml.rels", buildWorkbookRelationshipsXml(sheets.length)),
-    createTextEntry("xl/styles.xml", buildReportStylesXml()),
-    ...sheets.map((sheet, index) =>
-      createTextEntry(`xl/worksheets/sheet${index + 1}.xml`, buildWorksheetXml(sheet)),
-    ),
-  ];
-}
-
 function buildWorkbookSheets(report: AnnualReportData): WorkbookSheet[] {
   return [
     createSheet(AnnualReportCopy.summarySheetName, buildSummaryRows(report), SummaryColumnWidths, {
@@ -89,7 +95,7 @@ function buildWorkbookSheets(report: AnnualReportData): WorkbookSheet[] {
     }),
     createSheet(
       AnnualReportCopy.ledgerSheetName,
-      buildLedgerRows(report),
+      [[...AnnualReportCopy.ledgerHeaders]],
       LedgerSheetColumnWidths,
       {
         currencyColumns: [5, 6, 7],
@@ -176,40 +182,31 @@ function resolveAutoFilterRef(rows: SheetCellValue[][]) {
   return `A1:${encodeColumnName(header.length - 1)}${rows.length}`;
 }
 
-function buildLedgerRows(report: AnnualReportData): SheetCellValue[][] {
-  const header = [...AnnualReportCopy.ledgerHeaders];
-
-  if (report.entries.length === 0) {
-    return [header];
-  }
-
+function buildLedgerRow(entry: AnnualReportData["entries"][number]): SheetCellValue[] {
   return [
-    header,
-    ...report.entries.map((entry) => [
-      parseIsoDate(entry.date),
-      entry.date.slice(0, 7),
-      entry.type === "income"
-        ? AnnualReportCopy.typeLabels.income
-        : AnnualReportCopy.typeLabels.expense,
-      entry.content || "-",
-      entry.category,
-      entry.type === "income" ? entry.amount : 0,
-      entry.type === "expense" ? entry.amount : 0,
-      entry.type === "income" ? entry.amount : -entry.amount,
-      entry.targetMemberName || "-",
-      entry.authorName || "-",
-      entry.note || "-",
-      entry.photoAttachments.length,
-      buildInstallmentLabel(entry.installmentOrder, entry.installmentMonths),
-      entry.createdAt ?? "-",
-      entry.updatedAt ?? "-",
-      entry.id,
-      entry.installmentStatus === InstallmentStatuses.prepaid
-        ? AnnualReportCopy.installmentStatuses.prepaid
-        : entry.installmentStatus === InstallmentStatuses.proceeding
-          ? AnnualReportCopy.installmentStatuses.proceeding
-          : AnnualReportCopy.installmentStatuses.none,
-    ]),
+    parseIsoDate(entry.date),
+    entry.date.slice(0, 7),
+    entry.type === "income"
+      ? AnnualReportCopy.typeLabels.income
+      : AnnualReportCopy.typeLabels.expense,
+    entry.content || "-",
+    entry.category,
+    entry.type === "income" ? entry.amount : 0,
+    entry.type === "expense" ? entry.amount : 0,
+    entry.type === "income" ? entry.amount : -entry.amount,
+    entry.targetMemberName || "-",
+    entry.authorName || "-",
+    entry.note || "-",
+    entry.photoAttachments.length,
+    buildInstallmentLabel(entry.installmentOrder, entry.installmentMonths),
+    entry.createdAt ?? "-",
+    entry.updatedAt ?? "-",
+    entry.id,
+    entry.installmentStatus === InstallmentStatuses.prepaid
+      ? AnnualReportCopy.installmentStatuses.prepaid
+      : entry.installmentStatus === InstallmentStatuses.proceeding
+        ? AnnualReportCopy.installmentStatuses.proceeding
+        : AnnualReportCopy.installmentStatuses.none,
   ];
 }
 
@@ -313,22 +310,44 @@ function buildWorkbookXml(sheets: WorkbookSheet[]) {
     .join("")}</sheets></workbook>`;
 }
 
-function buildWorksheetXml(sheet: WorkbookSheet) {
-  const dimensionRef = resolveSheetDimension(sheet.rows);
+function* worksheetXml(
+  sheet: WorkbookSheet,
+  entries?: AnnualReportData["entries"],
+  onProgress?: (count: number, total: number) => void,
+) {
+  const dimensionRef = resolveSheetDimension(sheet.rows, entries?.length ?? 0);
   const columnXml = buildColumnXml(sheet.columnWidths);
   const rowXml = sheet.rows
     .map((row, rowIndex) => buildRowXml(row, rowIndex, sheet.formattedColumns, sheet.table))
     .join("");
-  const autoFilterXml = sheet.autoFilterRef
-    ? `<autoFilter ref="${escapeXmlAttribute(sheet.autoFilterRef)}"/>`
-    : "";
+  const filter = entries?.length ? dimensionRef : sheet.autoFilterRef;
+  const autoFilterXml = filter ? `<autoFilter ref="${escapeXmlAttribute(filter)}"/>` : "";
 
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="${SpreadsheetNamespace}" xmlns:r="${OfficeRelationshipNamespace}"><dimension ref="${dimensionRef}"/><sheetViews><sheetView workbookViewId="0">${sheet.table ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ""}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="24"/>${columnXml}<sheetData>${rowXml}</sheetData>${autoFilterXml}</worksheet>`;
+  yield `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="${SpreadsheetNamespace}" xmlns:r="${OfficeRelationshipNamespace}"><dimension ref="${dimensionRef}"/><sheetViews><sheetView workbookViewId="0">${sheet.table ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ""}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="24"/>${columnXml}<sheetData>${rowXml}`;
+  if (entries) {
+    const size = AnnualReportQuery.rowsPerChunk;
+    for (let start = 0; start < entries.length; start += size) {
+      const end = Math.min(start + size, entries.length);
+      const rows: string[] = [];
+      for (let i = start; i < end; i++)
+        rows.push(
+          buildRowXml(
+            buildLedgerRow(entries[i]),
+            sheet.rows.length + i,
+            sheet.formattedColumns,
+            sheet.table,
+          ),
+        );
+      yield rows.join("");
+      onProgress?.(end, entries.length);
+    }
+  }
+  yield `</sheetData>${autoFilterXml}</worksheet>`;
 }
 
-function resolveSheetDimension(rows: SheetCellValue[][]) {
-  const rowCount = Math.max(rows.length, 1);
+function resolveSheetDimension(rows: SheetCellValue[][], additionalRows: number) {
+  const rowCount = Math.max(rows.length + additionalRows, 1);
   const columnCount = rows.reduce((maximum, row) => Math.max(maximum, row.length), 1);
   return `A1:${encodeColumnName(columnCount - 1)}${rowCount}`;
 }
@@ -429,13 +448,6 @@ function decodeColumnIndex(cellReference: string) {
       0,
     ) - 1
   );
-}
-
-function createTextEntry(name: string, text: string): XlsxZipEntry {
-  return {
-    data: encodeZipText(text),
-    name,
-  };
 }
 
 function escapeXmlText(value: string) {

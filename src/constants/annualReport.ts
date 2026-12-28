@@ -27,6 +27,9 @@ export const AnnualReportCopy = {
   rangeEndLabel: "종료 날짜",
   rangeStartLabel: "시작 날짜",
   summarySheetName: "요약",
+  fetching: "내역을 불러오는 중",
+  exporting: (count: number, total: number) =>
+    `엑셀 준비 중  ${count.toLocaleString()} / ${total.toLocaleString()}건`,
   errorMessage: "엑셀 파일을 만들지 못했습니다.",
   successMessage: "엑셀 파일을 준비했습니다.",
   chartTitleSuffix: "차트",
@@ -87,9 +90,13 @@ export const AnnualReportCopy = {
 
 export type AnnualReportRangeMode = "custom-range" | "first-to-last" | "selected-year";
 
-export const AnnualReportQuery = { pageSize: 500 } as const;
+export const AnnualReportQuery = { pageSize: 500, rowsPerChunk: 128, compressionLevel: 1 } as const;
 
 export const AnnualReportUi = {
+  progressUpdateMs: 250,
+  progressGap: 12,
+  progressRadius: 16,
+  progressPadding: 20,
   rangeFieldBorderWidth: 1,
   rangeFieldGap: 8,
   headerIconSize: 14,

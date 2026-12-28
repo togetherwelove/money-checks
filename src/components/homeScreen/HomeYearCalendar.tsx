@@ -20,6 +20,8 @@ import {
 import type { CalendarHeatmapMode } from "../../constants/calendarHeatmap";
 import { getAppColors } from "../../constants/colors";
 import { AppLayout } from "../../constants/layout";
+import { homeFooterInset } from "../../constants/menu";
+import { scrollEdgeFade } from "../../constants/headerActions";
 import { YearCalendarUi as Ui } from "../../constants/yearCalendar";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import { useResponsiveFrame } from "../../hooks/useResponsiveFrame";
@@ -30,13 +32,13 @@ import { useYearCalendarZoom } from "../../hooks/useYearCalendarZoom";
 import { createThemeValue } from "../../lib/appTheme";
 import { parseIsoDate } from "../../utils/calendar";
 import { getMonthPosition, getYearGrid } from "../../utils/yearCalendar";
-import { AppFooterContentInset } from "../AppFooterContentInset";
 import { YearCalendarSection } from "./YearCalendarSection";
 
 export type HomeYearCalendarHandle = { scrollToToday: () => void };
 
 type Props = {
   ref?: Ref<HomeYearCalendarHandle>;
+  headerHeight: number;
   initialMonth: Date;
   heatmap: YearHeatmapSource | null;
   heatmapMode: CalendarHeatmapMode;
@@ -49,6 +51,7 @@ type Props = {
 
 export function HomeYearCalendar({
   ref,
+  headerHeight,
   initialMonth,
   heatmap,
   heatmapMode,
@@ -69,6 +72,10 @@ export function HomeYearCalendar({
   const [heatmapYear, setHeatmapYear] = useState(visibleYear);
   const viewport = useRef<ViewInstance>(null);
   const screen = useResponsiveFrame();
+  const { top: safeTop, bottom: safeBottom } = screen.insets;
+  const topClearance = Math.max(0, headerHeight - safeTop);
+  // A single gap between years clears both rows of controls when aligned with a year.
+  const yearGap = Math.max(topClearance, homeFooterInset(safeBottom) - safeBottom);
   const exiting = useRef(false);
   const { styleForYear, closing, setExit, reduceMotion } = useYearCalendarZoom(
     grid,
@@ -93,11 +100,11 @@ export function HomeYearCalendar({
           grid.contentHeight
         : 0;
       const top = grid ? getMonthPosition(grid, index).top - offset : 0;
-      const visible = grid && top < grid.viewport.height && top + grid.height > 0;
+      const visible = grid && top < grid.viewport.height && top + grid.height > -topClearance;
       setExit({ year: target.getFullYear(), monthIndex: visible ? index : null, scrollY: offset });
       if (month) onSelectMonth(month);
     },
-    [setExit, initialMonth, onSelectMonth, grid, position],
+    [setExit, initialMonth, onSelectMonth, grid, position, topClearance],
   );
   useEffect(() => {
     if (!focused) return;
@@ -122,32 +129,12 @@ export function HomeYearCalendar({
       pointerEvents={closing ? "none" : "auto"}
       style={screen.division ? [styles.screen, singlePanePadding(screen.division)] : styles.screen}
     >
-      <View
-        ref={viewport}
-        style={styles.grid}
-        onLayout={({ nativeEvent: { layout } }) => {
-          if (layout.width <= 0 || layout.height <= 0) return;
-          const bounds = viewport.current?.getBoundingClientRect() ?? layout;
-          const previous = grid?.viewport;
-          if (
-            previous &&
-            previous.width === layout.width &&
-            previous.height === layout.height &&
-            previous.x === bounds.x &&
-            previous.y === bounds.y
-          )
-            return;
-          const next = getYearGrid(
-            { ...layout, x: bounds.x, y: bounds.y },
-            initialMonth.getMonth(),
-            monthRef.current?.getBoundingClientRect(),
-          );
-          calendar.reset(next);
-        }}
-      >
+      <View style={[styles.grid, { marginTop: safeTop, marginBottom: safeBottom }]}>
         {list ? (
           <ScrollView
             style={styles.content}
+            contentContainerStyle={{ paddingTop: topClearance }}
+            automaticallyAdjustContentInsets={false}
             ref={calendar.scroll}
             key={list.revision}
             onLayout={() => {
@@ -182,8 +169,36 @@ export function HomeYearCalendar({
             ))}
           </ScrollView>
         ) : null}
+        {/* The zoom origin stays below the toolbar while the scroll view extends behind it. */}
+        <View
+          ref={viewport}
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { top: topClearance }]}
+          onLayout={({ nativeEvent: { layout } }) => {
+            if (layout.width <= 0 || layout.height <= 0) return;
+            const bounds = viewport.current?.getBoundingClientRect() ?? layout;
+            const previous = grid?.viewport;
+            if (
+              previous &&
+              previous.width === layout.width &&
+              previous.height === layout.height &&
+              previous.x === bounds.x &&
+              previous.y === bounds.y &&
+              grid.yearGap === yearGap
+            )
+              return;
+            const next = getYearGrid(
+              { ...layout, x: bounds.x, y: bounds.y },
+              initialMonth.getMonth(),
+              monthRef.current?.getBoundingClientRect(),
+              yearGap,
+            );
+            calendar.reset(next);
+          }}
+        />
+        <View pointerEvents="none" style={styles.topFade} />
+        <View pointerEvents="none" style={styles.bottomFade} />
       </View>
-      <AppFooterContentInset reserveHomeActions />
     </View>
   );
 }
@@ -192,6 +207,8 @@ const getStyles = createThemeValue(() =>
   StyleSheet.create({
     screen: { ...StyleSheet.absoluteFill, backgroundColor: getAppColors().screenBackground },
     content: { flex: 1 },
+    topFade: scrollEdgeFade(getAppColors().screenBackground, "top"),
+    bottomFade: scrollEdgeFade(getAppColors().screenBackground, "bottom"),
     grid: {
       flex: 1,
       minHeight: 0,

@@ -1,6 +1,6 @@
-import type { ScrollViewInstance, ViewInstance } from "react-native";
+import type { ViewInstance } from "react-native";
 
-export const calendarViewportRef = { current: null as ScrollViewInstance | null };
+export const calendarViewportRef = { current: null as ViewInstance | null };
 export const clipboardSuggestionRef = { current: null as ViewInstance | null };
 
 // Keep host refs stable without registering or measuring inactive tabs on each render.

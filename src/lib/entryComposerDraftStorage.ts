@@ -1,6 +1,7 @@
 import { ENTRY_PHOTO_LIMIT } from "../constants/entryPhotos";
 import type { AppStorage } from "./appStorage.shared";
-import type { LedgerEntryDraft, LedgerEntryPhotoAttachment } from "../types/ledger";
+import type { LedgerEntry, LedgerEntryDraft, LedgerEntryPhotoAttachment } from "../types/ledger";
+import { changedEntryFields, reviewEntryChanges } from "./entryEditRecovery";
 import { ONE_TIME_INSTALLMENT_MONTHS } from "../utils/ledgerEntries";
 import { canReadEntryDraftPhoto, removeEntryDraftPhoto } from "./entryDraftPhotoFile";
 
@@ -10,24 +11,38 @@ export function readEntryComposerDraft(
   storage: AppStorage,
   userId: string,
   bookId: string | null,
-  selectedDate: string,
-): LedgerEntryDraft | null {
+  source?: LedgerEntry,
+): { draft: LedgerEntryDraft; needsReview: boolean } | null {
   if (!bookId) return null;
-  const key = resolveDraftKey(userId, bookId);
+  const key = resolveDraftKey(userId, bookId, source);
   try {
     const value = storage.getItem(key);
     if (!value) return null;
-    const draft = JSON.parse(value) as LedgerEntryDraft;
+    const { originalUpdatedAt, editedFields, ...draft } = JSON.parse(value);
     if (!isValidDraft(draft)) {
       storage.removeItem(key);
       return null;
     }
-    draft.photoAttachments = draft.photoAttachments.filter((photo) =>
-      canReadEntryDraftPhoto(photo.uri),
-    );
-    return draft;
+    draft.photoAttachments = draft.photoAttachments.flatMap((photo) => {
+      if (photo.id && source) {
+        const current = source.photoAttachments.find((item) => item.id === photo.id);
+        return current ? [current] : [];
+      }
+      return canReadEntryDraftPhoto(photo.uri) ? [photo] : [];
+    });
+    if (source && (!source.updatedAt || originalUpdatedAt !== source.updatedAt)) {
+      return {
+        draft: reviewEntryChanges(
+          source,
+          userId,
+          draft,
+          Array.isArray(editedFields) ? editedFields : [],
+        ),
+        needsReview: true,
+      };
+    }
+    return { draft, needsReview: false };
   } catch {
-    storage.removeItem(key);
     return null;
   }
 }
@@ -38,21 +53,46 @@ export function persistEntryComposerDraft(
   bookId: string | null,
   draft: LedgerEntryDraft,
   selectedDate: string,
+  source?: LedgerEntry,
 ) {
   if (!bookId) return;
-  const key = resolveDraftKey(userId, bookId);
+  const key = resolveDraftKey(userId, bookId, source);
   const previousPhotos = readStoredPhotos(storage, key);
-  if (!hasDraftValues(draft, selectedDate, userId)) {
+  if (!source && !hasDraftValues(draft, selectedDate, userId)) {
     storage.removeItem(key);
     removeUnusedDraftPhotos(previousPhotos, []);
     return;
   }
-  storage.setItem(key, JSON.stringify(draft));
+  const value = source
+    ? {
+        ...draft,
+        originalUpdatedAt: source.updatedAt,
+        editedFields: changedEntryFields(draft, source, userId),
+        photoAttachments: draft.photoAttachments.map((photo) =>
+          photo.id ? { id: photo.id } : photo,
+        ),
+      }
+    : draft;
+  storage.setItem(key, JSON.stringify(value));
   removeUnusedDraftPhotos(previousPhotos, draft.photoAttachments);
 }
 
-function resolveDraftKey(userId: string, bookId: string) {
-  return `entry-composer-draft:${encodeURIComponent(userId)}:${encodeURIComponent(bookId)}`;
+export function clearEntryComposerDraft(
+  storage: AppStorage,
+  userId: string,
+  bookId: string | null,
+  source?: LedgerEntry,
+) {
+  if (!bookId) return;
+  const key = resolveDraftKey(userId, bookId, source);
+  const previous = readStoredPhotos(storage, key);
+  storage.removeItem(key);
+  removeUnusedDraftPhotos(previous, []);
+}
+
+function resolveDraftKey(userId: string, bookId: string, source?: LedgerEntry) {
+  const key = `entry-composer-draft:${encodeURIComponent(userId)}:${encodeURIComponent(bookId)}`;
+  return source ? `${key}:edit:${source.id}` : key;
 }
 
 function readStoredPhotos(storage: AppStorage, key: string): LedgerEntryPhotoAttachment[] {
@@ -72,7 +112,7 @@ function removeUnusedDraftPhotos(
 ) {
   const retainedUris = new Set(next.map((photo) => photo.uri));
   for (const photo of previous) {
-    if (!retainedUris.has(photo.uri)) {
+    if (!photo.id && photo.uri && !retainedUris.has(photo.uri)) {
       try {
         removeEntryDraftPhoto(photo.uri);
       } catch {

@@ -7,6 +7,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { getAppColors } from "../constants/colors";
+import { floatingControlSurface } from "../constants/headerActions";
 import { FooterTabBarUi as Ui } from "../constants/menu";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { createThemeValue } from "../lib/appTheme";
@@ -76,7 +77,7 @@ const getStyles = createThemeValue(() =>
       alignItems: "center",
       justifyContent: "center",
     },
-    surface: { borderRadius: radius, backgroundColor: getAppColors().surfaceStrong },
+    surface: { borderRadius: radius, ...floatingControlSurface(getAppColors()) },
     primary: { borderRadius: radius, backgroundColor: getAppColors().primary },
     pressed: { opacity: Ui.pressedOpacity },
     disabled: { opacity: Ui.disabledOpacity },

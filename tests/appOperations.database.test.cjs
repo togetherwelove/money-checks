@@ -34,7 +34,24 @@ test("editable content is scoped, scheduled and read-only from the app", async (
     (await db.query("select get_app_operations($1,$2,$3,$4) as data", [env, os, version, rev]))
       .rows[0].data;
 
+  const before = await read();
+  await db.exec(
+    "update app_guides set body='미리보기 전용 문구' where environment='preview' and item_key='create-entry'",
+  );
+  const refreshGuides = new TextDecoder("utf-8", { fatal: true }).decode(
+    readFileSync(join(__dirname, "../supabase/migrations/202612270004_refresh_ledger_guides.sql")),
+  );
+  const previewBeforeRefresh = await read("preview");
+  await db.exec(refreshGuides);
   const original = await read();
+  assert.notEqual(original.guides_revision, before.guides_revision);
+  assert.equal((await read("preview")).guides_revision, previewBeforeRefresh.guides_revision);
+  assert.equal(
+    (await read("preview")).guides.find((x) => x.item_key === "create-entry").body,
+    "미리보기 전용 문구",
+  );
+  await db.exec(refreshGuides);
+  assert.equal((await read()).guides_revision, original.guides_revision);
   const load = modules();
   const { resolveGuides, validGuideRows, offlineGuides } = load("src/lib/operations/guides.ts");
   const { parseCampaigns } = load("src/lib/appPromotions.ts");
@@ -52,6 +69,9 @@ test("editable content is scoped, scheduled and read-only from the app", async (
   assert.equal(validGuideRows(original.guides), true);
   const guides = resolveGuides(original.guides);
   assert.equal(guides.tutorial.size, 17);
+  const { ScreenTutorials, TutorialCopy } = load("src/constants/screenTutorial.ts");
+  assert.equal(guides.tutorial.get("assets.assets").body, ScreenTutorials.assets[0].body);
+  assert.equal(guides.tutorial.get("calendar.clipboardEntry").body, TutorialCopy.clipboardEntry);
   assert.deepEqual(guides.chat, offlineGuides.chat);
   const faqCopy = (groups) =>
     Array.from(groups).flatMap((group) =>

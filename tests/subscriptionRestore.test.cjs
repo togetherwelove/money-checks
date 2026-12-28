@@ -99,7 +99,7 @@ test("paywall shows renewal disclosures and restore without expanding, and never
   assert.ok(hidden.some((node) => node.props.onPress === props.onPurchasePlus));
   assert.ok(hidden.some((node) => node.props.children === props.plusPriceLabel));
   promotions = { plus_intro: intro };
-  const active = flatten(SubscriptionScreen({ ...props, isPlusActive: true }));
+  const active = flatten(SubscriptionScreen({ ...props, isPlusActive: true, billing: "renewing" }));
   assert.equal(nodes.find((n) => n.type === "Benefits").props.onOpenChatGpt, props.onOpenChatGpt);
   assert.equal(
     active.find((n) => n.props.label === "ChatGPT 연결").props.onPress,
@@ -123,6 +123,25 @@ test("paywall shows renewal disclosures and restore without expanding, and never
   assert.ok(
     active.some((node) => node.props.children === SubscriptionMessages.activeRenewalNotice),
   );
+  for (const [billing, message] of [
+    ["ending", SubscriptionMessages.endingNotice],
+    ["account", SubscriptionMessages.accountNotice],
+    ["permanent", SubscriptionMessages.permanentNotice],
+  ]) {
+    const granted = flatten(SubscriptionScreen({ ...props, isPlusActive: true, billing }));
+    assert.ok(granted.some((node) => node.props.children === message));
+    assert.equal(
+      granted.some((node) => node.props.onPress === props.onOpenSubscriptionManagement),
+      billing === "ending",
+    );
+    assert.ok(
+      !granted.some(
+        (node) =>
+          node.props.children === SubscriptionMessages.activeRenewalNotice ||
+          node.props.value === props.plusPriceLabel,
+      ),
+    );
+  }
   const noPackage = flatten(SubscriptionScreen({ ...props, hasAvailablePlusPackage: false }));
   assert.equal(
     noPackage.some((node) => node.props.label === SubscriptionMessages.purchaseAction),
@@ -192,6 +211,7 @@ for (const tier of [SubscriptionTiers.free, SubscriptionTiers.plus]) {
         chatGptStatus: tier === SubscriptionTiers.plus ? "연결됨" : "plus 전용",
         onOpenChatGpt: () => {},
         subscriptionTier: tier,
+        billing: tier === SubscriptionTiers.plus ? "renewing" : "none",
         onRestorePurchases: async () => {
           restored++;
         },

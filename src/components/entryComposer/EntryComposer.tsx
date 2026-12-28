@@ -21,7 +21,7 @@ import {
 import { showNativeToast } from "../../lib/nativeToast";
 import { logAppError } from "../../lib/logAppError";
 import type { LedgerEntry, LedgerEntryDraft } from "../../types/ledger";
-import { createDraftFromEntry } from "../../utils/ledgerEntries";
+import { recoverEntryEdit } from "./recoverEntryEdit";
 import {
   getEntryComposerInvalidField,
   hasEntryComposerChanges,
@@ -37,7 +37,11 @@ import { InstallmentStatuses } from "../../constants/installments";
 import { InstallmentConversionCopy } from "../../constants/installmentConversion";
 import { appStorage } from "../../lib/appStorage";
 import type { CategoryHistory } from "../../lib/categoryFrequency";
-import { persistEntryComposerDraft } from "../../lib/entryComposerDraftStorage";
+import { randomUUID } from "expo-crypto";
+import {
+  clearEntryComposerDraft,
+  persistEntryComposerDraft,
+} from "../../lib/entryComposerDraftStorage";
 import { createRecentEntryAssetLink } from "../../lib/recentEntryAsset";
 
 type Props = {
@@ -51,7 +55,10 @@ type Props = {
   disabled: boolean;
   unavailableReason?: EntryComposerUnavailableReason;
   onSelectBook?: () => void;
-  onSave: (draft: LedgerEntryDraft, sourceEntry?: LedgerEntry) => Promise<boolean>;
+  onSave: (
+    draft: LedgerEntryDraft,
+    sourceEntry?: LedgerEntry,
+  ) => Promise<boolean | { latest: LedgerEntry }>;
   onEntryReviewChange?: (open: boolean) => void;
   onConverted?: () => void;
   onComplete?: () => void;
@@ -90,10 +97,20 @@ export function EntryComposer({
   const duplicationContext = useRef({ selectedDate, members: composer.members, categories });
   duplicationContext.current = { selectedDate, members: composer.members, categories };
   const { draft, setDraft } = composer;
-  useEffect(() => {
-    if (sourceEntry) return;
+  const clearDraft = () => {
     try {
-      persistEntryComposerDraft(appStorage, userId, bookId, draft, selectedDate);
+      clearEntryComposerDraft(appStorage, userId, bookId, sourceEntry);
+    } catch (error) {
+      logAppError("EntryComposer", error, { step: "clear_draft" });
+    }
+  };
+  useEffect(() => {
+    try {
+      if (sourceEntry && !hasEntryComposerChanges(draft, sourceEntry, userId)) {
+        clearEntryComposerDraft(appStorage, userId, bookId, sourceEntry);
+      } else {
+        persistEntryComposerDraft(appStorage, userId, bookId, draft, selectedDate, sourceEntry);
+      }
     } catch (error) {
       logAppError("EntryComposer", error, { step: "persist_draft" });
     }
@@ -116,10 +133,12 @@ export function EntryComposer({
     hasEntryComposerDetails(draft, defaultMemberId),
   );
   const replaceDraft = (next: LedgerEntryDraft) => {
+    clearDraft();
     setDraft(next);
     setDetailsExpanded(hasEntryComposerDetails(next, defaultMemberId));
   };
   const resetDraft = (rememberAsset = false) => {
+    clearDraft();
     composer.reset(rememberAsset);
     setDetailsExpanded(
       Boolean(rememberAsset ? draft.assetLink?.cashAssetId : composer.recentCashAssetId),
@@ -194,6 +213,20 @@ export function EntryComposer({
     );
   };
 
+  const openEntry = (entry: LedgerEntry) => {
+    recoverEntryEdit(userId, bookId, entry, (next) => {
+      if (!mounted.current) return;
+      if (sourceEntry?.id !== entry.id) clearDraft();
+      setDraft(next);
+      setDetailsExpanded(hasEntryComposerDetails(next, defaultMemberId));
+      focusTargetRef.current = inputRef;
+      setSourceEntry(entry);
+      onEntryReviewChange?.(true);
+      onDismissClipboard?.();
+      Keyboard.dismiss();
+    });
+  };
+
   useImperativeHandle(ref, () => ({
     isSaving: () => savingRef.current,
     isBusy: () => hasInput() || savingRef.current,
@@ -211,12 +244,7 @@ export function EntryComposer({
       if (locked || savingRef.current || sourceEntry?.id === entry.id) return;
       const apply = () => {
         if (!mounted.current || lockedRef.current || savingRef.current) return;
-        replaceDraft(createDraftFromEntry(entry, userId));
-        focusTargetRef.current = inputRef;
-        setSourceEntry(entry);
-        onEntryReviewChange?.(true);
-        onDismissClipboard?.();
-        Keyboard.dismiss();
+        openEntry(entry);
       };
       if (!hasInput(entry.date)) {
         apply();
@@ -352,7 +380,28 @@ export function EntryComposer({
     setSaving(true);
     Keyboard.dismiss();
     try {
-      if (await onSave(draft, sourceEntry)) {
+      const pending = {
+        ...draft,
+        requestId:
+          draft.requestId ?? (sourceEntry ? undefined : draft.assetLink?.requestId) ?? randomUUID(),
+        photoAttachments: draft.photoAttachments.map((photo) =>
+          photo.id || photo.uploadId ? photo : { ...photo, uploadId: randomUUID() },
+        ),
+      };
+      try {
+        persistEntryComposerDraft(appStorage, userId, bookId, pending, selectedDate, sourceEntry);
+      } catch (error) {
+        logAppError("EntryComposer", error, { step: "persist_pending_save" });
+        showNativeToast(EntryRegistrationCopy.draftStorageError);
+        return;
+      }
+      setDraft(pending);
+      const result = await onSave(pending, sourceEntry);
+      if (typeof result === "object") {
+        if (mounted.current) openEntry(result.latest);
+        return;
+      }
+      if (result) {
         if (!mounted.current) return;
         resetDraft(!sourceEntry);
         setSourceEntry(undefined);

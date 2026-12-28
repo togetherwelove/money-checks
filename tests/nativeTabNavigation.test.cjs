@@ -20,6 +20,7 @@ test("the two sheet shortcuts leave the selected day intact, and only Today chan
     },
     "../components/AppBannerAd": { AppBannerAd: "Banner" },
     "../components/AppNotices": { AppNotices: "Notices" },
+    "@react-navigation/elements": { useHeaderHeight: () => 96 },
     "../components/AppBottomNavigation": { AppBottomNavigation: "HomeActions" },
     "../components/MonthCalendarPager": { MonthCalendarPager: "Calendar" },
     "src/components/MonthlySummary.tsx": { MonthlySummary: "Summary" },
@@ -42,7 +43,10 @@ test("the two sheet shortcuts leave the selected day intact, and only Today chan
   const opened = [],
     dates = [],
     heights = [];
-  const header = { headerRight: () => "SearchMenu" };
+  const { primaryHeaderOptions } = load("src/app/primaryHeaderOptions.tsx");
+  const header = primaryHeaderOptions("SearchMenu");
+  assert.equal(header.headerTransparent, true);
+  assert.equal(header.headerStyle.backgroundColor, "transparent");
   const props = {
     entryAppend: { selectedDate: "2024-02-29", disabled: false, onAdd() {} },
     clipboardSuggestion: jsx("Offer", {}),
@@ -91,6 +95,7 @@ test("the two sheet shortcuts leave the selected day intact, and only Today chan
   assert.equal(controls().isTodaySelected, true);
   header.headerLeft().props.onPress();
   const annual = home().find((node) => node?.type === "YearCalendar");
+  assert.equal(annual.props.headerHeight, 96);
   assert.equal(controls().entryAppend, undefined);
   assert.equal(home()[1].props.hidden, true);
   assert.equal(controls().isTodaySelected, false);

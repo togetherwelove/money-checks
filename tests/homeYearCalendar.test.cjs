@@ -6,7 +6,10 @@ const { buildYearMonths, getDayInMonth, getMonthPosition, getYearGrid, getYearZo
   "src/utils/yearCalendar.ts",
 );
 const { YearCalendarUi } = modules()("src/constants/yearCalendar.ts");
+const { homeFooterInset } = modules()("src/constants/menu.ts");
+const safeInsets = { top: 47, bottom: 34 };
 const viewport = { x: 0, y: 95, width: 390, height: 680 };
+const yearGap = homeFooterInset(safeInsets.bottom) - safeInsets.bottom;
 const frame = { x: 8, y: 131, width: 374, height: 306 };
 const jsx = (type, props, key) => ({ type, props, key });
 const flatten = (node) =>
@@ -121,8 +124,7 @@ function mountYear(reduceMotion = false, monthIndex = 1) {
       },
     },
     "@react-navigation/native": { useIsFocused: () => focused },
-    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 0 }) },
-    "../AppFooterContentInset": { AppFooterContentInset: "Inset" },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => safeInsets },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "src/components/ModalCloseButton.tsx": { ModalCloseButton: "Close" },
     "src/lib/yearCalendarExpenses.ts": {
@@ -180,6 +182,7 @@ function mountYear(reduceMotion = false, monthIndex = 1) {
   const { HomeYearCalendar } = load("src/components/homeScreen/HomeYearCalendar.tsx");
   const props = {
     ref: { current: null },
+    headerHeight: viewport.y,
     initialMonth: new Date(2028, monthIndex, 1),
     heatmap: null,
     monthRef: { current: { getBoundingClientRect: () => frame } },
@@ -191,7 +194,7 @@ function mountYear(reduceMotion = false, monthIndex = 1) {
   const render = () => flatten(state.render(() => HomeYearCalendar(props)));
   const find = (type) => render().find((item) => item.type === type)?.props;
   const layout = (box) => {
-    const pane = render().find(({ props }) => props.onLayout).props;
+    const pane = render().find(({ type, props }) => type === "View" && props.onLayout).props;
     pane.ref.current = { getBoundingClientRect: () => box };
     pane.onLayout({ nativeEvent: { layout: { ...box, x: 0, y: 0 } } });
   };
@@ -296,6 +299,34 @@ test("years form one continuous vertical list with centered headings and no pagi
   app.unmount();
 });
 
+test("the scroll view passes behind both rows of buttons while fitting and zooming between them", async () => {
+  const app = mountYear(true);
+  await Promise.resolve();
+  const grid = app.find("View").children.props;
+  const { marginTop, marginBottom } = Object.assign({}, ...grid.style);
+  assert.equal(marginTop, 47);
+  assert.equal(marginBottom, 34);
+  const [list, measure] = grid.children;
+  assert.equal(list.type, "Years");
+  assert.equal(list.props.contentInsetAdjustmentBehavior, "never");
+  assert.equal(list.props.automaticallyAdjustContentInsets, false);
+  const { paddingTop } = list.props.contentContainerStyle;
+  assert.equal(marginTop + paddingTop, viewport.y);
+  assert.equal(measure.props.pointerEvents, "none");
+  const fit = Object.assign({}, ...measure.props.style);
+  assert.equal(fit.position, "absolute");
+  assert.equal(fit.top, paddingTop);
+  const { height, months } = app.section(2028);
+  assert.equal(height, viewport.height);
+  const last = Object.assign({}, ...months[11].style({ pressed: false }));
+  const gap = height - last.top - last.height;
+  // At rest neither December of the previous year nor the next heading peeks through.
+  assert.ok(gap >= paddingTop);
+  assert.ok(gap + marginBottom >= homeFooterInset(marginBottom));
+  assert.equal(list.props.contentOffset.y, height * YearCalendarUi.yearsOnEachSide);
+  app.unmount();
+});
+
 test("navigation ignores zero offsets during detach and restores the year and fraction after returning", async () => {
   const app = mountYear(true);
   await Promise.resolve();
@@ -377,7 +408,7 @@ test("Today scrolls nearby or recenters distant years and leaves the selected mo
     await Promise.resolve();
     assert.equal(app.find("View").style.position, "absolute");
     assert.equal(app.find("View").accessibilityViewIsModal, undefined);
-    assert.equal(app.find("Inset").reserveHomeActions, true);
+    assert.equal(app.find("Inset"), undefined);
     app.showYear(2029);
     app.list();
     app.props.ref.current.scrollToToday();
@@ -390,7 +421,7 @@ test("Today scrolls nearby or recenters distant years and leaves the selected mo
     assert.equal(app.list().contentOffset.y, 3 * viewport.height);
     const landscape = { ...viewport, height: 210 };
     app.layout(landscape);
-    const grid = getYearGrid(landscape, 1);
+    const grid = getYearGrid(landscape, 1, undefined, yearGap);
     for (const month of [0, 6, 11]) {
       app.props.todayIsoDate = `2031-${String(month + 1).padStart(2, "0")}-01`;
       app.list();
@@ -398,7 +429,7 @@ test("Today scrolls nearby or recenters distant years and leaves the selected mo
       app.list().onLayout();
       const relative = app.jumps.at(-1).offset - (2031 - app.years()[0]) * grid.contentHeight;
       const { top } = getMonthPosition(grid, month);
-      assert.ok(relative <= top && top + grid.height <= relative + landscape.height);
+      assert.ok(relative <= top && top + grid.height <= relative + landscape.height - yearGap);
     }
     assert.deepEqual(app.actions, []);
     const count = app.jumps.length;
@@ -456,7 +487,7 @@ test("annual months show dates directly below the title without weekday labels a
   const app = mountYear(true);
   await Promise.resolve();
   const { months } = app.section(2028);
-  const grid = getYearGrid(viewport, 1);
+  const grid = getYearGrid(viewport, 1, undefined, yearGap);
   const days = (month) =>
     flatten(month.children).filter(
       (node) => node.type === "Text" && typeof node.props.children === "number",
@@ -507,11 +538,11 @@ test("opening any month keeps the scroll frame fixed and removes the content zoo
     const app = mountYear(false, month);
     await Promise.resolve();
     const root = app.find("View");
-    const grid = root.children[0];
-    const scroll = grid.props.children;
+    const grid = root.children;
+    const [scroll] = grid.props.children;
     assert.equal(grid.type, "View");
     assert.equal(scroll.type, "Years");
-    for (const style of [root.style, grid.props.style, scroll.props.style]) {
+    for (const style of [root.style, Object.assign({}, ...grid.props.style), scroll.props.style]) {
       assert.equal(style.transform, undefined);
       assert.equal(style.opacity, undefined);
     }
@@ -520,7 +551,7 @@ test("opening any month keeps the scroll frame fixed and removes the content zoo
       assert.equal(slot.props.style.height, viewport.height);
     }
     const zoom = app.transform(2028);
-    const expected = getYearZoom(getYearGrid(viewport, month, frame), month, 0);
+    const expected = getYearZoom(getYearGrid(viewport, month, frame, yearGap), month, 0);
     almostEqual(zoom[1].translateY.outputRange[0], expected.translateY);
     almostEqual(zoom[2].scale.outputRange[0], expected.scale);
     assert.equal(zoom[2].scale.outputRange[1], 1);
@@ -554,7 +585,7 @@ test("a partially visible year zooms from the tapped month, commits once, then c
     app.back();
     assert.deepEqual(app.actions, [[year, month + 1]]);
     const offset = (fraction - (year - 2028)) * viewport.height;
-    const expected = getYearZoom(getYearGrid(viewport, 1, frame), month, offset);
+    const expected = getYearZoom(getYearGrid(viewport, 1, frame, yearGap), month, offset);
     const transform = app.transform(year);
     almostEqual(transform[0].translateX.outputRange[0], expected.translateX);
     almostEqual(transform[1].translateY.outputRange[0], expected.translateY);
@@ -568,6 +599,26 @@ test("a partially visible year zooms from the tapped month, commits once, then c
     assert.equal(app.animations[1].toValue, 0);
     app.animations[1].complete({ finished: true });
     assert.deepEqual(app.actions, [[year, month + 1], "close"]);
+    app.unmount();
+  }
+});
+
+test("a month visible only beside the floating controls still zooms from its own position", async () => {
+  for (const [index, end] of [
+    [2, "top"],
+    [9, "bottom"],
+  ]) {
+    const app = mountYear(false, index);
+    await Promise.resolve();
+    const { contentOffset } = app.list();
+    app.animations[0].complete({ finished: true });
+    const grid = getYearGrid(viewport, index, frame, yearGap);
+    const tile = getMonthPosition(grid, index);
+    const delta = end === "top" ? tile.top + grid.height : tile.top - viewport.height + yearGap / 2;
+    app.scroll(contentOffset.y + delta);
+    app.section(2028).months[index].onPress();
+    const zoom = app.transform(2028);
+    almostEqual(zoom[1].translateY.outputRange[0], getYearZoom(grid, index, delta).translateY);
     app.unmount();
   }
 });
@@ -603,7 +654,7 @@ test("rotation retains the browsed year and dismissing from far away never zooms
   assert.ok(height > rotated.height);
   almostEqual(list.contentOffset.y, height * 3.25);
   const transform = app.transform();
-  const grid = getYearGrid(rotated, 1, pane);
+  const grid = getYearGrid(rotated, 1, pane, yearGap);
   const expected = getYearZoom(grid, 1, grid.initialOffset.y);
   almostEqual(transform[2].scale.outputRange[0], expected.scale);
   app.back();

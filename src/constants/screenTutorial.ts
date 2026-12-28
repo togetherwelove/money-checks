@@ -49,7 +49,7 @@ export const ScreenTutorials = {
     {
       target: "assets",
       title: "자산과 부채를 한눈에 봐요",
-      body: "왼쪽 위 ‘자산 추가’로 계좌나 대출을 등록해 보세요. 내역을 쓸 때 ‘추가 정보’에서 자산을 연결할 수 있어요.",
+      body: "맨 위 금액은 총자산에서 총부채를 뺀 순자산이에요. 아래에서 총자산과 총부채를 각각 확인할 수 있어요. 계좌나 대출을 등록하려면 왼쪽 위 ‘자산 추가’를 누르세요.",
     },
   ],
   "all-menu": [
@@ -108,7 +108,8 @@ export const TutorialCopy = {
   done: "확인",
   progress: (current: number, total: number) => `${total}단계 중 ${current}단계`,
   guestEntry: "오른쪽 아래 ‘내역 추가’를 누르고 로그인하면 선택한 날짜로 등록 화면이 열려요.",
-  clipboardEntry: "‘내역 추가’로 직접 기록하거나, 버튼 위에 있는 복사한 내역을 눌러 확인해 보세요.",
+  clipboardEntry:
+    "직접 기록하려면 ‘내역 추가’를 누르세요. 복사한 결제 내역이 보이면 ‘확인 후 추가’를 눌러 금액과 날짜를 확인하세요.",
 } as const;
 
 export const TutorialUi = {

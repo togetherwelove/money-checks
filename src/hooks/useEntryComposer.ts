@@ -23,7 +23,7 @@ export function useEntryComposer(bookId: string | null, selectedDate: string, us
   );
   const [draft, setDraft] = useState(
     () =>
-      readEntryComposerDraft(appStorage, userId, bookId, selectedDate) ?? {
+      readEntryComposerDraft(appStorage, userId, bookId)?.draft ?? {
         ...createDraft(selectedDate, userId),
         assetLink: createRecentEntryAssetLink(recentCashAssetId),
       },
@@ -113,7 +113,11 @@ export function useEntryComposer(bookId: string | null, selectedDate: string, us
     const cashAssetId = rememberAsset ? (draft.assetLink?.cashAssetId ?? null) : recentCashAssetId;
     if (rememberAsset) {
       setRecentCashAssetId(cashAssetId);
-      rememberEntryAsset(appStorage, userId, bookId, cashAssetId);
+      try {
+        rememberEntryAsset(appStorage, userId, bookId, cashAssetId);
+      } catch (error) {
+        logAppError("EntryComposer", error, { step: "remember_asset" });
+      }
     }
     const member = members.find((item) => item.userId === userId) ?? members[0];
     setDraft({

@@ -39,6 +39,8 @@ type HomeTransactionListProps = {
   onEditEntry: (entry: LedgerEntry) => void;
   onPrepayInstallmentEntry: InstallmentPrepaymentHandler;
   inlineSuggestion?: ReactNode;
+  topInset: number;
+  bottomInset: number;
   entryHint?: string;
 };
 
@@ -55,6 +57,8 @@ export function HomeTransactionList({
   onEditEntry,
   onPrepayInstallmentEntry,
   inlineSuggestion,
+  topInset,
+  bottomInset,
   entryHint,
 }: HomeTransactionListProps) {
   useAppTheme();
@@ -67,6 +71,7 @@ export function HomeTransactionList({
       {...RefreshableScrollBehavior}
       refreshControl={
         <RefreshControl
+          progressViewOffset={topInset}
           refreshing={isPullRefreshing}
           onRefresh={() => {
             scroll.cancelPendingScroll();
@@ -82,7 +87,9 @@ export function HomeTransactionList({
       onScrollBeginDrag={scroll.onScrollBeginDrag}
       onTouchStart={scroll.onTouchStart}
       nestedScrollEnabled
-      contentContainerStyle={styles.content}
+      automaticallyAdjustContentInsets={false}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={{ flexGrow: 1, paddingTop: topInset, paddingBottom: bottomInset }}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       style={styles.scroll}
@@ -129,9 +136,6 @@ const getStyles = createThemeValue(() =>
     scroll: {
       ...ResponsivePageContentStyle,
       flex: 1,
-    },
-    content: {
-      flexGrow: 1,
     },
     loading: {
       minHeight: HomeScreenUi.transactionMinimumHeight,

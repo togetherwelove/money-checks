@@ -5,15 +5,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { homeFooterInset } from "../constants/menu";
 
-export function AppFooterContentInset({
-  reserveHomeActions = false,
-}: {
-  reserveHomeActions?: boolean;
-} = {}) {
+export function AppFooterContentInset() {
   const safeAreaInsets = useSafeAreaInsets();
   const contentInset = useContext(BottomContentInsetContext);
-  const height =
-    (reserveHomeActions ? null : contentInset) ?? homeFooterInset(safeAreaInsets.bottom);
+  const height = contentInset ?? homeFooterInset(safeAreaInsets.bottom);
 
   return <View pointerEvents="none" style={[styles.inset, { height }]} />;
 }

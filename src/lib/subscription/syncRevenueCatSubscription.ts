@@ -6,12 +6,13 @@ const UNKNOWN_FUNCTION_ERROR_STATUS = "unknown";
 
 type SyncRevenueCatSubscriptionResponse = {
   subscriptionTier?: SubscriptionTier;
+  retainedPlus?: boolean;
 };
 
-export async function syncRevenueCatSubscriptionTier(): Promise<SubscriptionTier | null> {
+export async function syncRevenueCatSubscriptionTier(signal?: AbortSignal) {
   const { data, error } = await supabase.functions.invoke<SyncRevenueCatSubscriptionResponse>(
     SYNC_REVENUECAT_SUBSCRIPTION_FUNCTION,
-    { method: "POST" },
+    { method: "POST", signal },
   );
 
   if (error) {
@@ -22,7 +23,7 @@ export async function syncRevenueCatSubscriptionTier(): Promise<SubscriptionTier
     data?.subscriptionTier === SubscriptionTiers.free ||
     data?.subscriptionTier === SubscriptionTiers.plus
   ) {
-    return data.subscriptionTier;
+    return { tier: data.subscriptionTier, permanent: data.retainedPlus === true };
   }
 
   return null;

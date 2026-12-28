@@ -106,6 +106,7 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
           path.resolve(path.dirname(file), name).includes(`${path.sep}constants${path.sep}`) ||
           name.endsWith(".json") ||
           name.includes("/utils/") ||
+          name === "./recoverEntryEdit" ||
           name === "../../lib/tutorialTargets" ||
           name === "./amount" ||
           name === "./currency" ||

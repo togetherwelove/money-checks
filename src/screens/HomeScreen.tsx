@@ -1,3 +1,4 @@
+import { useHeaderHeight } from "@react-navigation/elements";
 import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { AppFontSize } from "../constants/typography";
 import { createThemeValue } from "../lib/appTheme";
@@ -114,6 +115,8 @@ export function HomeScreen({
   entryAppend,
 }: HomeScreenProps) {
   const styles = getStyles();
+  const headerHeight = useHeaderHeight();
+  const contentTop = headerHeight + AppLayout.screenTopPadding;
   useAppTheme();
   const [today, setToday] = useState(() => new Date());
   const todayIsoDate = toIsoDate(today);
@@ -206,10 +209,11 @@ export function HomeScreen({
   );
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: contentTop }]}>
       {yearOrigin ? (
         <HomeYearCalendar
           ref={yearCalendar}
+          headerHeight={headerHeight}
           onListLayout={handleYearListLayout}
           initialMonth={yearOrigin}
           heatmap={yearHeatmap}
@@ -221,6 +225,7 @@ export function HomeScreen({
         />
       ) : null}
       <HomeAdaptiveLayout
+        contentTop={contentTop}
         hidden={Boolean(yearOrigin)}
         clipboardSuggestion={clipboardSuggestion}
         reservesBannerAdSpace={reservesBannerAdSpace}
@@ -287,7 +292,7 @@ export function HomeScreen({
             {bannerAd}
           </BannerAdSlot>
         }
-        renderTransactions={(inlineSuggestion) => (
+        renderTransactions={(inlineSuggestion, topInset, bottomInset) => (
           <HomeTransactionList
             activeBookId={state.activeBook?.id ?? null}
             entries={selectedEntries}
@@ -301,6 +306,8 @@ export function HomeScreen({
             onEditEntry={onEditSelectedEntry}
             onPrepayInstallmentEntry={onPrepayInstallmentEntry}
             inlineSuggestion={inlineSuggestion}
+            topInset={topInset}
+            bottomInset={bottomInset}
             entryHint={entryAppend?.hintLabel}
           />
         )}
@@ -328,7 +335,6 @@ const getStyles = createThemeValue(() =>
     screen: {
       flex: 1,
       backgroundColor: getAppColors().screenBackground,
-      paddingTop: AppLayout.screenTopPadding,
     },
     monthTitle: {
       paddingHorizontal: AppLayout.screenPadding,

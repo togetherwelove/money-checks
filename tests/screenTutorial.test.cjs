@@ -205,7 +205,8 @@ test("only available features are explained, including when access changes mid-t
   options.clipboard = true;
   assert.notEqual(clipboard.spotlightKey, originalSpotlight);
   assert.equal(clipboard.target, "append");
-  assert.match(clipboard.description, /내역 추가.*직접.*위.*복사한/);
+  assert.match(clipboard.description, /직접.*내역 추가.*복사한.*확인 후 추가/);
+  assert.doesNotMatch(clipboard.description, /버튼 위|목록 아래/);
   assert.doesNotMatch(mount("charts", undefined, { allPeriods: true }).description, /좌우/);
 });
 

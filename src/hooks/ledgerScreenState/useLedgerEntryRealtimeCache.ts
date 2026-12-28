@@ -10,6 +10,7 @@ import {
 import { mapLedgerEntryRow } from "../../utils/ledgerMapper";
 import { updateBookEntryCache } from "./bookEntryCache";
 import {
+  findCachedEntry,
   removeEntryFromCache,
   upsertEntryInCachedMonth,
   type LedgerEntryCache,
@@ -28,11 +29,13 @@ export function useLedgerEntryRealtimeCache(
     }
 
     let disposed = false;
+    const pendingRows = new Map<string, symbol>();
     let memberNames: ReturnType<typeof createRealtimeMemberNames> | null = null;
     let summaryTimer: ReturnType<typeof setTimeout> | null = null;
     const cancelPendingChanges = () => {
       if (summaryTimer !== null) clearTimeout(summaryTimer);
       summaryTimer = null;
+      pendingRows.clear();
       memberNames?.dispose();
       memberNames = null;
     };
@@ -43,6 +46,7 @@ export function useLedgerEntryRealtimeCache(
           return;
         }
 
+        pendingRows.delete(deletedEntryId);
         setEntryCacheByBookId((currentCacheByBookId) =>
           updateBookEntryCache(currentCacheByBookId, activeBookId, (currentCache) =>
             removeEntryFromCache(currentCache, deletedEntryId),
@@ -52,23 +56,30 @@ export function useLedgerEntryRealtimeCache(
       }
 
       const changedRow = resolveChangedLedgerEntryRow(payload);
+      const revision = Symbol();
+      pendingRows.set(changedRow.id, revision);
       const authorUserId = changedRow.user_id;
       const targetMemberUserId = resolveLedgerEntryTargetMemberId(changedRow);
       const names = (memberNames ??= createRealtimeMemberNames());
       const authorName = await names.resolve(authorUserId, changedRow.id, "load_entry_author_name");
-      if (names.signal.aborted) return;
+      if (names.signal.aborted || pendingRows.get(changedRow.id) !== revision) return;
       const targetMemberName = await names.resolve(
         targetMemberUserId,
         changedRow.id,
         "load_entry_target_member_name",
       );
-      if (names.signal.aborted) return;
+      if (names.signal.aborted || pendingRows.get(changedRow.id) !== revision) return;
+      pendingRows.delete(changedRow.id);
 
       setEntryCacheByBookId((currentCacheByBookId) =>
         updateBookEntryCache(currentCacheByBookId, activeBookId, (currentCache) => {
-          const currentEntry = Object.values(currentCache)
-            .flat()
-            .find((entry) => entry.id === changedRow.id);
+          const currentEntry = findCachedEntry(currentCache, changedRow.id);
+          if (
+            currentEntry?.updatedAt &&
+            Date.parse(currentEntry.updatedAt) > Date.parse(changedRow.updated_at)
+          ) {
+            return currentCache;
+          }
           const nextEntry = mapLedgerEntryRow(
             changedRow,
             currentEntry?.authorId === authorUserId

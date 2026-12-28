@@ -7,6 +7,7 @@ const ts = require("typescript");
 function modules(overrides = {}, globals = {}, platform) {
   overrides = {
     "decimal.js": require("decimal.js"),
+    "fflate/browser": require("fflate/browser"),
     "src/hooks/useAppTheme.ts": appThemeHookMock,
     "src/lib/appTheme.ts": appThemeMock,
     "src/contexts/AppGuides.ts": {

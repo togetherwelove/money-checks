@@ -1,7 +1,7 @@
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { StyleSheet, View } from "react-native";
 import { getAppColors } from "../constants/colors";
-import { HeaderActionUi as Ui } from "../constants/headerActions";
+import { floatingControlSurface, HeaderActionUi as Ui } from "../constants/headerActions";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { createThemeValue } from "../lib/appTheme";
 
@@ -25,6 +25,6 @@ export function HeaderGlass() {
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
     shape: { ...StyleSheet.absoluteFill, borderRadius: Ui.buttonSize / 2 },
-    surface: { backgroundColor: getAppColors().surfaceStrong },
+    surface: floatingControlSurface(getAppColors()),
   }),
 );

@@ -182,6 +182,7 @@ test("all entries shows empty copy only after a successful refresh", async () =>
       ActivityIndicator: "Loading",
       StyleSheet: { create: (value) => value },
     },
+    "react-native-safe-area-context": { SafeAreaView: "SafeArea" },
     "src/hooks/usePullToRefresh.ts": {
       usePullToRefresh: () => ({ isPullRefreshing: pulling, onPullRefresh() {} }),
     },
@@ -206,7 +207,10 @@ test("all entries shows empty copy only after a successful refresh", async () =>
     "src/components/AppIcons.tsx": { Feather: "Feather" },
     "src/components/AppFooterContentInset.tsx": { AppFooterContentInset: "Inset" },
     "src/components/LedgerEntryListItem.tsx": { LedgerEntryListItem: "Item" },
-    "src/components/allEntries/AllEntriesFilterBar.tsx": { AllEntriesFilterBar: "Filter" },
+    "src/components/allEntries/AllEntriesFilterBar.tsx": {
+      AllEntriesFilterBar: "Filter",
+      AllEntriesActiveFilters: "Chips",
+    },
     "src/components/allEntries/AllEntriesFilterSheet.tsx": { AllEntriesFilterSheet: "FilterSheet" },
   });
   const { AllEntriesScreen } = loadScreen("src/screens/AllEntriesScreen.tsx");
@@ -234,6 +238,23 @@ test("all entries shows empty copy only after a successful refresh", async () =>
   const filter = initial.find((node) => node.type === "Filter").props;
   const results = initial.find((node) => node.type === "List").props;
   assert.equal(filter.onCloseSearch, onCloseSearch);
+  assert.deepEqual(Array.from(initial[0].props.edges), ["top"]);
+  const header = initial[0].props.children[0].props;
+  assert.equal(header.pointerEvents, "box-none");
+  const headerStyle = Object.assign({}, ...header.style);
+  assert.ok(headerStyle.zIndex > 0);
+  assert.equal(headerStyle.backgroundColor, undefined);
+  const checkOverlap = (height) => {
+    header.onLayout({ nativeEvent: { layout: { height } } });
+    const list = search().find((node) => node.type === "List").props;
+    const frame = Object.assign({}, ...list.style);
+    const content = Object.assign({}, ...list.contentContainerStyle);
+    assert.equal(frame.marginTop, -height);
+    assert.equal(content.paddingTop, height);
+    assert.equal(list.scrollIndicatorInsets.top, height);
+    assert.equal(list.refreshControl.props.progressViewOffset, height);
+  };
+  checkOverlap(54);
   assert.equal(queries.at(-1).searchQuery, "");
   assert.equal(results.keyboardShouldPersistTaps, "handled");
   assert.equal(results.automaticallyAdjustKeyboardInsets, true);
@@ -242,23 +263,30 @@ test("all entries shows empty copy only after a successful refresh", async () =>
   filter.onChangeSearchQuery("  커피  ");
   const filtered = search();
   assert.equal(queries.at(-1).searchQuery, "커피");
-  const totals = filtered.find((node) => node.type?.name === "AllEntriesTotals");
-  assert.ok(totals);
+  checkOverlap(58);
+  const isTotal = (node) => node.type?.name === "AllEntriesTotals";
+  const hasScrollingTotals = (tree) =>
+    nodes(tree.find((node) => node.type === "List").props.ListHeaderComponent).some(isTotal);
+  assert.ok(!filtered.some(isTotal) && hasScrollingTotals(filtered));
+  // The same totals stay fixed outside search unless height is limited.
+  const regular = () =>
+    nodes(h.render(() => AllEntriesScreen({ activeBook: { id: "book" }, showsNativeAds: false })));
+  assert.ok(regular().some(isTotal));
   filtered[0].props.onLayout({ nativeEvent: { layout: { height: 310 } } });
-  const landscape = search();
-  assert.equal(
-    landscape.some((node) => node.type === totals.type),
-    false,
-  );
-  const listHeader = landscape.find((node) => node.type === "List").props.ListHeaderComponent;
-  assert.ok(nodes(listHeader).some((node) => node.type === totals.type));
-  landscape[0].props.onLayout({ nativeEvent: { layout: { height: 780 } } });
-  assert.ok(search().some((node) => node.type === totals.type));
+  assert.ok(hasScrollingTotals(search()));
+  assert.ok(hasScrollingTotals(regular()));
+  regular()[0].props.onLayout({ nativeEvent: { layout: { height: 780 } } });
+  assert.ok(regular().some(isTotal));
+  assert.ok(hasScrollingTotals(search()));
   filter.onChangeSearchQuery("");
   search();
   assert.equal(queries.at(-1).searchQuery, "");
   assert.deepEqual(scrolls, [0, 0]);
-  const initialEmpty = renderList().props.ListEmptyComponent;
+  const ordinary = renderList().props;
+  assert.equal(ordinary.style.marginTop, undefined);
+  assert.equal(ordinary.contentContainerStyle.paddingTop, undefined);
+  assert.equal(ordinary.scrollIndicatorInsets, undefined);
+  const initialEmpty = ordinary.ListEmptyComponent;
   assert.equal(nodes(initialEmpty).filter((node) => node.type === "Loading").length, 1);
   pulling = true;
   const list = renderList();
@@ -351,7 +379,7 @@ test("all entries shows empty copy only after a successful refresh", async () =>
     ],
     requestId: 3,
   };
-  const memberScreen = (bookId = "book") =>
+  const memberScreen = (bookId = "book", closeSearch) =>
     nodes(
       h.render(() =>
         AllEntriesScreen({
@@ -359,10 +387,18 @@ test("all entries shows empty copy only after a successful refresh", async () =>
           currentUserId: "self",
           showsNativeAds: false,
           reportCategoryFilter: memberFilter,
+          onCloseSearch: closeSearch,
         }),
       ),
     );
-  const bar = memberScreen().find((node) => node.type === "Filter");
+  const inline = memberScreen("book", onCloseSearch);
+  assert.equal(inline.find((node) => node.type === "Filter").props.filterCount, 4);
+  assert.ok(!inline.some((node) => node.type === "Chips"));
+  const scrollingHeader = inline.find((node) => node.type === "List").props.ListHeaderComponent;
+  const chips = nodes(scrollingHeader).find((node) => node.type === "Chips");
+  assert.deepEqual(Array.from(chips.props.memberKeys), ["id:first", "id:second"]);
+  assert.ok(hasScrollingTotals(inline));
+  const bar = memberScreen().find((node) => node.type === "Chips");
   assert.deepEqual(Array.from(queries.at(-1).memberKeys), ["id:first", "id:second"]);
   assert.equal(queries.at(-1).selectedCategoryIds.length, 0);
   bar.props.onRemoveMember("id:first");
@@ -399,7 +435,7 @@ test("all entries shows empty copy only after a successful refresh", async () =>
   const filterSheet = sheet();
   filterSheet.onApply("expense", ["food"], dateRange, chosen);
   filterSheet.onClose();
-  const appliedBar = fromOtherBook().find((node) => node.type === "Filter").props;
+  const appliedBar = fromOtherBook().find((node) => node.type === "Chips").props;
   assert.equal(memberRequests[0].signal.aborted, true);
   assert.equal(appliedBar.members[0].label, "가족 (본인)");
   assert.deepEqual(Array.from(queries.at(-1).memberKeys), ["id:self", "id:friend"]);
@@ -547,6 +583,7 @@ test("loading and unavailable ledgers explain the disabled add button in the lis
 
 test("home keeps pull-to-refresh without the date, count or a duplicate add action", async () => {
   const { HomeTransactionList } = load("src/components/homeScreen/HomeTransactionList.tsx");
+  const { HOME_FOOTER_CLEARANCE } = load("src/constants/menu.ts");
   let refreshCalls = 0;
   const onRefresh = async () => {
     refreshCalls++;
@@ -557,6 +594,8 @@ test("home keeps pull-to-refresh without the date, count or a duplicate add acti
       entries,
       selectedDate: "2026-12-21",
       isLoading: false,
+      topInset: entries.length ? 48 : 0,
+      bottomInset: HOME_FOOTER_CLEARANCE,
       onRefresh,
     });
     assert.equal(refreshCalls, callsBeforeRender);
@@ -566,6 +605,14 @@ test("home keeps pull-to-refresh without the date, count or a duplicate add acti
     assert.equal(tree.props.alwaysBounceVertical, true);
     const content = nodes(tree);
     assert.equal(tree.props.contentContainerStyle.flexGrow, 1);
+    assert.equal(tree.props.contentContainerStyle.paddingBottom, HOME_FOOTER_CLEARANCE);
+    assert.equal(tree.props.contentContainerStyle.paddingTop, entries.length ? 48 : 0);
+    assert.equal(
+      tree.props.refreshControl.props.progressViewOffset,
+      tree.props.contentContainerStyle.paddingTop,
+    );
+    assert.equal(tree.props.automaticallyAdjustContentInsets, false);
+    assert.equal(tree.props.contentInsetAdjustmentBehavior, "never");
     assert.equal(
       content.some((n) => n.props.accessibilityRole === "header"),
       false,

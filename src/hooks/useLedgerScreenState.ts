@@ -10,10 +10,10 @@ import { type CalendarSummaryMode, CalendarSummaryModes } from "../constants/cal
 import type { SubscriptionTier } from "../constants/subscription";
 import { AppTextScale, resolveTextScale } from "../constants/textLayout";
 import { isLedgerBookEditableWithinPlanLimit } from "../lib/ledgerEditability";
-import { fetchLedgerEntriesSummary } from "../lib/ledgerEntries";
+import { fetchLedgerBreakdown } from "../lib/ledgerEntries";
 import { logAppError } from "../lib/logAppError";
-import type { LedgerEntry } from "../types/ledger";
-import { addMonths, startOfMonth } from "../utils/calendar";
+import type { InsightEntry } from "../types/ledger";
+import { addMonths, startOfMonth, getMonthKey } from "../utils/calendar";
 import { buildLedgerEntryListSignature } from "../utils/ledgerEntrySignature";
 import { buildSelectedMonthSummaryRangeForMonth } from "../utils/calendarSummaryRange";
 import {
@@ -22,6 +22,7 @@ import {
   getMonthlyInsightsFromCache,
   getMonthlyLedgerFromCache,
 } from "./ledgerScreenState/calendarMonthData";
+import { getChartTrendPreloadMonths, hasCachedMonth } from "./ledgerScreenState/ledgerEntryCache";
 import type { LedgerScreenState } from "./ledgerScreenState/types";
 import { useActiveLedgerBook } from "./ledgerScreenState/useActiveLedgerBook";
 import { useLedgerEntries } from "./ledgerScreenState/useLedgerEntries";
@@ -55,7 +56,9 @@ export function useLedgerScreenState(
   const initialBootstrapMonth = useRef(actualToday).current;
   const [visibleMonth, setVisibleMonth] = useState(actualToday);
   const [visibleChartMonth, setVisibleChartMonth] = useState(actualToday);
-  const [allChartEntries, setAllChartEntries] = useState<LedgerEntry[] | null>(null);
+  const [allChartEntries, setAllChartEntries] = useState<InsightEntry[] | null>(null);
+  const [failedChartBookId, setFailedChartBookId] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [loadedChartBookId, setLoadedChartBookId] = useState<string | null>(null);
   const [ledgerMutationRevision, setLedgerMutationRevision] = useState(0);
   const invalidateSummary = useCallback(() => setLedgerMutationRevision((value) => value + 1), []);
@@ -189,25 +192,41 @@ export function useLedgerScreenState(
     () => getMonthPageFromCache(entryCache, addMonths(visibleMonth, 1), calendarFontScale),
     [calendarFontScale, entryCache, visibleMonth],
   );
-  const previousChartMonth = useMemo(
-    () =>
-      getChartMonthDataFromCache(entryCache, addMonths(visibleChartMonth, -1), chartDataOptions),
-    [chartDataOptions, entryCache, visibleChartMonth],
-  );
   const currentChartMonth = useMemo(
     () => getChartMonthDataFromCache(entryCache, visibleChartMonth, chartDataOptions),
     [chartDataOptions, entryCache, visibleChartMonth],
   );
+  const previousChartMonth = useMemo(
+    () =>
+      currentChartMonth.scope === "all"
+        ? currentChartMonth
+        : getChartMonthDataFromCache(
+            entryCache,
+            addMonths(visibleChartMonth, -1),
+            chartDataOptions,
+          ),
+    [chartDataOptions, currentChartMonth, entryCache, visibleChartMonth],
+  );
   const nextChartMonth = useMemo(
-    () => getChartMonthDataFromCache(entryCache, addMonths(visibleChartMonth, 1), chartDataOptions),
-    [chartDataOptions, entryCache, visibleChartMonth],
+    () =>
+      currentChartMonth.scope === "all"
+        ? currentChartMonth
+        : getChartMonthDataFromCache(entryCache, addMonths(visibleChartMonth, 1), chartDataOptions),
+    [chartDataOptions, currentChartMonth, entryCache, visibleChartMonth],
+  );
+  const chartBaseDay =
+    calendarSummaryMode === CalendarSummaryModes.selectedMonth ? calendarSummaryBaseDay : null;
+  const chartMonths = useMemo(
+    () => getChartTrendPreloadMonths(visibleChartMonth, chartBaseDay),
+    [visibleChartMonth, chartBaseDay],
   );
   const preloadVisibleChartEntries = useCallback(
-    () => preloadChartEntries(visibleChartMonth),
-    [preloadChartEntries, visibleChartMonth],
+    () => preloadChartEntries(visibleChartMonth, chartBaseDay),
+    [preloadChartEntries, visibleChartMonth, chartBaseDay],
   );
 
   useEffect(() => {
+    setFailedChartBookId(null);
     if (!chartBookId) {
       setLoadedChartBookId(null);
       setAllChartEntries(null);
@@ -215,7 +234,7 @@ export function useLedgerScreenState(
     }
 
     const controller = new AbortController();
-    void fetchLedgerEntriesSummary(chartBookId, undefined, undefined, controller.signal)
+    void fetchLedgerBreakdown(chartBookId, controller.signal)
       .then((nextEntries) => {
         if (controller.signal.aborted) return;
         setLoadedChartBookId(chartBookId);
@@ -227,12 +246,11 @@ export function useLedgerScreenState(
           activeBookId: chartBookId,
           step: "fetch_all_chart_entries",
         });
-        setLoadedChartBookId(chartBookId);
-        setAllChartEntries([]);
+        setFailedChartBookId(chartBookId);
       });
 
     return () => controller.abort();
-  }, [chartBookId, ledgerMutationRevision]);
+  }, [chartBookId, ledgerMutationRevision, retry]);
 
   const {
     handleSaveEntry,
@@ -248,7 +266,6 @@ export function useLedgerScreenState(
     blockReadOnlyEditIfNeeded,
     entryData,
     selectedDateData,
-    setAllChartEntries,
     setLedgerMutationRevision,
   });
 
@@ -265,7 +282,19 @@ export function useLedgerScreenState(
     entries,
     isBusy: busyTaskCount > 0,
     isLoading: isLoadingBook || isLoadingEntries,
-    isLoadingChartEntries: isLoadingChartEntries || (Boolean(chartBookId) && chartEntries === null),
+    isLoadingChartEntries:
+      isLoadingChartEntries ||
+      (!!chartBookId && chartEntries === null && failedChartBookId !== chartBookId),
+    chartLoadFailed: chartBookId
+      ? failedChartBookId === chartBookId
+      : entryData.failedChartKey === `${activeBook?.id}:${getMonthKey(visibleChartMonth)}`,
+    hasChartSnapshot: chartBookId
+      ? chartEntries !== null
+      : chartMonths.every((month) => hasCachedMonth(entryCache, month)),
+    retryChart: () => {
+      if (chartBookId) setRetry((value) => value + 1);
+      else void preloadVisibleChartEntries();
+    },
     isLoadingSelectedDateEntries,
     isLoadingTotalSummary,
     isReadOnlyDueToPlanLimit,

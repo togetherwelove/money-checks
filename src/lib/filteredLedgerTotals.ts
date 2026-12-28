@@ -4,12 +4,11 @@ import { LedgerQueryConfig } from "../constants/ledgerQueries";
 import { AppMessages } from "../constants/messages";
 import { fetchEnrichedLedgerEntryRows, type LedgerEntriesPageCursor } from "./ledgerEntries";
 import { resolveDisplayCurrency } from "./currencyPreference";
-import { matchesLedgerMember } from "./ledgerMemberFilter";
+import { matchesLedgerMember, MEMBER_ID_PREFIX } from "./ledgerMemberFilter";
 import { supabase } from "./supabase";
 
 const FILTERED_TOTALS_RPC = "get_filtered_ledger_totals";
 const MISSING_RPC_CODE = "PGRST202";
-const MEMBER_ID_PREFIX = "id:";
 let totalsRpcAvailable = true;
 
 export type FilteredLedgerQuery = {

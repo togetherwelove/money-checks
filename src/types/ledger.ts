@@ -5,6 +5,7 @@ import type { DailyExpenseComparison } from "./expenseComparison";
 export type LedgerEntryType = "income" | "expense";
 
 export type LedgerEntryPhotoAttachment = {
+  uploadId?: string;
   fileName: string;
   id?: string;
   mimeType?: string | null;
@@ -40,7 +41,21 @@ export type LedgerEntry = {
   updatedAt?: string;
 };
 
+export type InsightEntry = Pick<
+  LedgerEntry,
+  | "date"
+  | "category"
+  | "categoryId"
+  | "type"
+  | "amount"
+  | "targetMemberId"
+  | "targetMemberName"
+  | "authorName"
+  | "authorId"
+>;
+
 export type LedgerEntryDraft = {
+  requestId?: string;
   assetLink?: EntryAssetLink;
   date: string;
   type: LedgerEntryType;

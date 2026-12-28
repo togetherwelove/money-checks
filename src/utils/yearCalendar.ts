@@ -24,6 +24,7 @@ export function getYearGrid(
   viewport: LayoutRectangle,
   monthIndex: number,
   monthFrame?: LayoutRectangle,
+  yearGap = 0,
 ) {
   const width = (viewport.width - Ui.gap * (Ui.columns + 1)) / Ui.columns;
   const dayWidth = (width - Ui.tilePadding * 2) / CALENDAR_DAYS_PER_WEEK;
@@ -31,9 +32,9 @@ export function getYearGrid(
   const minimumRowHeight = Ui.minimumTitleHeight + minimumDaysHeight + Ui.minimumRowGap;
   const contentHeight = Math.max(
     Math.ceil(viewport.height),
-    Ui.yearHeadingHeight + minimumRowHeight * Ui.rows,
+    Ui.yearHeadingHeight + minimumRowHeight * Ui.rows + yearGap,
   );
-  const rowHeight = (contentHeight - Ui.yearHeadingHeight) / Ui.rows;
+  const rowHeight = (contentHeight - yearGap - Ui.yearHeadingHeight) / Ui.rows;
   const rowGap = Math.min(Ui.gap, rowHeight - minimumDaysHeight - Ui.minimumTitleHeight);
   const height = rowHeight - rowGap;
   const titleHeight = Math.min(Ui.titleHeight, height - minimumDaysHeight);
@@ -41,7 +42,7 @@ export function getYearGrid(
   const overflow = Math.max(0, contentHeight - viewport.height);
   const monthOffset = (index: number) => {
     const center = Ui.yearHeadingHeight + Math.floor(index / Ui.columns) * rowHeight + height / 2;
-    return Math.min(overflow, Math.max(0, center - viewport.height / 2));
+    return Math.min(overflow, Math.max(0, center - (viewport.height - yearGap) / 2));
   };
   const diameter = Math.min(dayWidth, dayHeight, AppFontSize.label / Ui.dayTextRatio);
   // The 12 months share the same seven columns and six possible week rows.
@@ -53,6 +54,7 @@ export function getYearGrid(
   }));
   return {
     viewport,
+    yearGap,
     monthIndex,
     monthFrame: monthFrame?.width && monthFrame.height ? monthFrame : undefined,
     width,

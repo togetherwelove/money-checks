@@ -1,13 +1,6 @@
 import { AnnualReportCopy } from "../../constants/annualReport";
 import type { AnnualReportData } from "./annualReportData";
 import { buildChartStringCache, buildChartNumberCache } from "./annualReportChartCache";
-import {
-  type XlsxZipEntry,
-  decodeZipText,
-  encodeZipText,
-  readStoredZipEntries,
-  writeStoredZipEntries,
-} from "./xlsxZip";
 
 const ContentTypesPath = "[Content_Types].xml";
 const SheetRelationshipType =
@@ -47,11 +40,8 @@ type SeriesReference = {
   valueRange: string;
 };
 
-export function addAnnualReportXlsxCharts(bytes: Uint8Array, report: AnnualReportData): Uint8Array {
-  const entryMap = new Map(readStoredZipEntries(bytes).map((entry) => [entry.name, entry]));
-
-  upsertTextEntry(
-    entryMap,
+export function addAnnualReportXlsxCharts(entryMap: Map<string, string>, report: AnnualReportData) {
+  entryMap.set(
     ContentTypesPath,
     addContentTypeOverrides(getTextEntry(entryMap, ContentTypesPath), [
       ["/xl/drawings/drawing1.xml", DrawingContentType],
@@ -64,8 +54,7 @@ export function addAnnualReportXlsxCharts(bytes: Uint8Array, report: AnnualRepor
 
   addDrawingToWorksheet(entryMap, ChartSheetIndex, "drawing1.xml");
 
-  upsertTextEntry(
-    entryMap,
+  entryMap.set(
     "xl/drawings/drawing1.xml",
     buildDrawingXml([
       createPlacement(0, 2, 8, 20, AnnualReportCopy.chartTitles.monthly, "rId1"),
@@ -74,8 +63,7 @@ export function addAnnualReportXlsxCharts(bytes: Uint8Array, report: AnnualRepor
       createPlacement(8, 21, 16, 39, AnnualReportCopy.chartTitles.member, "rId4"),
     ]),
   );
-  upsertTextEntry(
-    entryMap,
+  entryMap.set(
     "xl/drawings/_rels/drawing1.xml.rels",
     buildRelationshipsXml([
       [DrawingRelationshipType, "../charts/chart1.xml", "rId1"],
@@ -86,20 +74,10 @@ export function addAnnualReportXlsxCharts(bytes: Uint8Array, report: AnnualRepor
   );
 
   const categoryLayout = getCategorySummaryLayout(report);
-  upsertTextEntry(entryMap, "xl/charts/chart1.xml", buildMonthlyChartXml(report));
-  upsertTextEntry(
-    entryMap,
-    "xl/charts/chart2.xml",
-    buildExpenseCategoryChartXml(categoryLayout, report),
-  );
-  upsertTextEntry(
-    entryMap,
-    "xl/charts/chart3.xml",
-    buildIncomeCategoryChartXml(categoryLayout, report),
-  );
-  upsertTextEntry(entryMap, "xl/charts/chart4.xml", buildMemberChartXml(report));
-
-  return writeStoredZipEntries([...entryMap.values()]);
+  entryMap.set("xl/charts/chart1.xml", buildMonthlyChartXml(report));
+  entryMap.set("xl/charts/chart2.xml", buildExpenseCategoryChartXml(categoryLayout, report));
+  entryMap.set("xl/charts/chart3.xml", buildIncomeCategoryChartXml(categoryLayout, report));
+  entryMap.set("xl/charts/chart4.xml", buildMemberChartXml(report));
 }
 
 function buildMonthlyChartXml(report: AnnualReportData) {
@@ -265,7 +243,7 @@ function getCategorySummaryLayout(report: AnnualReportData) {
 }
 
 function addDrawingToWorksheet(
-  entryMap: Map<string, XlsxZipEntry>,
+  entryMap: Map<string, string>,
   sheetIndex: number,
   drawingFileName: string,
 ) {
@@ -278,8 +256,7 @@ function addDrawingToWorksheet(
     `../drawings/${drawingFileName}`,
   );
   const sheetXml = ensureWorksheetRelationshipNamespace(getTextEntry(entryMap, sheetPath));
-  upsertTextEntry(
-    entryMap,
+  entryMap.set(
     sheetPath,
     sheetXml.includes("<drawing ")
       ? sheetXml
@@ -288,7 +265,7 @@ function addDrawingToWorksheet(
 }
 
 function appendRelationship(
-  entryMap: Map<string, XlsxZipEntry>,
+  entryMap: Map<string, string>,
   relationshipPath: string,
   type: string,
   target: string,
@@ -298,8 +275,7 @@ function appendRelationship(
     : buildRelationshipsXml([]);
   const nextRelationshipId = resolveNextRelationshipId(currentXml);
 
-  upsertTextEntry(
-    entryMap,
+  entryMap.set(
     relationshipPath,
     currentXml.replace(
       "</Relationships>",
@@ -412,19 +388,12 @@ function resolveNextRelationshipId(xml: string) {
   return `rId${Math.max(0, ...usedIds) + 1}`;
 }
 
-function getTextEntry(entryMap: Map<string, XlsxZipEntry>, path: string) {
+function getTextEntry(entryMap: Map<string, string>, path: string) {
   const entry = entryMap.get(path);
   if (!entry) {
     throw new Error(`Missing XLSX entry: ${path}`);
   }
-  return decodeZipText(entry.data);
-}
-
-function upsertTextEntry(entryMap: Map<string, XlsxZipEntry>, name: string, text: string) {
-  entryMap.set(name, {
-    data: encodeZipText(text),
-    name,
-  });
+  return entry;
 }
 
 function escapeXml(value: string) {

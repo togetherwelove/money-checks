@@ -81,6 +81,7 @@ export async function handleSyncRevenueCatSubscriptionRequest(
     return createJsonResponse(200, {
       success: true,
       subscriptionTier: profile.subscription_tier,
+      retainedPlus: nextTier === INACTIVE_SUBSCRIPTION_TIER && profile.subscription_tier === ACTIVE_SUBSCRIPTION_TIER,
     });
   } catch (error) {
     console.error("[sync-revenuecat-subscription] unexpected error", error);

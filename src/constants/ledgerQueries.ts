@@ -1,6 +1,9 @@
 export const LedgerQueryConfig = {
   allEntriesPageSize: 30,
+  // Maximum page supported by get_ledger_list_page for revalidating a scrolled list.
+  listRefreshBatchSize: 2000,
   filteredTotalsPageSize: 500,
+  summaryPageSize: 500,
   calendarHeatmapPageSize: 500,
   // Keep at most one full month of detailed rows, including attachment URLs.
   selectedDateCacheSize: 31,
@@ -24,25 +27,4 @@ export const LedgerRealtimeConfig = {
 
 export const LedgerEntrySelectColumns = {
   calendarExpense: "id,occurred_on,amount",
-  attachmentCleanup: ["id", "installment_group_id", "metadata"].join(","),
-  list: [
-    "book_id",
-    "id",
-    "user_id",
-    "source_type",
-    "entry_type",
-    "occurred_on",
-    "amount",
-    "currency",
-    "content",
-    "category",
-    "category_id",
-    "installment_group_id",
-    "installment_months",
-    "installment_order",
-    "note",
-    "metadata",
-    "created_at",
-    "updated_at",
-  ].join(","),
 } as const;
