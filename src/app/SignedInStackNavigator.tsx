@@ -5,6 +5,7 @@ import { sheetCloseOptions } from "./sheetHeaderActions";
 import { ChatGptCopy, ChatGptSheetDetents } from "../constants/chatGptConnection";
 import type { useChatGptConnection } from "../hooks/useChatGptConnection";
 import { chartDetailOptions, homeSheetOptions } from "./homeSheetOptions";
+import { ChartSheetContent } from "../components/chartScreen/ChartSheetContent";
 import { ChartMonthTitle } from "../components/chartScreen/ChartMonthTitle";
 import type { EntryAppendAction } from "../constants/entryAppend";
 import { layoutAppScreen } from "../components/AdaptivePage";
@@ -342,29 +343,32 @@ export function SignedInStackNavigator({
           };
         }}
       >
-        {({ route }) =>
-          route.params?.reportCategoryFilter ? (
-            renderEntries(route.params.reportCategoryFilter)
-          ) : (
-            <ChartScreen
-              tutorial={
-                tutorialSheet === "charts" && (
-                  <ScreenTutorial
-                    key={ledgerState.currentChartMonth.key}
-                    screen="charts"
-                    allPeriods={ledgerState.currentChartMonth.scope === "all"}
-                  />
-                )
-              }
-              onOpenReportCategoryEntries={onOpenReportCategoryEntries}
-              renderScreenTitle={() => null}
-              showsBannerAd={adsReady && !!chartAd}
-              bannerCooldownMs={chartAd?.cooldownMs}
-              reservesBannerAdSpace={reservesBannerAdSpace || !!chartAd}
-              state={ledgerState}
-            />
-          )
-        }
+        {({ route }) => {
+          const detail = route.params?.reportCategoryFilter;
+          return (
+            <ChartSheetContent detail={detail ? renderEntries(detail) : null}>
+              <ChartScreen
+                key={ledgerState.activeBook?.id}
+                tutorial={
+                  !detail &&
+                  tutorialSheet === "charts" && (
+                    <ScreenTutorial
+                      key={ledgerState.currentChartMonth.key}
+                      screen="charts"
+                      allPeriods={ledgerState.currentChartMonth.scope === "all"}
+                    />
+                  )
+                }
+                onOpenReportCategoryEntries={onOpenReportCategoryEntries}
+                renderScreenTitle={() => null}
+                showsBannerAd={!detail && adsReady && !!chartAd}
+                bannerCooldownMs={chartAd?.cooldownMs}
+                reservesBannerAdSpace={reservesBannerAdSpace || !!chartAd}
+                state={ledgerState}
+              />
+            </ChartSheetContent>
+          );
+        }}
       </Stack.Screen>
       <Stack.Screen name="account">
         {({ navigation }) => (

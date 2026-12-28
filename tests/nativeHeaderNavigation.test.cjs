@@ -30,6 +30,7 @@ function navigator(onDismissKeyboard = () => {}, props = {}, os = "ios") {
   );
   const load = modules({
     ...overrides,
+    react: { Activity: "Activity" },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": {
       Platform: { OS: os },
@@ -230,16 +231,20 @@ test("only the active sheet owns its tutorial and chart details never inherit it
         .find((s) => s.props.name === name)
         .props.children({ route: { name, params }, navigation: { setOptions() {} } });
     for (const name of ["charts", "assets"]) {
-      const guide = content(name).props.tutorial;
+      const screen = content(name);
+      const guide = (name === "charts" ? screen.props.children : screen).props.tutorial;
       assert.equal(Boolean(guide), tutorialSheet === name);
       if (guide) assert.equal(guide.props.screen, name);
       if (guide && name === "charts") assert.equal(guide.props.allPeriods, true);
     }
-    assert.equal(content("charts", { reportCategoryFilter: {} }).props.tutorial, undefined);
+    const detail = content("charts", { reportCategoryFilter: {} });
+    assert.equal(detail.props.children.props.tutorial, false);
+    assert.equal(detail.props.children.props.showsBannerAd, false);
+    assert.equal(detail.props.detail.props.tutorial, undefined);
   }
 });
 
-test("report details replace only the content of the chart sheet, and back restores the chart", () => {
+test("report details hide the chart without unmounting it and back restores the same chart", () => {
   const sheet = navigator().props.children.find((s) => s.props.name === "charts").props;
   const filter = {
     requestId: 1,
@@ -256,13 +261,24 @@ test("report details replace only the content of the chart sheet, and back resto
   const options = sheet.options({ route, navigation });
   assert.equal(options.presentation, "formSheet");
   assert.equal(options.headerTitle(), "header:all-entries");
-  const list = sheet.children({ route });
+  const render = () => {
+    const content = sheet.children({ route });
+    return content.type(content.props).props.children;
+  };
+  const [hidden, list] = render();
+  assert.equal(hidden.type, "Activity");
+  assert.equal(hidden.props.mode, "hidden");
+  assert.equal(hidden.props.children.type, "ChartScreen");
   assert.equal(list.type, "AllEntriesScreen");
   assert.equal(list.props.reportCategoryFilter, filter);
   assert.equal(list.props.onCloseSearch, undefined);
   options.unstable_headerLeftItems()[0].onPress();
   assert.equal(closed, 0);
-  assert.equal(sheet.children({ route }).type, "ChartScreen");
+  const [visible, detail] = render();
+  assert.equal(visible.type, hidden.type);
+  assert.equal(visible.props.mode, "visible");
+  assert.equal(visible.props.children.type, hidden.props.children.type);
+  assert.equal(detail, null);
   options.unstable_headerRightItems()[0].onPress();
   assert.equal(closed, 1);
 });

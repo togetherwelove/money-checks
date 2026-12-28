@@ -8,6 +8,7 @@
   "scheme": "moneychecks-qa",
   "screen": {
     "guest": "qa-guest",
+    "chart": "qa-chart",
     "composer": "qa-composer"
   },
   "fontScale": {

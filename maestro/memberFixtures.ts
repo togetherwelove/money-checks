@@ -4,6 +4,48 @@ export const sampleLedger = {
   userId: "sample-owner",
 } as const;
 
+const otherUserId = "sample-editor";
+// Both expenses were entered by the same person for different members.
+const bakery = {
+  id: "sample-recent",
+  user_id: sampleLedger.userId,
+  target_member_id: sampleLedger.userId,
+  target_member_display_name: "나",
+  created_at: "2026-12-12T08:30:00Z",
+  revision: "sample-revision",
+  occurred_on: "2026-12-12",
+  entry_type: "expense",
+  content: "동네 빵집",
+  amount: 7200,
+  category: "식비",
+  category_id: "food",
+  note: "",
+  author_display_name: "나",
+};
+const purchases = [
+  bakery,
+  {
+    ...bakery,
+    id: "sample-market",
+    created_at: "2026-12-12T06:30:00Z",
+    content: "과일 가게",
+    amount: 3600,
+    target_member_id: otherUserId,
+    target_member_display_name: "지민",
+  },
+];
+
+export const chartBookId = "sample-chart";
+export const chartPurchases = [
+  { ...bakery, id: "rent", category: "주거비", category_id: "rent", amount: 125000 },
+  { ...bakery, id: "bus", category: "교통", category_id: "transport", amount: 82000 },
+  { ...bakery, id: "mall", category: "쇼핑", category_id: "shopping", amount: 43000 },
+  { ...bakery, id: "art", category: "문화생활", category_id: "art", amount: 21500 },
+  { ...bakery, id: "clinic", category: "의료", category_id: "medical", amount: 13900 },
+  bakery,
+  { ...purchases[1], category: "과일", category_id: "fruit" },
+];
+
 const responses: Record<string, unknown> = {
   get_app_operations: {
     revision: "1af4d391-3558-4401-a9f1-16471f44cb21",
@@ -40,10 +82,33 @@ const responses: Record<string, unknown> = {
 };
 
 // Only the simulator entry point loads this file, before Supabase captures fetch.
-globalThis.fetch = async (input) => {
+globalThis.fetch = async (input, options) => {
   const url = typeof input === "string" ? input : "url" in input ? input.url : input.href;
   const resource = new URL(url).pathname.split("/").at(-1) ?? "";
-  return new Response(JSON.stringify(responses[resource] ?? []), {
+  let response = responses[resource] ?? [];
+  if (resource === "get_ledger_list_page" || resource === "get_filtered_ledger_totals") {
+    const params = typeof options?.body === "string" ? JSON.parse(options.body) : {};
+    const ids = params.p_member_ids;
+    const source = params.p_book_id === chartBookId ? chartPurchases : [];
+    const matches = source.filter((row) =>
+      (!ids || ids.includes(row.target_member_id)) &&
+      (!params.p_category_ids || params.p_category_ids.includes(row.category_id)) &&
+      (!params.p_entry_type || params.p_entry_type === row.entry_type) &&
+      (!params.p_date_from || params.p_date_from <= row.occurred_on) &&
+      (!params.p_date_to || params.p_date_to >= row.occurred_on)
+    );
+    response =
+      resource === "get_ledger_list_page"
+        ? matches
+        : [
+            {
+              currency: params.p_default_currency,
+              income: 0,
+              expense: matches.reduce((sum, row) => sum + row.amount, 0),
+            },
+          ];
+  }
+  return new Response(JSON.stringify(response), {
     headers: { "Content-Type": "application/json" },
   });
 };

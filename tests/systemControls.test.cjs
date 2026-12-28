@@ -9,6 +9,11 @@ const nodes = (node) =>
     : node?.props
       ? [node, ...nodes(node.props.children)]
       : [];
+const readText = (node) => {
+  if (typeof node === "string") return node;
+  if (Array.isArray(node)) return node.map(readText).join("");
+  return node?.props ? readText(node.props.children) : "";
+};
 const controls = Object.fromEntries(
   [
     "Host",
@@ -223,11 +228,6 @@ test("the report compares spending with the prior period", () => {
     "src/components/monthlyInsights/MonthlyCashflowSummary.tsx",
   );
   const summary = (props) => state.render(() => MonthlyCashflowSummary(props));
-  const readText = (node) => {
-    if (typeof node === "string") return node;
-    if (Array.isArray(node)) return node.map(readText).join("");
-    return node?.props ? readText(node.props.children) : "";
-  };
   const dailyComparison = { current: [], previous: [] };
   const render = (expense, previousPeriod) =>
     summary({
@@ -327,7 +327,8 @@ test("the spending legend below the comparison uses the same distinct colors as 
   assert.notEqual(colors.previous, colors.current);
 });
 
-test("the share bar shows five categories and opens the exact categories for each row", () => {
+test("only the share list expands and each child opens its own filter", () => {
+  chartState.unmount();
   const { MonthlyShareBreakdown } = load(
     "src/components/monthlyInsights/MonthlyShareBreakdown.tsx",
   );
@@ -371,16 +372,36 @@ test("the share bar shows five categories and opens the exact categories for eac
     ).size,
     6,
   );
-  const rows = tree.filter((node) => node.props.accessibilityRole === "button");
+  const buttons = (tree) => tree.filter((node) => node.props.accessibilityRole === "button");
+  const rows = buttons(tree);
   assert.equal(rows.length, 6);
   assert.ok(rows.every((row) => row.props.style.minHeight >= 44));
   assert.ok(
-    rows.every((row) =>
-      nodes(row).some((child) => child.props.name === "chevron-right" && child.props.size === 18),
-    ),
+    rows
+      .slice(0, 5)
+      .every((row) =>
+        nodes(row).some((child) => child.props.name === "chevron-right" && child.props.size === 18),
+      ),
   );
+  assert.equal(readText(rows[5]), "그 외7원 · 7%");
+  assert.equal(rows[5].props.accessibilityState.expanded, false);
+  assert.ok(nodes(rows[5]).some((node) => node.props.name === "chevron-down"));
   rows[0].props.onPress();
   rows[5].props.onPress();
+  assert.deepEqual(opened, [["expense", "food"]]);
+  const expanded = render(categories);
+  const items = buttons(expanded);
+  assert.equal(items[5].props.accessibilityState.expanded, true);
+  assert.ok(nodes(items[5]).some((node) => node.props.name === "chevron-up"));
+  assert.deepEqual(items.slice(6).map(readText), ["쇼핑4원 · 4%", "여행3원 · 3%"]);
+  assert.ok(items.slice(6).every((row) => row.props.style.minHeight >= 44));
+  const segments = (tree) => Array.from(bars(tree)[0].props.children, (bar) => bar.props.style);
+  assert.deepEqual(segments(expanded), segments(tree));
+  items[6].props.onPress();
+  items[7].props.onPress();
+  bars(expanded)[0].props.children[5].props.onPress();
+  items[5].props.onPress();
+  assert.equal(buttons(render(categories)).length, 6);
   bars(tree)[0].props.children[1].props.onPress();
   const income = render([{ category: "월급", categoryId: "salary", amount: 100 }], "income");
   assert.equal(
@@ -390,15 +411,45 @@ test("the share bar shows five categories and opens the exact categories for eac
   income.find((node) => node.props.accessibilityRole === "button").props.onPress();
   assert.deepEqual(opened, [
     ["expense", "food"],
+    ["expense", "shopping"],
+    ["expense", "travel"],
     ["expense", "shopping", "travel"],
     ["expense", "transport"],
     ["income", "salary"],
   ]);
   assert.equal(bars(render(categories.slice(0, 3)))[0].props.children.length, 3);
   assert.equal(bars(render([])).length, 0);
+  chartState.unmount();
 });
 
-test("member bars, rows and the other group open the exact month and member keys", () => {
+test("only positive rows count toward the limit and missing IDs never open a partial search", () => {
+  const { monthlyShareBreakdown } = load("src/utils/monthlyShareBreakdown.ts");
+  const categories = Array.from({ length: 5 }, (_, i) => ({
+    category: "같은 분류명",
+    categoryId: String(i),
+    amount: 10 - i,
+  }));
+  const build = (...tail) => monthlyShareBreakdown([...categories, ...tail], [], false);
+  const zero = { category: "미사용", categoryId: "zero", amount: 0 };
+  const single = { category: "그 외", categoryId: "other", amount: 2 };
+  const legacy = { category: "이전 분류", categoryId: "", amount: 1 };
+  const exact = build(zero);
+  assert.equal(exact.rows.length, 5);
+  assert.equal(exact.rows.at(-1).children, undefined);
+  const one = build(zero, single).rows.at(-1);
+  assert.equal(one.children.length, 1);
+  assert.notEqual(one.key, one.children[0].key);
+  assert.equal(one.filters[0].id, "other");
+  const mixed = build(legacy, zero, single);
+  const other = mixed.rows.at(-1);
+  assert.equal(mixed.total, 43);
+  assert.equal(other.amount, 3);
+  assert.equal(other.filters.length, 0);
+  assert.equal(other.children[0].filters[0].id, "other");
+  assert.equal(other.children[1].filters.length, 0);
+});
+
+test("switching between members and categories resets the group and preserves filter IDs and period", () => {
   const state = hooks();
   const loadReport = modules({ ...controlMocks, react: state.react });
   const { ChartMonthPageContent } = loadReport(
@@ -424,7 +475,11 @@ test("member bars, rows and the other group open the exact month and member keys
         memberIncomes: members,
         memberExpenses: members,
         categoryExpenses: [],
-        categoryIncomes: [],
+        categoryIncomes: members.map(({ amount }, i) => ({
+          categoryId: `category:${i}`,
+          category: "수당",
+          amount,
+        })),
       },
     },
     onOpenReportCategoryEntries: (...args) => opened.push(args),
@@ -440,6 +495,15 @@ test("member bars, rows and the other group open the exact month and member keys
   const rows = (tree) => tree.filter((node) => node.props.accessibilityRole === "button");
   rows(income)[0].props.onPress();
   rows(income).at(-1).props.onPress();
+  assert.equal(opened.length, 1);
+  rows(render()[1])[6].props.onPress();
+  income.find((node) => node.props.accessibilityElementsHidden).props.children[5].props.onPress();
+  income.find((node) => node.type === "RNSwitch").props.onValueChange(false);
+  const categories = rows(render()[1]);
+  assert.equal(categories.length, 6);
+  assert.equal(categories[5].props.accessibilityState.expanded, false);
+  categories[5].props.onPress();
+  rows(render()[1])[7].props.onPress();
   expense.find((node) => node.type === "RNSwitch").props.onValueChange(true);
   render()[0]
     .find((node) => node.props.accessibilityElementsHidden)
@@ -447,13 +511,19 @@ test("member bars, rows and the other group open the exact month and member keys
   assert.deepEqual(
     opened.map(([categories, type, range, selected]) => {
       assert.equal(range, dateRange);
-      assert.equal(categories.length, 0);
+      if (categories.length) {
+        assert.equal(selected, undefined);
+        assert.equal(categories[0].label, "수당");
+        return [type, ...categories.map((item) => item.id)];
+      }
       assert.ok(selected.every((item) => item.label === "가족"));
       return [type, ...selected.map((item) => item.key)];
     }),
     [
       ["income", "id:0"],
+      ["income", "id:5"],
       ["income", "id:5", "id:6"],
+      ["income", "category:6"],
       ["expense", "id:1"],
     ],
   );

@@ -16,6 +16,20 @@ const scenarios = {
       "src/contexts/AppWindow.ios.tsx",
     ],
   },
+  chart: {
+    roots: [
+      "src/components/chartScreen/ChartSheetContent.tsx",
+      "src/components/chartScreen/ChartMonthPageContent.tsx",
+      "maestro/memberFixtures.ts",
+      "tests/localQa/flows/chart.yaml",
+    ],
+    finalImage: "chart-collapsed.png",
+    steps: "그 외 펼치기 → 분류별 검색 → 분석으로 돌아가기 → 접기",
+    related: [
+      "src/components/monthlyInsights/MonthlyShareBreakdown.tsx",
+      "src/screens/AllEntriesScreen.tsx",
+    ],
+  },
   composer: {
     roots: [
       "src/components/entryComposer/EntryComposer.tsx",

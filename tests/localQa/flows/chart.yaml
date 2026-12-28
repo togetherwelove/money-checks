@@ -1,0 +1,47 @@
+appId: ${QA_APP}
+name: Expand grouped categories and return from each filtered list
+env:
+  OTHER: "그 외.*"
+  FOOD: "식비.*"
+  FRUIT: "과일.*"
+  BAKERY: ".*동네 빵집.*"
+  MARKET: ".*과일 가게.*"
+  BACK: "분석으로 돌아가기"
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "${QA_SCREEN}"
+- scrollUntilVisible:
+    element: "${OTHER}"
+    direction: DOWN
+    centerElement: true
+- assertNotVisible: "${FOOD}"
+- assertNotVisible: "${FRUIT}"
+- tapOn: "${OTHER}"
+- scrollUntilVisible:
+    element: "${FRUIT}"
+    direction: DOWN
+- assertVisible: "${FOOD}"
+- takeScreenshot: chart-expanded
+- tapOn: "${FOOD}"
+- assertVisible: "${BAKERY}"
+- assertNotVisible: "${MARKET}"
+- assertVisible: "[^0-9-]*7,200.*"
+- takeScreenshot: chart-food
+- tapOn: "${BACK}"
+- assertVisible: "${FRUIT}"
+- tapOn: "${FRUIT}"
+- assertVisible: "${MARKET}"
+- assertNotVisible: "${BAKERY}"
+- assertVisible: "[^0-9-]*3,600.*"
+- takeScreenshot: chart-fruit
+- tapOn: "${BACK}"
+- assertVisible: "${FOOD}"
+- assertVisible: "${FRUIT}"
+- takeScreenshot: chart-returned
+- tapOn: "${OTHER}"
+- assertVisible: "${OTHER}"
+- assertNotVisible: "${FOOD}"
+- assertNotVisible: "${FRUIT}"
+- takeScreenshot: chart-collapsed
