@@ -3,17 +3,12 @@ import { createThemeValue } from "../lib/appTheme";
 import { getAppColors } from "./colors";
 import { AllEntriesFilterDesign as Design, AllEntriesFilterUi as Ui } from "./allEntries";
 import { getSettingsGroupStyles, SettingsGroupDesign as Group } from "./settingsGroupStyles";
-import { AppLayout } from "./layout";
+import { AppLayout, SectionLayout } from "./layout";
 export const getAllEntriesFilterStyles = createThemeValue(() =>
   StyleSheet.create({
-    section: { gap: Group.contentGap },
-    heading: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      gap: Group.titleGap,
-    },
-    title: { ...getSettingsGroupStyles().label, fontWeight: "600" },
+    section: SectionLayout.group,
+    heading: SectionLayout.headingRow,
+    title: { ...getSettingsGroupStyles().label, fontWeight: "600", flexShrink: 1 },
     count: { color: getAppColors().mutedText, fontSize: Ui.sectionLabelFontSize },
     options: { flexDirection: "row", flexWrap: "wrap", gap: Group.titleGap },
     typeOptions: { flexDirection: "row", gap: Group.titleGap },

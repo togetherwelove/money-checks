@@ -1,4 +1,5 @@
 import { AppLayout } from "./layout";
+import { LedgerMembersCopy } from "./messages";
 import { AppFontSize } from "./typography";
 import type { LedgerEntryType } from "../types/ledger";
 
@@ -35,15 +36,18 @@ export const AllEntriesFilterCopy = {
   filterLabel: "필터",
   incomeCategorySectionLabel: "수입",
   memberLabel: "구성원",
-  membersLoading: "구성원을 불러오는 중이에요.",
-  membersError: "구성원을 불러오지 못했어요.",
+  allMembers: "전체",
+  myEntries: "내 내역만",
+  memberTarget: "대상 구성원",
+  membersLoading: LedgerMembersCopy.loading,
+  membersError: LedgerMembersCopy.error,
   removeFilterAccessibilitySuffix: "필터 해제",
   resetAccessibilityLabel: "검색어와 전체 내역 필터 초기화",
   resetLabel: "초기화",
   resetDraftLabel: "전체 초기화",
   resetDraftAccessibilityLabel: "기간, 거래 유형, 구성원, 분류 필터 초기화",
-  searchPlaceholder: "내용과 메모 검색",
-  inlineSearchPlaceholder: "검색",
+  searchPlaceholder: "내용·메모·금액 검색",
+  inlineSearchPlaceholder: "내용·메모·금액",
   closeSearch: "검색 닫기",
   clearSearch: "검색어 지우기",
 } as const;

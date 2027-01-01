@@ -86,7 +86,6 @@ test("category tiles highlight only the selection and keep a check for multi-sel
   assert.equal(style(normal).borderWidth, style(selected).borderWidth);
   assert.equal(style(selected).borderColor, colors.primary);
   assert.equal(style(selected).backgroundColor, colors.surfaceStrong);
-  assert.equal(style(tile("manage", false)).borderColor, colors.border);
   assert.equal(checked(selected), false);
   assert.equal(checked(tile("filter", false)), false);
   assert.equal(checked(tile("filter", true)), true);
@@ -96,6 +95,27 @@ const clearButtons = (tree) =>
   tree.filter(
     (node) => node.type === "Pressable" && node.props.accessibilityState?.expanded === undefined,
   );
+
+test("the first new form guides in place while missing fields take priority", () => {
+  const { EntryRegistrationCopy } = load("src/constants/entryRegistration.ts");
+  const { getEntryComposerInvalidField } = load("src/utils/entryComposer.ts");
+  const draft = { type: "expense", amount: "", content: "", note: "", categoryId: "" };
+  const hint = () =>
+    nodes(
+      EntryComposerForm({
+        composer: { draft },
+        showEntryHints: true,
+        invalidField: getEntryComposerInvalidField(draft),
+      }),
+    ).find((n) => n.type === "Categories").props.hint;
+  assert.match(hint(), /금액과 내용/);
+  draft.amount = "12000";
+  assert.equal(hint(), EntryRegistrationCopy.contentRequired);
+  draft.content = "점심";
+  assert.equal(hint(), EntryRegistrationCopy.categoryRequired);
+  draft.categoryId = "food";
+  assert.match(hint(), /체크 버튼/);
+});
 
 test("the entry hint follows the first missing field without prompting before input", () => {
   const { EntryRegistrationCopy } = load("src/constants/entryRegistration.ts");
@@ -233,7 +253,9 @@ test("quick entry keeps the memo card directly below the category when details a
     assert.ok(index >= 0);
     const card = sections[index + 1];
     assert.ok(nodes(card).includes(fields(tree)[2]));
-    assert.equal(sections[index + 2], detailToggle(tree));
+    const details = sections[index + 2];
+    assert.equal(details.props.style.gap, load("src/constants/layout.ts").SectionLayout.titleGap);
+    assert.equal(details.props.children[0], detailToggle(tree));
     return card;
   };
   memoCardBelowCategory(compact);
@@ -257,7 +279,7 @@ test("quick entry keeps the memo card directly below the category when details a
   assert.equal(open.find((node) => node.type === "Details").props.composer, composer);
   const [amount, , note] = fields(open);
   const memoCard = memoCardBelowCategory(open);
-  const sections = open[0].props.children.at(-1);
+  const sections = open[0].props.children.at(-1).props.children.at(-1);
   assert.equal(nodes(sections).includes(note), false);
   assert.equal(sections.type, "Details");
   assert.equal(sections.props.expanded, true);
@@ -285,6 +307,28 @@ test("quick entry keeps the memo card directly below the category when details a
   fields(folded)[2].props.onChangeText(amended);
   detailToggle(folded).props.onPress();
   assert.equal(fields(render())[2].props.value, amended);
+});
+
+test("the recent cash selector stays under content without duplicating itself in details", () => {
+  const draft = { type: "expense", amount: "3000", content: "빵", note: "", categoryId: "food" };
+  for (const expanded of [true, false]) {
+    const tree = nodes(
+      EntryComposerForm({
+        visible: true,
+        composer: { draft },
+        cashShortcut: true,
+        detailsExpanded: expanded,
+      }),
+    );
+    const assets = tree.filter((n) => n.type === "Assets");
+    assert.equal(assets.length, 1);
+    assert.equal(assets[0].props.visible, true);
+    const index = tree.indexOf(assets[0]);
+    assert.ok(
+      index > tree.indexOf(tree.find((n) => n.type === "TextInput" && n.props.value === "빵")),
+    );
+    assert.ok(index < tree.indexOf(tree.find((n) => n.type === "Categories")));
+  }
 });
 
 test("repayment selection opens optional inputs and a blocking asset issue stays visible", () => {
@@ -335,6 +379,40 @@ test("repayment selection opens optional inputs and a blocking asset issue stays
   assert.equal(folded.filter((n) => n.props.accessibilityLabel === "메모").length, 1);
   assert.equal(folded.find((n) => n.type === "Assets").props.visible, false);
   assert.equal(folded.find((n) => n.type === "Details").props.expanded, false);
+});
+
+test("folded details summarize only non-default values and do not repeat the cash shortcut", () => {
+  const draft = {
+    type: "expense",
+    amount: "",
+    content: "",
+    note: "",
+    categoryId: "food",
+    photoAttachments: [],
+    targetMemberId: "self",
+    targetMemberName: "지민",
+    installmentMonths: 1,
+  };
+  const summary = (expanded = false, cashShortcut = false) =>
+    detailToggle(
+      nodes(
+        EntryComposerForm({
+          composer: { draft, userId: "self" },
+          detailsExpanded: expanded,
+          cashShortcut,
+        }),
+      ),
+    ).props.accessibilityValue?.text;
+  assert.equal(summary(), undefined);
+  draft.targetMemberId = "other";
+  draft.installmentMonths = 3;
+  draft.photoAttachments = [{ uri: "file" }];
+  assert.equal(summary(), "3개월 · 지민 · 첨부 1개");
+  assert.equal(summary(true), undefined);
+  draft.installmentMonths = 1;
+  draft.assetLink = { cashAssetId: "checking" };
+  assert.match(summary(), /자산 연동/);
+  assert.doesNotMatch(summary(false, true), /자산 연동/);
 });
 
 test("all fields and expanded details update the same draft", () => {

@@ -274,6 +274,40 @@ test("filter sheet applies the selected transaction type and its categories toge
   h.unmount();
 });
 
+test("quick member filters switch directly between the whole book, my entries and a member", () => {
+  const { h, load } = setup();
+  const { AllEntriesActiveFilters } = load("src/components/allEntries/AllEntriesFilterBar.tsx");
+  const selected = [];
+  const props = {
+    selectedCategoryIds: [],
+    entryTypeFilter: "all",
+    memberKeys: [],
+    quickMembers: [
+      { key: "id:self", label: "내 내역만" },
+      { key: "id:other", label: "지민" },
+    ],
+    onSelectMember: (key) => selected.push(key),
+  };
+  const button = (label) => {
+    const chip = nodes(h.render(() => AllEntriesActiveFilters(props))).find(
+      (n) => n.props.label === label,
+    );
+    return chip.type(chip.props).props;
+  };
+  assert.equal(button("전체").accessibilityState.selected, true);
+  const mine = button("내 내역만");
+  assert.equal(mine.accessibilityLabel, "대상 구성원, 내 내역만");
+  mine.onPress();
+  props.memberKeys = ["id:self"];
+  assert.equal(button("내 내역만").accessibilityState.selected, true);
+  button("지민").onPress();
+  props.memberKeys = ["id:other"];
+  button("지민").onPress();
+  button("전체").onPress();
+  assert.deepEqual(selected, ["id:self", "id:other", null, null]);
+  h.unmount();
+});
+
 test("member filter chips and the draft let users remove one member or reset all", () => {
   const { h, load } = setup();
   const { AllEntriesFilterSheet } = load("src/components/allEntries/AllEntriesFilterSheet.tsx");

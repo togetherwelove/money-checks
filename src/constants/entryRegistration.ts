@@ -5,7 +5,7 @@ export const DailyFirstEntryAdNotice = {
   storageKeyPrefix: "money-checks.ads.daily-first-entry-save.notice.v1",
   title: "내역 등록 광고는 하루 한 번이에요",
   message:
-    "매일 첫 내역이 저장된 후에만 광고가 나올 수 있어요. 광고를 불러오지 못하면 자동으로 건너뛰어요. 광고를 닫아도 저장된 내역은 그대로이고, 오늘은 추가 광고 없이 계속 등록할 수 있어요.",
+    "매일 첫 내역이 저장된 후 입력창을 닫을 때 광고가 나올 수 있어요. ‘저장 후 계속’으로 입력하는 동안에는 광고가 나오지 않아요. 광고를 불러오지 못하면 자동으로 건너뛰고, 광고를 닫아도 저장한 내역은 그대로예요.",
   confirmAction: "알겠어요",
 } as const;
 
@@ -47,6 +47,7 @@ export const EntryRegistrationCopy = {
   notePlaceholder: "메모",
   paymentMethodAccessibilityLabel: "결제 방식 선택",
   paymentMethodLabel: "결제 방식",
+  saveAndContinue: "저장 후 계속",
   saveCreateSuccess: "내역을 등록했어요.",
   saveError: "기록 저장에 실패했어요.",
   saveMigrationError: "DB 마이그레이션 적용이 필요해요.",
@@ -54,6 +55,13 @@ export const EntryRegistrationCopy = {
   targetMemberLabel: "대상 구성원",
   targetMemberPlaceholder: "구성원 선택",
 } as const;
+
+export function buildEntryCreatedMessage(date: string, today: string): string {
+  if (!date || date === today) return EntryRegistrationCopy.saveCreateSuccess;
+  const [year, month, day] = date.split("-");
+  const yearLabel = today.startsWith(`${year}-`) ? "" : `${year}년 `;
+  return `${yearLabel}${Number(month)}월 ${Number(day)}일 ${EntryRegistrationCopy.saveCreateSuccess}`;
+}
 
 export function buildInstallmentPrepaymentConfirmMessage(
   installmentCount: number,

@@ -1,13 +1,61 @@
 <!doctype html>
 <html lang="ko">
-  <body>
-    <h2>알뜰 비밀번호 재설정</h2>
-    <p>앱에 아래 인증 코드를 입력하거나 버튼을 눌러 새 비밀번호를 설정하세요.</p>
-    <p><strong style="font-size: 24px; letter-spacing: 3px">{{ .Token }}</strong></p>
-    <p>
-      <a href="https://money-checks-password-reset.expo.app/password-reset#type=recovery&amp;token_hash={{ .TokenHash }}">비밀번호 재설정하기</a>
-    </p>
-    <p>코드와 링크는 5분 안에 둘 중 하나만 사용할 수 있습니다. 다시 요청했다면 가장 최근 메일을 확인해 주세요.</p>
-    <p>직접 요청하지 않았다면 이 메일을 무시하세요. 코드나 링크를 다른 사람과 공유하지 마세요.</p>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>[알뜰] 비밀번호 재설정 안내</title>
+  <style>
+    :root { color-scheme:light dark; supported-color-schemes:light dark }
+    @media screen and (max-width:520px) {
+      .outer { padding:16px 12px !important }
+      .inner { padding:26px 22px !important }
+      h1 { font-size:23px !important; line-height:32px !important }
+      .code { font-size:30px !important; letter-spacing:4px !important; padding-left:4px !important }
+    }
+    @media screen and (max-width:350px) {
+      .inner { padding:22px 16px !important }
+      h1 { font-size:21px !important }
+      .code { font-size:26px !important; letter-spacing:3px !important; padding-left:3px !important }
+    }
+    @media (prefers-color-scheme:dark) {
+      .page { background:#121816 !important }
+      .card { background:#1b2420 !important }
+      .line { border-color:#3a4941 !important }
+      .tint { background:#1b3026 !important }
+      .text { color:#edf3ef !important }
+      .muted { color:#b0beb6 !important }
+      .brand { color:#8dccb5 !important }
+      .action { background:#8dccb5 !important }
+      .action a { color:#10281f !important }
+    }
+  </style>
+</head>
+<body class="page" style="margin:0;padding:0;background:#f7f8f7;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all" aria-hidden="true">비밀번호 재설정 링크를 보내 드려요. 5분 안에 사용해 주세요.&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="page" bgcolor="#f7f8f7"><tr>
+    <td class="outer" align="center" style="padding:40px 16px">
+      <!--[if mso]><table role="presentation" width="520" align="center"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="card line" bgcolor="#ffffff" style="max-width:520px;border:1px solid #d9dfdc;border-radius:24px;border-collapse:separate;background:#ffffff">
+        <tr><td lang="ko" class="inner text" align="left" style="padding:34px 36px;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',Arial,sans-serif;word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty;color:#1f2a28">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+            <td class="brand" style="color:#235347;font-size:23px;font-weight:800;letter-spacing:-1px">알뜰<span aria-hidden="true" style="color:#c96c50">.</span></td>
+            <td class="muted" align="right" style="font-size:14px;font-weight:600;color:#5f6d68">비밀번호 재설정</td>
+          </tr></table>
+          <h1 style="margin:30px 0 10px;font-size:26px;font-weight:700;line-height:36px;letter-spacing:-0.8px">새 비밀번호를 설정하세요</h1>
+          <p style="margin:0 0 24px;font-size:16px;line-height:26px;letter-spacing:-0.25px;text-wrap:balance">아래 버튼을 눌러 알뜰 앱에서 새 비밀번호를 설정해 주세요. 앱이 열리지 않으면 웹에서 계속할 수 있어요.</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="action" bgcolor="#235347" align="center" style="background:#235347;border-radius:30px;mso-padding-alt:15px 18px">
+      <a href="https://money-checks-password-reset.expo.app/password-reset#type=recovery&amp;token_hash={{ .TokenHash }}" style="display:block;padding:15px 18px;color:#ffffff;font-size:16px;font-weight:700;line-height:24px;text-decoration:none">비밀번호 재설정하기</a>
+    </td></tr></table>
+          <p class="muted" style="text-align:center;margin:12px 0 0;color:#5f6d68;font-size:14px;line-height:22px">5분 안에 한 번만 사용할 수 있어요.</p>
+          <p class="line muted" style="border-top:1px solid #d9dfdc;margin:26px 0 0;padding:18px 0 0;color:#5f6d68;font-size:14px;line-height:22px">
+            이 링크는 공유하지 마세요.<br>직접 요청하지 않았다면 무시해 주세요.
+          </p>
+        </td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td>
+  </tr></table>
+</body>
 </html>

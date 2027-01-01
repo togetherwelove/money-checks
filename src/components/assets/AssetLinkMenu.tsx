@@ -32,7 +32,7 @@ export function AssetLinkMenu({
 }) {
   useAppTheme();
   const selected = options.find((option) => option.id === value);
-  const displayValue = selected?.name ?? (value ? Copy.unavailable : Copy.none);
+  const displayValue = selected?.name ?? (value ? Copy.unavailableShort : Copy.none);
   return (
     <View style={inline ? EntryDetailRowStyle : getAssetStyles().section}>
       <Text
@@ -53,7 +53,10 @@ export function AssetLinkMenu({
         ]}
         onOpenMenu={() => Keyboard.dismiss()}
         onPressAction={({ nativeEvent }) => {
-          if (!disabled) onChange(nativeEvent.event === "none" ? null : nativeEvent.event);
+          if (disabled) return;
+          if (nativeEvent.event === "none") onChange(null);
+          else if (options.some((option) => option.id === nativeEvent.event))
+            onChange(nativeEvent.event);
         }}
       >
         <Pressable

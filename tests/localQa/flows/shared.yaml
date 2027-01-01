@@ -1,0 +1,44 @@
+appId: ${QA_APP}
+name: Shared book member shortcuts filter both entries and totals
+env:
+  MINE: "대상 구성원, 내 내역만.*"
+  OTHER: "대상 구성원, 지민.*"
+  ALL: "대상 구성원, 전체.*"
+  BAKERY: ".*동네 빵집.*"
+  MARKET: ".*과일 가게.*"
+  RESET: "검색어와 전체 내역 필터 초기화"
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "${QA_SCREEN}"
+- extendedWaitUntil:
+    visible: "${MINE}"
+    timeout: 20000
+- hideKeyboard
+- assertVisible: "${BAKERY}"
+- assertVisible: "${MARKET}"
+- tapOn: "${MINE}"
+- assertVisible: "${RESET}"
+- assertVisible: "${BAKERY}"
+- assertNotVisible: "${MARKET}"
+- assertVisible: "[^0-9-]*7,200.*"
+- takeScreenshot: shared-mine
+- tapOn: "${OTHER}"
+- assertVisible: "${MARKET}"
+- assertNotVisible: "${BAKERY}"
+- assertVisible: "[^0-9-]*3,600.*"
+- takeScreenshot: shared-other
+- tapOn: "${OTHER}"
+- assertNotVisible: "${RESET}"
+- assertVisible: "${BAKERY}"
+- assertVisible: "${MARKET}"
+- tapOn: "${MINE}"
+- tapOn: "${ALL}"
+- assertNotVisible: "${RESET}"
+- assertVisible: "${BAKERY}"
+- assertVisible: "${MARKET}"
+- takeScreenshot: shared-restored
+- tapOn: "검색 닫기"
+- assertVisible:
+    id: "${QA_SCREEN}"

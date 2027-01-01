@@ -23,7 +23,7 @@ test("menu and account divide only visible rows, across the full card width", ()
   const dividers = (card) => nodes(card).filter((n) => n.props.style === styles.divider);
   assert.deepEqual(
     cards.map((card) => dividers(card).length),
-    [2, 0, 1, 2],
+    [1, 0, 1, 1],
   );
   const account = renderTree(
     jsx(SettingsGroup, {
@@ -47,12 +47,19 @@ test("menu and account divide only visible rows, across the full card width", ()
   assert.ok(arrows.every((n) => n.props.size === SettingsGroupDesign.chevronSize));
   assert.ok(SettingsGroupDesign.chevronSize < SettingsGroupDesign.iconSize);
   assert.equal(buttons[1].props.ref, tutorialTargets.sharing.ref);
-  assert.equal(buttons[2].props.ref, tutorialTargets.categories.ref);
+  assert.equal(buttons[2].props.ref, undefined);
   assert.equal(buttons[1].props.collapsable, false);
   assert.match(buttons[1].props.accessibilityLabel, /새 알림 있음/);
-  assert.ok(buttons[2].props.accessibilityState.disabled);
-  assert.ok(buttons[2].props.style({ pressed: true }).includes(styles.disabled));
-  assert.ok(!buttons[2].props.style({ pressed: true }).includes(styles.pressed));
+  const disabledMenu = renderTree(
+    SettingsMenuLinks({
+      sections: [{ items: [{ label: "내 계정", targetScreen: "account", disabled: true }] }],
+      onSelect() {},
+    }),
+  );
+  const disabled = nodes(disabledMenu).find((n) => n.type === "Pressable").props;
+  assert.ok(disabled.accessibilityState.disabled);
+  assert.ok(disabled.style({ pressed: true }).includes(styles.disabled));
+  assert.ok(!disabled.style({ pressed: true }).includes(styles.pressed));
   assert.ok(buttons[0].props.style({ pressed: true }).includes(styles.pressed));
   assert.equal(menu.filter((n) => n.props.style === styles.iconSlot).length, buttons.length);
 });
@@ -139,7 +146,14 @@ test("help links and support packages keep the correct roles, enabled state and 
   });
   const { HelpScreen } = load("src/screens/HelpScreen.tsx");
   const { HelpLinkItems, HelpCopy } = load("src/constants/help.ts");
-  const help = nodes(renderTree(HelpScreen({ onOpenFaq: () => actions.push("faq") })));
+  const help = nodes(
+    renderTree(
+      HelpScreen({
+        onOpenFaq: () => actions.push("faq"),
+        onOpenSupport: () => actions.push("support"),
+      }),
+    ),
+  );
   const buttons = help.filter((n) => n.type === "Pressable");
   assert.equal(buttons[0].props.accessibilityRole, "button");
   assert.equal(buttons[1].props.accessibilityRole, "link");
@@ -147,6 +161,10 @@ test("help links and support packages keep the correct roles, enabled state and 
   buttons[1].props.onPress();
   await new Promise(setImmediate);
   assert.deepEqual(actions, ["faq", HelpLinkItems[0].url, HelpCopy.linkError]);
+  const supportRow = buttons.find((button) => button.props.accessibilityLabel === "개발자 후원");
+  assert.equal(supportRow.props.accessibilityRole, "button");
+  supportRow.props.onPress();
+  assert.equal(actions.at(-1), "support");
   const { SupportScreen } = load("src/screens/SupportScreen.tsx");
   const packages = [{ identifier: "support_small", priceLabel: "₩1,000" }];
   const support = nodes(

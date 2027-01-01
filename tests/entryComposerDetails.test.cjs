@@ -68,6 +68,7 @@ function mount(editing = false, onConvert, extra = {}) {
         composer: {
           draft,
           members,
+          ...extra.composer,
           pickPhotos: async () => {},
           update: (field, value) => {
             updates.push([field, value]);
@@ -80,6 +81,41 @@ function mount(editing = false, onConvert, extra = {}) {
   render();
   return { nodes, updates, render, draft, members, load };
 }
+
+test("member failure offers recovery instead of disconnecting the asset and keeps the other fields", () => {
+  const composer = { membersFailed: true, members: [], retryMembers: () => retried++ };
+  let retried = 0;
+  const ui = mount(false, undefined, { composer, children: { type: "Assets", props: {} } });
+  const copy = ui.load("src/constants/messages.ts").LedgerMembersCopy;
+  const has = (type) => ui.nodes.some((node) => node.type === type);
+  const caption = (text) => ui.nodes.some((node) => node.props.children === text);
+  assert.ok(caption(copy.error));
+  assert.ok(has("EntryPhotoAttachmentField") && has("EntryInstallmentSelector"));
+  assert.ok(!has("Assets") && !has("EntryTargetMemberSelector"));
+  ui.nodes.find((node) => node.props.label === copy.retry).props.onPress();
+  assert.equal(retried, 1);
+  Object.assign(composer, { membersFailed: false, membersLoading: true });
+  ui.render();
+  assert.ok(caption(copy.loading) && !has("Assets") && !has("ActionButton"));
+  Object.assign(composer, { membersLoading: false, members: ui.members });
+  ui.render();
+  assert.ok(has("Assets") && has("EntryTargetMemberSelector"));
+  assert.deepEqual(ui.updates, []);
+});
+
+test("a departed member can be explicitly replaced even when only the owner remains", () => {
+  const owner = { userId: "self", displayName: "나" };
+  const ui = mount(false, undefined, { composer: { members: [owner], targetMemberMissing: true } });
+  ui.draft.targetMemberId = "other";
+  ui.render();
+  const copy = ui.load("src/constants/messages.ts").LedgerMembersCopy;
+  assert.ok(ui.nodes.some((node) => node.props.children === copy.selectAgain));
+  const selector = ui.nodes.find((node) => node.type === "EntryTargetMemberSelector");
+  assert.equal(selector.props.selectedMemberId, "other");
+  assert.equal(ui.updates.length, 0);
+  selector.props.onSelectMember(owner);
+  assert.equal(ui.draft.targetMemberId, "self");
+});
 
 test("new entry payment selector opens and changes installment months in the draft", () => {
   const ui = mount();

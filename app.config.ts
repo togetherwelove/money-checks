@@ -127,7 +127,9 @@ const config: ExpoConfig = {
     },
     supportsTablet: true,
   },
+  experiments: { inlineModules: { watchedDirectories: ["app-intents"] } },
   plugins: [
+    "expo-app-intents",
     "@react-native-community/datetimepicker",
     "expo-sqlite",
     "expo-font",

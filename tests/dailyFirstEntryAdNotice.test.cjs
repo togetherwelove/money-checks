@@ -89,9 +89,11 @@ test("the first free home visit shows one notice per account, separate from ad c
   assert.equal(ui.values.size, 0);
   const [notice] = ui.alerts;
   assert.match(notice.title, /하루 한 번/);
-  assert.match(notice.message, /매일 첫 내역이 저장된 후.*광고.*닫아도.*계속 등록/);
+  assert.match(notice.message, /매일 첫 내역이 저장된 후 입력창을 닫을 때.*광고/);
+  assert.match(notice.message, /저장 후 계속.*광고가 나오지 않아요/);
+  assert.match(notice.message, /닫아도 저장한 내역은 그대로/);
   assert.doesNotMatch(notice.message, /끝까지|시청을 완료/);
-  assert.match(notice.message, /자동으로 건너뛰어요/);
+  assert.match(notice.message, /자동으로 건너뛰/);
   assert.equal(notice.buttons.length, 1);
   ui.changeState("background");
   ui.changeState("active");

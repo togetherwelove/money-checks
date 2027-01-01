@@ -8,6 +8,7 @@ import { useWindowDimensions } from "react-native";
 import type { MonthPage } from "../components/monthCalendarPager/monthCalendarPagerUtils";
 import { type CalendarSummaryMode, CalendarSummaryModes } from "../constants/calendarSummary";
 import type { SubscriptionTier } from "../constants/subscription";
+import { CategoryFrequencyConfig } from "../constants/categorySelector";
 import { AppTextScale, resolveTextScale } from "../constants/textLayout";
 import { isLedgerBookEditableWithinPlanLimit } from "../lib/ledgerEditability";
 import { fetchLedgerBreakdown } from "../lib/ledgerEntries";
@@ -280,6 +281,12 @@ export function useLedgerScreenState(
     currentChartMonth,
     errorMessage,
     entries,
+    isCategoryHistoryReady:
+      hasCachedMonth(entryCache, visibleMonth) &&
+      hasCachedMonth(
+        entryCache,
+        addMonths(visibleMonth, CategoryFrequencyConfig.previousMonthOffset),
+      ),
     isBusy: busyTaskCount > 0,
     isLoading: isLoadingBook || isLoadingEntries,
     isLoadingChartEntries:

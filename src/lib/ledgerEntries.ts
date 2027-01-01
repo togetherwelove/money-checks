@@ -296,14 +296,18 @@ export async function fetchLatestLedgerEntry(bookId: string, entryId: string) {
   return day.find((entry) => entry.id === entryId);
 }
 
-export async function fetchFirstLedgerEntryDate(bookId: string): Promise<string | null> {
-  const { data, error } = await supabase
+export async function fetchFirstLedgerEntryDate(
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  let query = supabase
     .from(LEDGER_TABLE)
     .select("occurred_on")
     .eq("book_id", bookId)
     .order("occurred_on", { ascending: true })
-    .limit(1)
-    .maybeSingle<{ occurred_on: string }>();
+    .limit(1);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle<{ occurred_on: string }>();
 
   if (error) {
     throw error;

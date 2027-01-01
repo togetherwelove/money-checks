@@ -104,8 +104,32 @@ test("iOS renders the chain link and refresh symbols in the ChatGPT status row",
   const symbols = nodes(row).filter((node) => node.type === "Symbol");
   assert.deepEqual(
     symbols.map((node) => node.props.name),
-    ["link", "arrow.clockwise"],
+    ["link", "arrow.clockwise", "chevron.right"],
   );
+});
+
+test("detail permissions show the real selection and open only the first-party connection manager", async () => {
+  for (const [canUseAssets, canUseMembers, selection] of [
+    [false, false, "none"],
+    [true, false, "assets"],
+    [false, true, "members"],
+    [true, true, "all"],
+  ]) {
+    const { copy, plugin, has, button, actions } = sheet({
+      status: "connected",
+      bookName: "가계부",
+      canWrite: true,
+      canManage: false,
+      canUseAssets,
+      canUseMembers,
+    });
+    assert.ok(has(copy.detailAccess[selection]));
+    button(copy.manageDetails).props.onPress();
+    await tick();
+    assert.deepEqual(actions, [plugin.manageUrl]);
+  }
+  const free = sheet({ status: "free" });
+  assert.equal(free.button(free.copy.manageDetails), undefined);
 });
 
 test("free preview returns to Plus and never starts OAuth or copies a prompt", () => {

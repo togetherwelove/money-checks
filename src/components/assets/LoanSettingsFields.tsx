@@ -28,7 +28,9 @@ export function LoanSettingsFields({
   const { portfolio, error, retry } = useAssetLinkOptions(bookId);
   return (
     <View style={getAssetStyles().section}>
-      <Text style={getAssetStyles().title}>{Copy.settings}</Text>
+      <Text accessibilityRole="header" style={getAssetStyles().title}>
+        {Copy.settings}
+      </Text>
       <Text style={getAssetStyles().label}>{Copy.paymentQuestion}</Text>
       <View style={getAssetStyles().wrap}>
         {LoanRepaymentMethods.map((method) => (

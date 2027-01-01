@@ -37,7 +37,14 @@ function setup() {
     errors,
     render: () =>
       state.render(() =>
-        useAllEntriesMembers(props.bookId, "self", props.visible, props.report, props.selectedKeys),
+        useAllEntriesMembers(
+          props.bookId,
+          "self",
+          props.visible,
+          props.report,
+          props.selectedKeys,
+          props.preloaded,
+        ),
       ),
     unmount: state.unmount,
   };
@@ -91,6 +98,63 @@ test("opening filters loads current members, preserves historical selections and
     "현재 이름 (본인)",
   );
   assert.ok(updated.members.some((member) => member.key === "id:other"));
+  ui.unmount();
+});
+
+test("shared books reuse the active roster, pin self first and preserve multi-select or former-member chips", () => {
+  const ui = setup();
+  ui.props.preloaded = [{ userId: "self", displayName: "가족" }];
+  assert.equal(ui.render().shortcuts, undefined);
+  ui.props.preloaded = [
+    { userId: "other", displayName: "가족" },
+    { userId: "self", displayName: "가족" },
+  ];
+  assert.deepEqual(
+    Array.from(ui.render().shortcuts, ({ key, label }) => [key, label]),
+    [
+      ["id:self", "내 내역만"],
+      ["id:other", "가족"],
+    ],
+  );
+  ui.props.selectedKeys = ["id:other"];
+  assert.equal(ui.render().shortcuts.length, 2);
+  ui.props.selectedKeys = ["id:other", "id:self"];
+  assert.equal(ui.render().shortcuts, undefined);
+  ui.props.selectedKeys = ["name:탈퇴한 구성원"];
+  assert.equal(ui.render().shortcuts, undefined);
+  assert.equal(ui.requests.length, 0);
+  ui.unmount();
+});
+
+test("a shortcut remains removable when the first full lookup fails or no longer returns the chosen member", async () => {
+  const ui = setup();
+  ui.props.preloaded = [
+    { userId: "self", displayName: "나" },
+    { userId: "other", displayName: "지민" },
+  ];
+  const selected = ui.render().shortcuts[1];
+  ui.props.selectedKeys = [selected.key];
+  ui.props.visible = true;
+  const loading = ui.render();
+  assert.ok(loading.members.some((member) => member.key === selected.key));
+  ui.requests[0].resolve({ error: Error("offline") });
+  await settle();
+  const failed = ui.render();
+  assert.equal(failed.status, "failed");
+  assert.ok(failed.members.some((member) => member.key === selected.key));
+  failed.retry();
+  ui.render();
+  ui.requests[1].resolve({ data: [profile("self", "나"), profile("new", "영수")] });
+  await settle();
+  const ready = ui.render();
+  assert.equal(ready.shortcuts, undefined);
+  assert.equal(ready.members.find((member) => member.key === selected.key)?.label, selected.label);
+  ui.props.visible = false;
+  ui.props.selectedKeys = [];
+  assert.deepEqual(
+    Array.from(ui.render().shortcuts, ({ key }) => key),
+    ["id:self", "id:new"],
+  );
   ui.unmount();
 });
 

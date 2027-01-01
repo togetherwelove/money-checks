@@ -1,3 +1,4 @@
+import { arrayMoveImmutable } from "array-move";
 import { ONE_TIME_INSTALLMENT_MONTHS } from "../utils/ledgerEntries";
 import { FrequentEntryConfig } from "../constants/frequentEntries";
 import type { LedgerEntry } from "../types/ledger";
@@ -61,6 +62,22 @@ export function addFrequentEntry(
   };
   storage.setItem(storageKey(userId, bookId), JSON.stringify([...items, item]));
   return true;
+}
+
+export function moveFrequentEntry(
+  storage: AppStorage,
+  userId: string,
+  bookId: string,
+  id: string,
+  targetId: string,
+): FrequentEntry[] {
+  const items = readFrequentEntries(storage, userId, bookId);
+  const from = items.findIndex((entry) => entry.id === id);
+  const to = items.findIndex((entry) => entry.id === targetId);
+  if (from < 0 || to < 0 || from === to) return items;
+  const ordered = arrayMoveImmutable(items, from, to);
+  storage.setItem(storageKey(userId, bookId), JSON.stringify(ordered));
+  return ordered;
 }
 
 export function removeFrequentEntry(

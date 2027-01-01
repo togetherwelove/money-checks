@@ -38,10 +38,31 @@ test("editable content is scoped, scheduled and read-only from the app", async (
   await db.exec(
     "update app_guides set body='미리보기 전용 문구' where environment='preview' and item_key='create-entry'",
   );
-  const refreshGuides = new TextDecoder("utf-8", { fatal: true }).decode(
-    readFileSync(join(__dirname, "../supabase/migrations/202612270004_refresh_ledger_guides.sql")),
-  );
+  const refreshGuides = [
+    "202612270004_refresh_ledger_guides",
+    "202612290003_ledger_search_guide",
+    "202612310001_password_reset_faq",
+    "202612310002_sync_app_faq",
+  ]
+    .map((name) =>
+      new TextDecoder("utf-8", { fatal: true }).decode(
+        readFileSync(join(__dirname, "../supabase/migrations", name + ".sql")),
+      ),
+    )
+    .join("\n");
   const previewBeforeRefresh = await read("preview");
+  await db.exec(`
+    begin;
+    update app_guides set body='직접 수정한 답변'
+      where environment='production' and kind='faq' and item_key='create-entry';
+    insert into app_guides (environment,kind,section,item_key,title,body,enabled)
+      values ('production','faq','assets','asset-link','숨긴 질문','보관한 답변',false);
+  `);
+  await db.exec(refreshGuides);
+  const custom = (await read()).guides;
+  assert.equal(custom.find((row) => row.item_key === "create-entry").body, "직접 수정한 답변");
+  assert.equal(custom.find((row) => row.item_key === "asset-link").enabled, false);
+  await db.exec("rollback");
   await db.exec(refreshGuides);
   const original = await read();
   assert.notEqual(original.guides_revision, before.guides_revision);
@@ -71,6 +92,9 @@ test("editable content is scoped, scheduled and read-only from the app", async (
   assert.equal(guides.tutorial.size, 17);
   const { ScreenTutorials, TutorialCopy } = load("src/constants/screenTutorial.ts");
   assert.equal(guides.tutorial.get("assets.assets").body, ScreenTutorials.assets[0].body);
+  const search = guides.tutorial.get("all-entries.search");
+  assert.equal(search.title, ScreenTutorials["all-entries"][0].title);
+  assert.equal(search.body, ScreenTutorials["all-entries"][0].body);
   assert.equal(guides.tutorial.get("calendar.clipboardEntry").body, TutorialCopy.clipboardEntry);
   assert.deepEqual(guides.chat, offlineGuides.chat);
   const faqCopy = (groups) =>
@@ -78,6 +102,14 @@ test("editable content is scoped, scheduled and read-only from the app", async (
       Array.from(group.items, ({ question, answer }) => [question, answer]),
     );
   assert.deepEqual(faqCopy(guides.faq), faqCopy(offlineGuides.faq));
+  assert.deepEqual(
+    original.guides
+      .filter((row) => row.kind === "faq")
+      .map(({ section, item_key, title, body }) => [section, item_key, title, body]),
+    Array.from(offlineGuides.faq).flatMap(({ id, items }) =>
+      Array.from(items, (item) => [id, item.id, item.question, item.answer]),
+    ),
+  );
   assert.equal((await read("production", "ios", "1.2.9", original.guides_revision)).guides, null);
   assert.equal(await read("invalid"), null);
   assert.equal(await read("production", "web"), null);
@@ -179,4 +211,26 @@ test("editable content is scoped, scheduled and read-only from the app", async (
     }
     await db.exec("reset role");
   }
+
+  const retire = new TextDecoder("utf-8", { fatal: true }).decode(
+    readFileSync(
+      join(__dirname, "../supabase/migrations/202612280001_end_chatgpt_launch_popup.sql"),
+    ),
+  );
+  const active = await read();
+  const beforePreview = await read("preview");
+  await db.exec(retire);
+  const retired = await read();
+  const expected = active.campaigns.filter(
+    (item) => !(item.placement === "launch_popup" && item.campaign_id === "chatgpt-plugin"),
+  );
+  assert.equal(expected.length, active.campaigns.length - 1);
+  assert.notEqual(active.revision, retired.revision);
+  assert.deepEqual(retired.campaigns, expected);
+  assert.deepEqual(retired.ads, active.ads);
+  assert.equal(retired.guides_revision, active.guides_revision);
+  assert.equal((await read("preview")).revision, beforePreview.revision);
+  assert.deepEqual((await read("production", "android")).campaigns, expected);
+  await db.exec(retire);
+  assert.deepEqual((await read()).campaigns, expected);
 });

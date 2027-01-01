@@ -1,14 +1,31 @@
 appId: ${QA_APP}
-name: Entry type, category and member selection
+name: Entry, member retry, target selection and save-and-continue
 env:
   CATEGORY: "식비"
+  SORT: "자동 정렬"
   EXPENSE: "지출"
   INCOME: "수입"
   AMOUNT: "금액"
+  CONTENT: "내용"
+  RETRY: "구성원 다시 불러오기"
+  SAMPLE_ASSET: "생활비 통장"
+  OTHER_ASSET: "저축 통장"
+  CLEAR_AMOUNT: "금액 지우기"
+  CONTINUE: "저장 후 계속"
   AMOUNT_HINT: "금액을 입력해 주세요"
   CONTENT_HINT: "내용을 입력해 주세요"
   MEMBER: "대상 구성원"
   DETAILS: "추가 정보"
+  FREQUENT: "자주 쓰는 내역"
+  ADD_RECENT: "최근 내역에서 추가"
+  SAMPLE_RECENT: "동네 빵집.*자주 쓰는 내역에 추가"
+  SAMPLE_SAVED: "동네 빵집.*불러오기"
+  SECOND_RECENT: "과일 가게.*자주 쓰는 내역에 추가"
+  SECOND_SAVED: "과일 가게.*불러오기"
+  MOVE_SAVED: "순서 변경.*동네 빵집.*"
+  REMOVE_SAVED: "자주 쓰는 내역에서 삭제.*동네 빵집.*"
+  KEEP_AMOUNT: "입력한 금액 유지"
+  NEW_AMOUNT: "금액 새로 입력"
   REGULAR_NAME: "지민"
   LONG_NAME: "생활비를 함께.*"
 ---
@@ -17,11 +34,12 @@ env:
 - tapOn:
     id: "${QA_SCREEN}"
 - extendedWaitUntil:
-    visible: "지출과 수입을 구분해요"
+    visible: "${AMOUNT}"
     timeout: 20000
-- takeScreenshot: composer-tutorial
-- tapOn: "건너뛰기"
-- hideKeyboard
+- assertNotVisible: "건너뛰기"
+- inputText: "1"
+- assertVisible: "${CLEAR_AMOUNT}"
+- tapOn: "${CLEAR_AMOUNT}"
 - assertVisible: "분류"
 - tapOn: "${CATEGORY}"
 - tapOn: "${EXPENSE}"
@@ -31,15 +49,111 @@ env:
 - hideKeyboard
 - assertVisible: "${CONTENT_HINT}"
 - takeScreenshot: composer-selected
+- tapOn:
+    text: "${SORT}"
+    checked: false
+- assertVisible:
+    text: "${SORT}"
+    checked: true
+- assertVisible: "12,000"
+- takeScreenshot: composer-sorted
+- tapOn: "${FREQUENT}"
+- assertVisible: "내역 선택"
+- assertVisible: "${ADD_RECENT}"
+- assertVisible: "${SAMPLE_RECENT}"
+- takeScreenshot: recent-picker
+- tapOn: "${SAMPLE_RECENT}"
+- assertVisible: "${SAMPLE_SAVED}"
+- assertNotVisible: "${SAMPLE_RECENT}"
+- assertVisible: "${SECOND_RECENT}"
+- assertVisible: "${MOVE_SAVED}"
+- assertNotVisible: "${REMOVE_SAVED}"
+- takeScreenshot: frequent-combined
+- tapOn: "${SECOND_RECENT}"
+- assertVisible:
+    text: "${SECOND_SAVED}"
+    below: "${SAMPLE_SAVED}"
+- swipe:
+    from:
+      text: "${MOVE_SAVED}"
+    direction: DOWN
+    duration: 700
+- assertVisible:
+    text: "${SAMPLE_SAVED}"
+    below: "${SECOND_SAVED}"
+- takeScreenshot: frequent-moved
+- back
+- assertVisible: "12,000"
+- tapOn: "${FREQUENT}"
+- assertVisible:
+    text: "${SAMPLE_SAVED}"
+    below: "${SECOND_SAVED}"
+- swipe:
+    from:
+      text: "${MOVE_SAVED}"
+    direction: UP
+    duration: 700
+- assertVisible:
+    text: "${SAMPLE_SAVED}"
+    above: "${SECOND_SAVED}"
+- longPressOn: "${SAMPLE_SAVED}"
+- assertVisible: "${REMOVE_SAVED}"
+- assertVisible: "순서 변경.*과일 가게.*"
+- assertNotVisible: "${MOVE_SAVED}"
+- takeScreenshot: frequent-trash
+- tapOn: "${REMOVE_SAVED}"
+- assertVisible: "가계부.*원본.*그대로 남아요."
+- takeScreenshot: frequent-confirm
+- tapOn: "취소"
+- assertVisible: "${MOVE_SAVED}"
+- assertVisible: "${SAMPLE_SAVED}"
+- longPressOn: "${MOVE_SAVED}"
+- assertVisible: "${REMOVE_SAVED}"
+- tapOn: "${REMOVE_SAVED}"
+- tapOn: "삭제"
+- assertVisible: "${SECOND_SAVED}"
+- assertVisible: "${SAMPLE_RECENT}"
+- assertNotVisible: "${SAMPLE_SAVED}"
+- tapOn: "${SAMPLE_RECENT}"
+- assertVisible: "${SAMPLE_SAVED}"
+- back
+- assertVisible: "12,000"
+- assertVisible: "${CONTENT_HINT}"
+- tapOn: "${FREQUENT}"
+- tapOn: "${KEEP_AMOUNT}"
+- assertVisible:
+    text: "${KEEP_AMOUNT}"
+    checked: true
+- tapOn: "${SAMPLE_SAVED}"
+- tapOn: "기존 입력 유지"
+- assertVisible: "12,000"
 - tapOn: "${INCOME}"
 - assertNotVisible: "${CATEGORY}"
+- tapOn:
+    text: "${SORT}"
+    checked: true
 - tapOn: "${EXPENSE}"
+- assertVisible:
+    text: "${SORT}"
+    checked: false
 - assertVisible: "${CATEGORY}"
 - assertNotVisible: "${AMOUNT_HINT}"
+- tapOn: "${CATEGORY}"
+- tapOn: "${CONTENT}"
+- inputText: "Lunch"
+- hideKeyboard
 - scrollUntilVisible:
     element: "${DETAILS}"
     direction: DOWN
 - tapOn: "${DETAILS}"
+- scroll
+- scrollUntilVisible:
+    element: "${RETRY}"
+    direction: DOWN
+- assertVisible: "구성원을 불러오지 못했어요.*"
+- assertNotVisible: "${MEMBER}.*"
+- takeScreenshot: member-retry
+- tapOn: "${RETRY}"
 - scrollUntilVisible:
     element: "사진"
     direction: DOWN
@@ -47,6 +161,15 @@ env:
 - assertVisible: "결제 방식.*"
 - assertVisible: "${MEMBER}.*"
 - takeScreenshot: member-short
+- tapOn: "출금 자산, .*"
+- tapOn: "${SAMPLE_ASSET}"
+- assertVisible: "출금 자산, 생활비 통장.*"
+- tapOn: "출금 자산, 생활비 통장.*"
+- tapOn: "연결 안 함"
+- assertVisible: "출금 자산, 연결 안 함.*"
+- tapOn: "출금 자산, 연결 안 함.*"
+- tapOn: "${SAMPLE_ASSET}"
+- assertVisible: "출금 자산, 생활비 통장.*"
 - tapOn: "대상 구성원, .*"
 - tapOn: "${REGULAR_NAME}"
 - assertVisible: "대상 구성원, 지민.*"
@@ -55,3 +178,79 @@ env:
 - tapOn: "${LONG_NAME}"
 - assertVisible: "대상 구성원, 생활비를 함께.*"
 - takeScreenshot: member-long
+- scroll
+- scrollUntilVisible:
+    element: "${CONTINUE}"
+    direction: DOWN
+- assertVisible:
+    text: "${CONTINUE}"
+    enabled: true
+- takeScreenshot: ready-to-continue
+- tapOn: "${CONTINUE}"
+- extendedWaitUntil:
+    visible: "${AMOUNT}"
+    timeout: 10000
+- assertNotVisible: "${CLEAR_AMOUNT}"
+- assertNotVisible: "내용 지우기"
+- takeScreenshot: continued-empty
+# The next amount must accept input without tapping the field again.
+- inputText: "5400"
+- assertVisible: "${CLEAR_AMOUNT}"
+- assertNotVisible: "내용 지우기"
+- assertVisible: "최근 출금 자산, 생활비 통장.*"
+- takeScreenshot: continued-amount
+- tapOn: "최근 출금 자산, 생활비 통장.*"
+- tapOn: "${OTHER_ASSET}"
+- assertVisible: "출금 자산, 저축 통장.*"
+- assertVisible: "5,400"
+- tapOn: "출금 자산, 저축 통장.*"
+- tapOn: "연결 안 함"
+- assertVisible: "출금 자산, 연결 안 함.*"
+- tapOn: "${CLEAR_AMOUNT}"
+- scrollUntilVisible:
+    element: "${DETAILS}"
+    direction: DOWN
+- tapOn: "${DETAILS}"
+- scrollUntilVisible:
+    element: "대상 구성원, 나.*"
+    direction: DOWN
+- assertVisible: "대상 구성원, 나.*"
+- tapOn: "입력창 닫기"
+- assertVisible:
+    id: "${QA_SCREEN}"
+- tapOn:
+    id: "${QA_SCREEN}"
+- extendedWaitUntil:
+    visible: "${AMOUNT}"
+    timeout: 10000
+- tapOn: "${FREQUENT}"
+- assertVisible:
+    text: "${NEW_AMOUNT}"
+    checked: false
+- tapOn: "${SAMPLE_SAVED}"
+- assertVisible: "7,200"
+- assertVisible: "동네 빵집"
+- assertVisible:
+    text: "${CATEGORY}"
+    selected: true
+- assertNotVisible: "분류를 선택해 주세요"
+- takeScreenshot: frequent-loaded
+- tapOn: "${CLEAR_AMOUNT}"
+- tapOn: "${FREQUENT}"
+- tapOn: "${NEW_AMOUNT}"
+- tapOn: "${SAMPLE_SAVED}"
+- tapOn: "복제"
+- assertVisible: "${AMOUNT}"
+# A blank amount must regain focus after the picker and confirmation close.
+- inputText: "9100"
+- assertVisible: "9,100"
+- tapOn: "${FREQUENT}"
+- tapOn: "${KEEP_AMOUNT}"
+- tapOn: "${SAMPLE_SAVED}"
+- tapOn: "복제"
+- assertVisible: "9,100"
+- assertVisible: "동네 빵집"
+- tapOn: "입력창 닫기"
+- tapOn: "폐기"
+- assertVisible:
+    id: "${QA_SCREEN}"

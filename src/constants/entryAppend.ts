@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { HeaderActionUi } from "./headerActions";
 import { AppLayout } from "./layout";
 
@@ -5,6 +6,7 @@ export type EntryAppendAction = {
   selectedDate: string;
   disabled: boolean;
   hintLabel?: string;
+  firstEntryHint?: ReactNode;
   onAdd: () => void;
 };
 
@@ -13,6 +15,7 @@ export const EntryAppendUi = {
   paddingStart: AppLayout.screenPadding + AppLayout.compactGap,
   paddingEnd: AppLayout.screenPadding * 2,
   compactPadding: AppLayout.listItemGap,
+  hintMaxWidth: "90%",
   previewHeight: 64,
   previewRadius: 16,
   minimumListHeight: 52,

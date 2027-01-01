@@ -4,7 +4,6 @@ const sdk = require("@supabase/supabase-js");
 const { hooks, modules } = require("./annualReportHelpers.cjs");
 
 const email = "member@example.test";
-const token = "01234567";
 const password = "Password42";
 const link = { tokenHash: "mock-recovery-hash" };
 const apiUrl = "https://auth.example.test";
@@ -79,11 +78,11 @@ const offline = { status: 503, error: { message: "unavailable" } };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("recovery uses the existing SDK endpoints and never signs the ledger in", async (t) => {
-  const { calls, render, supabase, completions, load } = setup(t);
+  const { calls, render, supabase, completions, load, options, copy } = setup(t);
   assert.equal(render().step, "request");
   const form = render();
   await Promise.all([form.send(), form.send()]);
-  assert.equal(render().step, "code");
+  assert.equal(render().step, "sent");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.email, email);
   assert.equal(calls[0].body.gotrue_meta_security.captcha_token, "test-captcha");
@@ -94,13 +93,16 @@ test("recovery uses the existing SDK endpoints and never signs the ledger in", a
   assert.ok(render().remaining > 0);
   await render().send();
   assert.equal(calls.length, 1);
-  render().changeToken(token);
-  await render().verifyCode();
+  assert.doesNotMatch(copy.requestSubtitle + copy.sentSubtitle, /코드|자리/);
+  assert.match(copy.sentSubtitle, /비밀번호 재설정하기/);
+  options.link = link;
+  render();
+  await settle();
   assert.equal(render().step, "password");
-  assert.equal(render().token, "");
   assert.equal(calls[1].body.type, "recovery");
-  assert.equal(calls[1].body.email, email);
-  assert.equal(calls[1].body.token, token);
+  assert.equal(calls[1].body.token_hash, link.tokenHash);
+  assert.equal(calls[1].body.token, undefined);
+  assert.equal(calls[1].body.email, undefined);
   assert.equal((await supabase.auth.getSession()).data.session, null);
   await render().update("short");
   assert.equal(calls.length, 2);
@@ -115,11 +117,10 @@ test("recovery uses the existing SDK endpoints and never signs the ledger in", a
   assert.equal(calls[3].url.searchParams.get("scope"), "global");
 });
 
-test("a mail link from the code screen verifies once and retries only the failed password update", async (t) => {
+test("a mail link from the waiting screen verifies once and retries only the failed password update", async (t) => {
   const { calls, render, options, completions } = setup(t, { user: [offline] });
   await render().send();
-  render().changeToken("012");
-  assert.equal(render().token, "012");
+  assert.equal(render().email, email);
   options.link = link;
   render();
   await settle();
@@ -151,17 +152,16 @@ test("an expired or already-used link allows a new request, never an update", as
     ["verify"],
   );
   await render().send();
-  assert.equal(render().step, "code");
+  assert.equal(render().step, "sent");
 });
 
-test("malformed email, address-specific errors, invalid code and a retryable outage", async (t) => {
+test("malformed email, a retryable outage and a private response for unknown accounts", async (t) => {
   const refused = {
     status: 400,
     error: { code: "user_not_found", message: "private backend message" },
   };
   const { render, calls, copy } = setup(t, {
     recover: [offline, refused],
-    verify: [expired, offline],
   });
   render().changeEmail("invalid@");
   await render().send();
@@ -171,17 +171,14 @@ test("malformed email, address-specific errors, invalid code and a retryable out
   await render().send();
   assert.equal(render().status.retry, "send");
   await render().send();
-  assert.equal(render().step, "code");
+  assert.equal(render().step, "sent");
   assert.equal(render().status, null);
-  render().changeToken(token);
-  await render().verifyCode();
-  assert.equal(render().status.message, copy.invalidCode);
-  assert.equal(render().step, "code");
-  await render().verifyCode();
-  assert.equal(render().status.retry, "code");
-  assert.equal(render().token, token);
-  await render().verifyCode();
-  assert.equal(render().step, "password");
+  assert.equal(render().email, email);
+  assert.ok(render().remaining > 0);
+  render().editEmail();
+  assert.equal(render().step, "request");
+  await render().send();
+  assert.equal(calls.length, 2);
 });
 
 test("link verification retries after an outage and cancellation revokes only that session", async (t) => {
@@ -212,7 +209,7 @@ test("throttling survives returning to the request form and expires using elapse
   t.mock.method(Date, "now", () => later);
   await render().send();
   assert.equal(calls.length, 2);
-  assert.equal(render().step, "code");
+  assert.equal(render().step, "sent");
 });
 
 test("a failed sign-out after the change is retried without changing the password twice", async (t) => {
@@ -232,16 +229,27 @@ test("a failed sign-out after the change is retried without changing the passwor
   assert.equal(calls.filter((call) => call.endpoint === "user").length, 1);
 });
 
-test("a link received after code verification does not replace a verified session", async (t) => {
+test("a second link cannot replace an already verified account during password entry", async (t) => {
   const { calls, options, render } = setup(t);
-  await render().send();
-  render().changeToken(token);
-  await render().verifyCode();
   options.link = link;
   render();
   await settle();
   assert.equal(render().step, "password");
+  options.link = { tokenHash: "another-account" };
+  render();
+  await settle();
+  assert.equal(render().step, "password");
   assert.equal(calls.filter((call) => call.endpoint === "verify").length, 1);
+});
+
+test("a link without a proof requests a fresh mail without a network call", async (t) => {
+  const { render, options, calls, copy } = setup(t);
+  options.link = { tokenHash: null };
+  render();
+  await settle();
+  assert.equal(render().step, "request");
+  assert.equal(render().status.message, copy.expired);
+  assert.equal(calls.length, 0);
 });
 
 test("an expired verified session is discarded before a fresh recovery request", async (t) => {

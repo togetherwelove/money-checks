@@ -27,11 +27,27 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
   let refIndex = 0;
   let stateIndex = 0;
   const jsx = (type, props) => ({ type, props });
+  let requestNumber = 0;
   const mocks = {
+    "../../lib/nativeToast": { showNativeToast: (message) => props.onToast?.(message) },
+    "../lib/entryComposerDraftStorage": props.storage ?? {
+      persistEntryComposerDraft() {},
+      clearEntryComposerDraft() {},
+    },
+    "expo-crypto": { randomUUID: () => `mock-id-${++requestNumber}` },
     "./EntryComposerSheet": { EntryComposerSheet: "Sheet" },
     "./EntryComposerHeader": { EntryComposerHeader: "Header" },
     "./EntryComposerPanel": { EntryComposerPanel: "Panel" },
     "../ActionButton": { ActionButton: "ActionButton" },
+    "../../hooks/useAssetLinkOptions": {
+      useAssetLinkOptions: () =>
+        props.assetOptions ?? {
+          loading: false,
+          error: false,
+          portfolio: { assets: [{ id: "cash", kind: "cash" }] },
+          retry() {},
+        },
+    },
     "../../hooks/useLedgerCategories": {
       useLedgerCategories: () =>
         props.categories ?? [{ id: "food", label: "Food", type: "expense" }],
@@ -74,16 +90,22 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
         update() {},
         recentCashAssetId: props.recentCashAssetId,
         members: props.members ?? [{ userId: "self", displayName: "Me" }],
+        targetMemberMissing: props.targetMemberMissing ?? false,
+        membersLoading: props.membersLoading ?? false,
+        membersFailed: props.membersFailed ?? false,
         setDraft: (value) => {
           draft = typeof value === "function" ? value(draft) : value;
           writes.push(draft);
         },
-        reset() {
+        reset(_rememberAsset, next) {
           resets++;
-          draft = load(path.join(__dirname, "../src/utils/ledgerEntries.ts")).createDraft(
-            props.selectedDate ?? "2026-10-24",
-            "self",
-          );
+          draft = {
+            ...load(path.join(__dirname, "../src/utils/ledgerEntries.ts")).createDraft(
+              props.selectedDate ?? "2026-10-24",
+              "self",
+            ),
+            ...next,
+          };
         },
       }),
     },
@@ -96,6 +118,9 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
     }).outputText;
     vm.runInNewContext(source, {
       exports,
+      Date,
+      requestAnimationFrame: props.requestFrame ?? ((callback) => callback()),
+      cancelAnimationFrame: props.cancelFrame ?? (() => {}),
       require: (name) => {
         const themeMock = getThemeTestMock(name);
         if (themeMock) return themeMock;
@@ -107,6 +132,8 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
           name.endsWith(".json") ||
           name.includes("/utils/") ||
           name === "./recoverEntryEdit" ||
+          name === "../../lib/payments/paymentDraft" ||
+          name === "../../hooks/useEntryDraftPersistence" ||
           name === "../../lib/tutorialTargets" ||
           name === "./amount" ||
           name === "./currency" ||
@@ -182,9 +209,84 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
   };
 }
 
+test("payment import persists before opening, never auto-saves or overwrites a busy composer", () => {
+  const writes = [];
+  const payment = { id: "notice", content: "동네카페", amount: 8500, date: "2026-10-23" };
+  const props = {
+    bookId: "book",
+    sheet: { visible: false },
+    recentCashAssetId: "cash",
+    storage: {
+      persistEntryComposerDraft(...args) {
+        writes.push(args[3]);
+      },
+    },
+  };
+  const ui = mountComposer({}, false, props);
+  assert.equal(ui.handle.importPayment(payment, []), true);
+  assert.equal(writes.at(-1).requestId, payment.id);
+  assert.equal(ui.draft.amount, "8500");
+  assert.equal(ui.draft.date, payment.date);
+  assert.equal(ui.draft.assetLink, undefined);
+  assert.equal(ui.saves(), 0);
+  ui.render();
+  assert.equal(ui.handle.importPayment({ ...payment, id: "another" }, []), false);
+  assert.equal(ui.handle.importPayment(payment, []), true);
+  assert.equal(
+    mountComposer({ content: "내 초안" }, false, props).handle.importPayment(payment, []),
+    false,
+  );
+  assert.equal(
+    mountComposer({}, false, { ...props, sheet: { visible: true } }).handle.importPayment(
+      payment,
+      [],
+    ),
+    false,
+  );
+  const full = mountComposer({}, false, {
+    ...props,
+    storage: {
+      persistEntryComposerDraft() {
+        throw Error("full");
+      },
+    },
+  });
+  assert.equal(full.handle.importPayment(payment, []), false);
+  assert.equal(full.draft.content, "");
+});
+
+test("a salary alert opens the income composer and persists its editable draft without saving", () => {
+  const incoming = {
+    id: "salary",
+    type: "income",
+    content: "급여",
+    amount: 3250000,
+    date: "2026-12-30",
+    reviewOnly: true,
+  };
+  let stored;
+  const ui = mountComposer({}, false, {
+    bookId: "book",
+    sheet: { visible: false },
+    categories: [{ type: "income", label: "급여", id: "income-salary" }],
+    storage: {
+      persistEntryComposerDraft(...args) {
+        stored = args[3];
+      },
+    },
+  });
+  assert.equal(ui.handle.importPayment(incoming, []), true);
+  assert.equal(ui.draft.type, "income");
+  assert.equal(ui.draft.categoryId, "income-salary");
+  assert.equal(ui.draft.amount, "3250000");
+  assert.equal(stored.type, "income");
+  assert.equal(stored.requestId, incoming.id);
+  assert.equal(ui.saves(), 0);
+});
+
 const sheetHeader = (ui) => ui.nodes[0].props.header.props;
 const bodySaveButton = (ui) =>
-  ui.nodes.find((node) => node.type === "ActionButton" && /^(등록|저장)/.test(node.props.label));
+  ui.nodes.find((node) => node.type === "ActionButton" && node.props.label === "저장 후 계속");
 const detailsButton = (ui) =>
   ui.nodes.find((node) => node.props.accessibilityLabel === "추가 정보");
 
@@ -206,6 +308,25 @@ const existing = {
   targetMemberId: "other",
   installmentMonths: 3,
 };
+
+test("create confirmation uses the saved date even after clearing the form", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 29, 12) });
+  const messages = [];
+  for (const date of ["2026-12-29", "2026-12-28", "2027-01-01"]) {
+    const ui = mountComposer({ ...imported, date, categoryId: "food" }, false, {
+      onSave: async () => true,
+      onToast: (message) => messages.push(message),
+    });
+    if (date === "2026-12-29") await sheetHeader(ui).onAction();
+    else await bodySaveButton(ui).props.onPress();
+    ui.unmount();
+  }
+  assert.deepEqual(messages, [
+    "내역을 등록했어요.",
+    "12월 28일 내역을 등록했어요.",
+    "2027년 1월 1일 내역을 등록했어요.",
+  ]);
+});
 
 test("duplicate opens review without saving, removes installment and photos, and saves as new", async () => {
   let saved;
@@ -656,22 +777,66 @@ for (const saved of [false, true])
     assert.equal(ui.handle.isSaving(), false);
   });
 
-test("closing a blank entry restores the right disclosure state for the next open", () => {
-  const ui = mountComposer({ assetLink: { cashAssetId: "cash" } }, false, {
+test("a recent asset appears once before categories while extra details stay collapsed", () => {
+  const ui = mountComposer({ assetLink: { cashAssetId: "cash" }, installmentMonths: 1 }, false, {
     recentCashAssetId: "cash",
   });
-  assert.equal(detailsButton(ui).props.accessibilityState.expanded, true);
+  const shortcut = () => ui.nodes.filter((node) => node.props.cashShortcut && node.props.options);
+  assert.equal(shortcut().length, 1);
+  assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
   detailsButton(ui).props.onPress();
   ui.render();
-  assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
-  ui.nodes[0].props.onClose();
-  ui.render();
   assert.equal(detailsButton(ui).props.accessibilityState.expanded, true);
-  ui.draft.assetLink = undefined;
+  assert.equal(shortcut().length, 1);
   ui.nodes[0].props.onClose();
   ui.render();
   assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
   assert.equal(ui.alerts.length, 0);
+  ui.draft.installmentMonths = 3;
+  ui.render();
+  assert.equal(shortcut().length, 0);
+});
+
+test("unverified recent assets block both saves until confirmed or explicitly unlinked", async () => {
+  const options = { loading: true, error: false, portfolio: { assets: [] }, retry() {} };
+  const ui = mountComposer(
+    {
+      type: "expense",
+      amount: "1500",
+      content: "빵",
+      categoryId: "food",
+      installmentMonths: 1,
+      assetLink: { cashAssetId: "cash", requestId: "new" },
+    },
+    false,
+    { recentCashAssetId: "cash", assetOptions: options },
+  );
+  const verifyBlocked = async () => {
+    ui.render();
+    assert.equal(sheetHeader(ui).actionDisabled, true);
+    assert.equal(bodySaveButton(ui).props.disabled, true);
+    await sheetHeader(ui).onAction();
+    await bodySaveButton(ui).props.onPress();
+    assert.equal(ui.saves(), 0);
+  };
+  await verifyBlocked();
+  options.loading = false;
+  options.error = true;
+  await verifyBlocked();
+  options.error = false;
+  await verifyBlocked();
+  const cash = { id: "cash", kind: "cash", deleted_on: "2026-12-13" };
+  options.portfolio.assets.push(cash);
+  await verifyBlocked();
+  cash.deleted_on = null;
+  ui.render();
+  assert.equal(sheetHeader(ui).actionDisabled, false);
+  assert.equal(bodySaveButton(ui).props.disabled, false);
+  options.error = true;
+  ui.draft.assetLink = undefined;
+  ui.render();
+  assert.equal(sheetHeader(ui).actionDisabled, false);
+  assert.equal(bodySaveButton(ui).props.disabled, false);
 });
 
 test("memo-only drafts and edits show the memo without expanding additional details", () => {
@@ -717,7 +882,69 @@ test("a linked account opens details and folding them preserves both account and
   );
 });
 
-test("new entries save only from the sheet header and close on success", async () => {
+test("failed membership checks protect linked drafts without blocking plain self entries", async () => {
+  const plain = { ...imported, categoryId: "food", targetMemberId: "self" };
+  const props = { members: [], membersFailed: true };
+  const normal = mountComposer(plain, false, props);
+  assert.equal(sheetHeader(normal).actionDisabled, false);
+  for (const data of [{ assetLink: { cashAssetId: "cash" } }, { targetMemberId: "other" }]) {
+    const ui = mountComposer({ ...plain, ...data }, false, props);
+    assert.equal(sheetHeader(ui).actionDisabled, true);
+    assert.equal(bodySaveButton(ui).props.disabled, true);
+    await bodySaveButton(ui).props.onPress();
+    await sheetHeader(ui).onAction();
+    assert.equal(ui.saves(), 0);
+    const form = ui.nodes.find((node) => node.type?.name === "EntryComposerForm");
+    assert.equal(form.props.detailsRequired, true);
+  }
+});
+
+test("a local storage failure blocks both save paths before any write", async () => {
+  const ui = mountComposer({ ...imported, categoryId: "food" }, false, {
+    storage: {
+      persistEntryComposerDraft() {
+        throw new Error("storage full");
+      },
+    },
+  });
+  await bodySaveButton(ui).props.onPress();
+  await sheetHeader(ui).onAction();
+  assert.equal(ui.saves(), 0);
+  assert.equal(ui.resets(), 0);
+  assert.equal(ui.draft.content, imported.content);
+  assert.equal(ui.handle.isSaving(), false);
+});
+
+test("a late button press cannot save the previous entry after a successful continue", async () => {
+  const saved = [];
+  const ui = mountComposer({ ...imported, categoryId: "food" }, false, {
+    onSave: async (draft) => {
+      saved.push(draft);
+      return true;
+    },
+  });
+  const header = sheetHeader(ui).onAction;
+  const next = bodySaveButton(ui).props.onPress;
+  await next();
+  await header();
+  ui.render();
+  await next();
+  assert.equal(saved.length, 1);
+  assert.equal(ui.draft.amount, "");
+});
+
+test("a new record cannot be saved for a member who left while the draft was offline", async () => {
+  const ui = mountComposer({ ...imported, categoryId: "food", targetMemberId: "other" }, false, {
+    targetMemberMissing: true,
+  });
+  assert.equal(sheetHeader(ui).actionDisabled, true);
+  assert.equal(bodySaveButton(ui).props.disabled, true);
+  await bodySaveButton(ui).props.onPress();
+  assert.equal(ui.saves(), 0);
+  assert.equal(ui.draft.targetMemberId, "other");
+});
+
+test("the sheet header still saves and closes while the secondary action shares validation", async () => {
   const saved = [];
   let completed = 0;
   const selectedDate = "2026-10-24";
@@ -735,7 +962,9 @@ test("new entries save only from the sheet header and close on success", async (
   assert.equal(saved.length, 0);
   assert.equal(completed, 0);
   assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
-  assert.equal(bodySaveButton(ui), undefined);
+  assert.equal(bodySaveButton(ui).props.disabled, true);
+  await bodySaveButton(ui).props.onPress();
+  assert.equal(saved.length, 0);
   ui.handle.importDraft({ ...imported, categoryId: "food", note: "memo", type: "income" });
   ui.render();
   assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
@@ -743,7 +972,7 @@ test("new entries save only from the sheet header and close on success", async (
     ui.nodes.find((node) => node.props.accessibilityLabel === "메모").props.value,
     "memo",
   );
-  assert.equal(bodySaveButton(ui), undefined);
+  assert.equal(bodySaveButton(ui).props.disabled, false);
   assert.equal(sheetHeader(ui).actionDisabled, false);
   await sheetHeader(ui).onAction();
   ui.render();
@@ -758,6 +987,125 @@ test("new entries save only from the sheet header and close on success", async (
   assert.equal(ui.draft.note, "");
   assert.equal(detailsButton(ui).props.accessibilityState.expanded, false);
   assert.equal(sheetHeader(ui).actionDisabled, true);
+});
+
+test("save and continue keeps the selected date and type but starts a fresh self entry", async () => {
+  const saved = [];
+  let closed = 0;
+  const ui = mountComposer(
+    {
+      ...imported,
+      type: "income",
+      categoryId: "salary",
+      category: "Salary",
+      targetMemberId: "other",
+      installmentMonths: 3,
+      note: "old",
+      photoAttachments: [{ uri: "photo" }],
+    },
+    false,
+    {
+      selectedDate: "2026-10-24",
+      onSave: async (draft) => {
+        saved.push(draft);
+        return true;
+      },
+      onComplete: () => closed++,
+      sheet: { visible: true, onClose: () => closed++ },
+    },
+  );
+  await bodySaveButton(ui).props.onPress();
+  ui.render();
+  assert.equal(saved.length, 1);
+  assert.ok(saved[0].requestId);
+  assert.ok(saved[0].photoAttachments[0].uploadId);
+  assert.equal(closed, 0);
+  assert.equal(ui.draft.targetMemberId, "self");
+  assert.equal(ui.draft.date, imported.date);
+  assert.equal(ui.draft.type, "income");
+  assert.equal(ui.draft.requestId, undefined);
+  assert.equal(ui.draft.installmentMonths, 1);
+  assert.equal(ui.draft.photoAttachments.length, 0);
+  for (const key of ["amount", "content", "category", "categoryId", "note"]) {
+    assert.equal(ui.draft[key], "");
+  }
+  assert.equal(ui.nodes[0].props.requiresCloseConfirmation, false);
+  assert.equal(bodySaveButton(ui).props.disabled, true);
+  Object.assign(ui.draft, { amount: "13500", categoryId: "salary", content: "Second" });
+  ui.render();
+  assert.equal(ui.nodes[0].props.requiresCloseConfirmation, true);
+  await sheetHeader(ui).onAction();
+  assert.equal(closed, 1);
+  assert.equal(saved.length, 2);
+  assert.equal(saved[1].date, saved[0].date);
+  assert.notEqual(saved[1].requestId, saved[0].requestId);
+  assert.equal(ui.draft.date, "2026-10-24");
+  assert.equal(ui.draft.type, "expense");
+});
+
+test("continue after clipboard entry scrolls back to amount and a blank follow-up closes without a discard prompt", async () => {
+  const focus = [];
+  let closed = 0;
+  const ui = mountComposer({}, false, {
+    onSave: async () => true,
+    sheet: { visible: true, onClose: () => closed++ },
+  });
+  const form = ui.nodes.find((node) => node.props.contentInputRef);
+  form.props.inputRef.current = { focus: () => focus.push("amount"), blur() {} };
+  form.props.contentInputRef.current = { focus: () => focus.push("content"), blur() {} };
+  ui.nodes[0].props.scrollRef.current = { scrollTo: ({ y }) => focus.push(y) };
+  ui.handle.importDraft({ ...imported, categoryId: "food" });
+  ui.render();
+  ui.flushEffects();
+  ui.nodes[0].props.onShow(false);
+  assert.deepEqual(focus, ["content"]);
+  await bodySaveButton(ui).props.onPress();
+  ui.render();
+  ui.flushEffects();
+  assert.deepEqual(focus, ["content", 0, "amount"]);
+  ui.nodes[0].props.onClose();
+  assert.equal(ui.alerts.length, 0);
+  assert.equal(closed, 1);
+  assert.equal(ui.draft.date, "2026-10-24");
+});
+
+test("continue and header share an in-flight lock and a failed request keeps the same upload and request IDs", async () => {
+  let resolve;
+  const calls = [];
+  const ui = mountComposer(
+    { ...imported, categoryId: "food", photoAttachments: [{ uri: "photo" }] },
+    false,
+    {
+      onSave: (draft) => {
+        calls.push(draft);
+        return new Promise((done) => {
+          resolve = done;
+        });
+      },
+    },
+  );
+  const saving = bodySaveButton(ui).props.onPress();
+  await bodySaveButton(ui).props.onPress();
+  await sheetHeader(ui).onAction();
+  ui.nodes[0].props.onClose();
+  assert.equal(ui.alerts.length, 0);
+  assert.equal(calls.length, 1);
+  ui.render();
+  assert.equal(bodySaveButton(ui).props.disabled, true);
+  resolve(false);
+  await saving;
+  ui.render();
+  assert.equal(ui.resets(), 0);
+  assert.equal(ui.draft.content, imported.content);
+  assert.ok(ui.draft.requestId);
+  assert.ok(ui.draft.photoAttachments[0].uploadId);
+  const retry = bodySaveButton(ui).props.onPress();
+  resolve(true);
+  await retry;
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].requestId, calls[0].requestId);
+  assert.equal(calls[1].photoAttachments[0].uploadId, calls[0].photoAttachments[0].uploadId);
+  assert.equal(ui.resets(), 1);
 });
 
 test("the sheet header blocks duplicate saves and keeps the draft open for retry on failure", async () => {
@@ -792,6 +1140,31 @@ test("the sheet header blocks duplicate saves and keeps the draft open for retry
   assert.equal(attempts, 2);
   assert.equal(completed, 1);
   assert.equal(ui.resets(), 1);
+});
+
+test("queued input focus waits for the native layout and does not reopen a closed sheet", () => {
+  let frame;
+  let focused = 0;
+  const ui = mountComposer({}, false, {
+    requestFrame: (callback) => {
+      frame = callback;
+      return 1;
+    },
+    cancelFrame: () => {
+      frame = undefined;
+    },
+  });
+  const amount = ui.nodes.find((node) => node.props.inputRef).props.inputRef;
+  amount.current = { focus: () => focused++, blur() {} };
+  ui.nodes[0].props.onShow(false);
+  assert.equal(focused, 0);
+  ui.nodes[0].props.onClose();
+  frame();
+  assert.equal(focused, 0);
+  ui.render();
+  ui.nodes[0].props.onShow(false);
+  ui.unmount();
+  assert.equal(frame, undefined);
 });
 
 test("native sheet focuses the amount after presentation and respects the input lock", () => {

@@ -12,11 +12,13 @@ import {
   resolveLedgerSaveErrorMessage,
   isMissingInstallmentTransactionMigration,
 } from "./lib/ledgerEntryErrors";
-import { fetchLatestLedgerEntry } from "./lib/ledgerEntries";
+import { fetchLatestLedgerEntry, fetchLedgerEntriesSummary } from "./lib/ledgerEntries";
 import { createEntrySaveSideEffects } from "./lib/notifications/entrySaveSideEffects";
 import { useInitialNotificationPermission } from "./hooks/useInitialNotificationPermission";
 import { useAppNotificationRouting } from "./hooks/useAppNotificationRouting";
 import { useManagedAds } from "./hooks/useManagedAds";
+import { usePaymentNotifications } from "./hooks/usePaymentNotifications";
+import { clearPaymentConnection } from "./lib/payments/paymentBridge";
 import { useEntryClipboard } from "./hooks/useEntryClipboard";
 import { useEntryEditRequest } from "./hooks/useEntryEditRequest";
 import { GuestApp } from "./app/GuestApp";
@@ -36,6 +38,7 @@ import { useSheetTransition } from "./hooks/useSheetTransition";
 import { LedgerBooksScreen } from "./screens/LedgerBooksScreen";
 
 import { SignedInStackNavigator } from "./app/SignedInStackNavigator";
+import { useEntryMembers } from "./hooks/useEntryMembers";
 import {
   type SignedInStackScreen,
   type SignedInStackParamList,
@@ -51,6 +54,7 @@ import { StartupErrorScreen } from "./components/StartupErrorScreen";
 import { AnnualReportRangePickerModal } from "./components/annualReport/AnnualReportRangePickerModal";
 import { EntryComposer, type EntryComposerHandle } from "./components/entryComposer/EntryComposer";
 import { ScreenTutorial } from "./components/tutorial/ScreenTutorial";
+import { FirstEntryHint } from "./components/tutorial/FirstEntryHint";
 import { hasSeenTutorial, isTutorialRoute } from "./lib/screenTutorial";
 import { confirmInstallmentPrepayment } from "./components/installmentPrepaymentAlert";
 import { AdInterstitialPlacement } from "./constants/ads";
@@ -146,6 +150,14 @@ export default function App() {
     [campaignSession, settings, session, isLoading],
   );
   const launchNotice = useLaunchNotice(promotions, campaignSession);
+  useEffect(() => {
+    if (isLoading || session || errorMessage) return;
+    try {
+      clearPaymentConnection();
+    } catch {
+      // A later sign-in rechecks ownership before reading any pending notification.
+    }
+  }, [isLoading, session, errorMessage]);
   const previousUserId = useRef<string | null>(null);
   useEffect(() => {
     if (session) setAuthEntry(null);
@@ -233,6 +245,7 @@ export default function App() {
             ) : (
               <ExpenseTextColorProvider>
                 <SignedInApp
+                  key={session.user.id}
                   operations={settings}
                   campaignSession={campaignSession}
                   session={session}
@@ -330,7 +343,7 @@ function SignedInApp({
     handleOpenAdTrackingSettings,
   } = useManagedAds(isFree, subscription.isLoading, operations?.ads);
   const showFirstEntryAd = !!activeAds?.[AdInterstitialPlacement.dailyFirstEntrySave];
-  const supportPackages = useSupportPackages(session.user.id);
+  const supportPackages = useSupportPackages(session.user.id, currentScreen === "support");
   const handleReadOnlyEditBlocked = useCallback(() => {
     showNativeToast(AppMessages.accountPlanReadOnly);
   }, []);
@@ -345,12 +358,12 @@ function SignedInApp({
   const entryComposerRef = useRef<EntryComposerHandle>(null);
   const composerSheet = useSheetTransition(composerKey);
   const isComposerVisible = composerSheet.isOpen;
+  const entryMembers = useEntryMembers(
+    ledgerState.activeBook?.id ?? null,
+    session.user.id,
+    isComposerVisible || currentScreen === "all-entries",
+  );
   const setIsComposerVisible = composerSheet.setOpen;
-  const closeComposer = useCallback(() => {
-    if (entryComposerRef.current?.isSaving()) return;
-    Keyboard.dismiss();
-    setIsComposerVisible(false);
-  }, [setIsComposerVisible]);
   const isLedgerSheetPresented = composerSheet.isPresented || ledgerManagementSheet.isPresented;
   const notificationBadges = useNotificationBadges(session.user.id);
   useLedgerWidgetSync(ledgerState.activeBook?.id ?? null, ledgerState.entries);
@@ -484,39 +497,10 @@ function SignedInApp({
   const headerBadges = useMemo(() => {
     return resolveHeaderBadgeScreens(notificationBadges.snapshot);
   }, [notificationBadges.snapshot]);
-  const menuSections = useMemo(
-    () =>
-      buildAllMenuSections({
-        showAnnualReportDownload: Boolean(annualReport.bookName),
-        hasSharedLedgerNotifications: headerBadges.includes("all-menu"),
-        activeBookName: ledgerState.activeBook?.name,
-        canManageCategories:
-          Boolean(ledgerState.activeBook) && !ledgerState.isReadOnlyDueToPlanLimit,
-      }),
-    [
-      annualReport.bookName,
-      headerBadges,
-      ledgerState.activeBook?.id,
-      ledgerState.activeBook?.name,
-      ledgerState.isReadOnlyDueToPlanLimit,
-      ,
-    ],
-  );
   const badgedLedgerBookIds = useMemo(
     () => resolveBadgedBookIds(notificationBadges.snapshot),
     [notificationBadges.snapshot],
   );
-
-  useAppNotificationRouting({
-    visibleScreen: notificationScreen,
-    ledgerState,
-    notificationBadges,
-    notifications,
-    markEntryNotificationsRead,
-    userId: session.user.id,
-    navigateToStackScreen,
-    returnToCalendarRoot,
-  });
 
   const handleCompleteNicknameOnboarding = async (displayName: string) => {
     try {
@@ -841,6 +825,47 @@ function SignedInApp({
     isFree: showFirstEntryAd,
     ready: calendarReady && canAddEntry && !calendarNotice,
   });
+  const payments = usePaymentNotifications({
+    userId: session.user.id,
+    book: ledgerState.activeBook,
+    entries: ledgerState.entries,
+    canAdd: canAddEntry,
+    ready: canShowGuide && !calendarNotice && !(calendarReady && isEntryAdNoticePending),
+    permissionState: notifications.permissionState,
+    requestNotifications: notifications.requestNotifications,
+    verifyDay: fetchLedgerEntriesSummary,
+    quickDraft: (payment) =>
+      ledgerState.errorMessage
+        ? undefined
+        : entryComposerRef.current?.quickPaymentDraft(payment, ledgerState.entries),
+    saveDraft: handleSaveEntry,
+    openDraft: (payment) => {
+      if (!entryComposerRef.current?.importPayment(payment, ledgerState.entries)) return false;
+      setIsComposerVisible(true);
+      return true;
+    },
+  });
+  useAppNotificationRouting({
+    visibleScreen: notificationScreen,
+    ledgerState,
+    notificationBadges,
+    notifications,
+    markEntryNotificationsRead,
+    userId: session.user.id,
+    navigateToStackScreen,
+    returnToCalendarRoot,
+    onPaymentTap: payments.onPaymentTap,
+  });
+
+  const menuSections = useMemo(
+    () =>
+      buildAllMenuSections({
+        showAnnualReportDownload: Boolean(annualReport.bookName),
+        hasSharedLedgerNotifications: headerBadges.includes("all-menu"),
+        showPayments: payments.visible,
+      }),
+    [annualReport.bookName, headerBadges, payments.visible],
+  );
   const showTutorial =
     canShowGuide &&
     !calendarNotice &&
@@ -857,6 +882,8 @@ function SignedInApp({
     presentAd,
     isReady: showFirstEntryAd && !isEntryAdNoticePending && !ledgerManagementSheet.isPresented,
   });
+
+  const closeComposer = () => composerSheet.closeAfterDismiss(showEntryAdAfterDismiss);
 
   useResumeGuestEntry({
     date: guestEntryDate,
@@ -935,6 +962,7 @@ function SignedInApp({
                   ref={navigationRef}
                 >
                   <SignedInStackNavigator
+                    bookMembers={entryMembers.members}
                     chatGpt={chatGpt}
                     tutorialSheet={tutorialSheet}
                     disabled={!isSignedInNavigationReady || isLedgerSheetPresented}
@@ -972,6 +1000,22 @@ function SignedInApp({
                           : ledgerState.isReadOnlyDueToPlanLimit
                             ? EntryComposerCopy.unavailable
                             : undefined,
+                      firstEntryHint:
+                        showTutorial &&
+                        calendarReady &&
+                        canAddEntry &&
+                        ledgerState.activeBook &&
+                        !visibleClipboardDraft &&
+                        !ledgerState.errorMessage &&
+                        !ledgerState.isLoadingSelectedDateEntries &&
+                        !ledgerState.selectedEntries.length &&
+                        !ledgerState.entries.length ? (
+                          <FirstEntryHint
+                            key={ledgerState.activeBook.id}
+                            bookId={ledgerState.activeBook.id}
+                            footerHeight={footerHeight}
+                          />
+                        ) : undefined,
                       onAdd: handleOpenEntryFromCalendar,
                     }}
                     accountProviderLabel={accountProviderLabel}
@@ -1050,6 +1094,7 @@ function SignedInApp({
                     plusPriceLabel={subscription.plusPriceLabel}
                     renderScreenTitle={renderScreenTitle}
                     menuSections={menuSections}
+                    payments={payments}
                     onSelectMenuItem={(item) => {
                       if ("targetScreen" in item) navigateToStackScreen(item.targetScreen);
                       else if (item.action === "contact-support")
@@ -1090,12 +1135,13 @@ function SignedInApp({
               </View>
             </View>
             {calendarNotice}
-            {showTutorial && !tutorialSheet && isTutorialRoute(currentScreen) ? (
+            {showTutorial &&
+            currentScreen !== "calendar" &&
+            !tutorialSheet &&
+            isTutorialRoute(currentScreen) ? (
               <ScreenTutorial
                 key={currentScreen}
                 screen={currentScreen}
-                footerHeight={currentScreen === "calendar" ? footerHeight : 0}
-                clipboard={Boolean(visibleClipboardDraft)}
                 canAdd={canAddEntry}
                 canCopy={Boolean(ledgerState.activeBook?.shareCode)}
               />
@@ -1103,6 +1149,7 @@ function SignedInApp({
             <EntryComposer
               ref={entryComposerRef}
               key={composerKey}
+              memberOptions={entryMembers}
               categoryHistory={ledgerState}
               sheet={{
                 visible: isComposerVisible,
@@ -1133,7 +1180,7 @@ function SignedInApp({
                 composerSheet.closeAfterDismiss(() => setIsLedgerManagementOpen(true));
               }}
               onSave={handleSaveEntry}
-              onComplete={() => composerSheet.closeAfterDismiss(showEntryAdAfterDismiss)}
+              onComplete={closeComposer}
               onConverted={() => {
                 void ledgerState.refreshLedger(true);
               }}

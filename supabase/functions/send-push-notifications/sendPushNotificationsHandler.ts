@@ -1,5 +1,7 @@
 import { translate } from "../_shared/i18n/translate.ts";
 import { summarizeExpoPushTickets } from "./expoPushTickets.ts";
+import { fetchPushBadgeCounts, type PushDeviceTokenRow } from "./pushBadgeCounts.ts";
+import { pushEntryDateLabel } from "./pushEntryDate.ts";
 
 const EXPO_PUSH_API_URL = "https://exp.host/--/api/v2/push/send";
 const ANDROID_NOTIFICATION_CHANNEL_ID = "ledger";
@@ -76,6 +78,7 @@ type NotificationEvent = {
   entryId?: string;
   mcpEntryCount?: number;
   mcpIncomeCount?: number;
+  mcpEntryDates?: [string, string];
   entryType?: LedgerEntryType;
   note?: string;
   period?: NotificationThresholdPeriod;
@@ -108,11 +111,6 @@ type PushNotificationRequest =
   | BookMembersPushRequest
   | DirectTargetsPushRequest
   | LatestJoinRequestOwnerPushRequest;
-
-type PushDeviceTokenRow = {
-  expo_push_token: string;
-  platform: "android" | "ios";
-};
 
 type NotificationPreferencesRow = {
   enabled_by_event: Record<string, boolean> | null;
@@ -199,7 +197,7 @@ type ExpoPushMessage = {
 };
 
 type ExpoPushContent = {
-  badge?: number;
+  includeUnreadBadge?: boolean;
   body: string;
   categoryId?: string;
   data?: Record<string, unknown>;
@@ -341,7 +339,7 @@ async function buildPushMessages(
       adminClient,
       joinRequestNotification.targetUserIds,
       () => ({
-        badge: 1,
+        includeUnreadBadge: true,
         body: translate(null, "push.joinRequest.body", {
           bookName: joinRequestNotification.bookName,
           requesterName: joinRequestNotification.requesterName,
@@ -643,31 +641,35 @@ async function resolveExpoPushMessages(
     };
   };
   const { data, error } = await pushDeviceTokensQuery
-    .select("expo_push_token, platform")
+    .select("user_id, expo_push_token, platform")
     .in("user_id", targetUserIds);
 
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error("Invalid push device token query result.");
+  if (data.length === 0) return [];
 
-  return (data as PushDeviceTokenRow[])
-    .filter((row) => EXPO_PUSH_TOKEN_PATTERN.test(row.expo_push_token))
-    .map((row) => {
-      const resolvedContent =
-        typeof content === "function" ? content(DefaultProfilePushPreferences) : content;
-
-      return {
-        ...(resolvedContent.badge !== undefined ? { badge: resolvedContent.badge } : {}),
-        body: resolvedContent.body,
-        ...(resolvedContent.categoryId ? { categoryId: resolvedContent.categoryId } : {}),
-        ...(row.platform === "android" ? { channelId: ANDROID_NOTIFICATION_CHANNEL_ID } : {}),
-        ...(resolvedContent.data && Object.keys(resolvedContent.data).length > 0
-          ? { data: resolvedContent.data }
-          : {}),
-        sound: "default",
-        title: resolvedContent.title,
-        to: row.expo_push_token,
-      };
-    });
+  // All devices share one set of preferences and the same calendar day, even at midnight.
+  const resolvedContent =
+    typeof content === "function" ? content(DefaultProfilePushPreferences) : content;
+  const devices = data.filter((row) => EXPO_PUSH_TOKEN_PATTERN.test(row.expo_push_token));
+  const badges = resolvedContent.includeUnreadBadge
+    ? await fetchPushBadgeCounts(adminClient, devices)
+    : undefined;
+  return devices.map((row) => {
+    const badge = row.platform === "ios" ? badges?.get(row.user_id) : undefined;
+    return {
+      ...(badge !== undefined ? { badge } : {}),
+      body: resolvedContent.body,
+      ...(resolvedContent.categoryId ? { categoryId: resolvedContent.categoryId } : {}),
+      ...(row.platform === "android" ? { channelId: ANDROID_NOTIFICATION_CHANNEL_ID } : {}),
+      ...(resolvedContent.data && Object.keys(resolvedContent.data).length > 0
+        ? { data: resolvedContent.data }
+        : {}),
+      sound: "default",
+      title: resolvedContent.title,
+      to: row.expo_push_token,
+    };
+  });
 }
 
 function buildExpoPushContent(
@@ -677,6 +679,13 @@ function buildExpoPushContent(
   bookId?: string,
 ): ExpoPushContent {
   const notificationContent = buildNotificationContent(event, preferences);
+  if (event.type === "other_member_created_entry" || event.type === "expense_limit_exceeded") {
+    const date = pushEntryDateLabel(event.mcpEntryDates?.[0] ?? event.date, event.mcpEntryDates?.[1]);
+    if (date) {
+      const key = event.type === "expense_limit_exceeded" ? "push.datedLimitTitle" : "push.datedTitle";
+      notificationContent.title = translate(null, key, { date, title: notificationContent.title });
+    }
+  }
   const categoryId = resolveCategoryIdForEvent(event.type);
   const actionRoute = resolveActionRouteForEvent(event.type);
   const data = {
@@ -687,7 +696,7 @@ function buildExpoPushContent(
 
   return {
     ...notificationContent,
-    ...(event.type === "other_member_created_entry" && event.entryId ? { badge: 1 } : {}),
+    includeUnreadBadge: event.type === "other_member_created_entry" && Boolean(event.entryId),
     ...(categoryId ? { categoryId } : {}),
     ...(Object.keys(data).length > 0 ? { data } : {}),
   };
@@ -949,8 +958,9 @@ function isNotificationEvent(value: unknown): value is NotificationEvent {
   }
 
   const candidate = value as Partial<NotificationEvent>;
-  // Batch counts come only from the MCP function's claimed database ticket.
+  // Batch details come only from the MCP function's claimed database ticket.
   return candidate.mcpEntryCount === undefined &&
+    candidate.mcpEntryDates === undefined &&
     candidate.mcpIncomeCount === undefined &&
     typeof candidate.type === "string" &&
     NOTIFICATION_EVENT_TYPES.has(candidate.type);

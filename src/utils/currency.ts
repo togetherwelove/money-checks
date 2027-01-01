@@ -11,15 +11,31 @@ const CurrencyNumberFormatters = Object.fromEntries(
   ]),
 ) as Record<AppCurrency, Intl.NumberFormat>;
 
-const KrwAxisUnits = [
-  { divisor: 100_000_000, label: "억" },
-  { divisor: 10_000, label: "만" },
-  { divisor: 1_000, label: "천" },
-] as const;
-const KRW_AXIS_MAX_FRACTION_DIGITS = 2;
-const KrwAxisNumberFormatter = new Intl.NumberFormat(CurrencyFormatConfig.KRW.locale, {
-  maximumFractionDigits: KRW_AXIS_MAX_FRACTION_DIGITS,
+const KrwEok = { divisor: 100_000_000, label: "억" } as const;
+const KrwMan = { divisor: 10_000, label: "만" } as const;
+const KrwAxisUnits = [KrwEok, KrwMan, { divisor: 1_000, label: "천" }] as const;
+const KRW_COMPACT_FRACTION_DIGITS = 2;
+const KrwCompactNumberFormatter = new Intl.NumberFormat(CurrencyFormatConfig.KRW.locale, {
+  maximumFractionDigits: KRW_COMPACT_FRACTION_DIGITS,
 });
+
+// Keep the displayed magnitude below the next unit boundary, including 99,999,999원.
+export function calendarAmountLabels(amount: number, signedAmount: string): string[] {
+  const labels = [signedAmount];
+  if (amount < KrwMan.divisor) return labels;
+
+  const sign = signedAmount[0];
+  const unit = amount >= KrwEok.divisor ? KrwEok : KrwMan;
+  const whole = Math.floor(amount / unit.divisor);
+  if (unit === KrwEok) {
+    const factor = 10 ** KRW_COMPACT_FRACTION_DIGITS;
+    const value = Math.floor(amount / (unit.divisor / factor)) / factor;
+    if (value !== whole)
+      labels.push(`${sign}${KrwCompactNumberFormatter.format(value)}${unit.label}`);
+  }
+  labels.push(`${sign}${formatCurrencyNumber(whole, "KRW")}${unit.label}`);
+  return labels;
+}
 
 export function formatCurrency(amount: number, currency = resolveDisplayCurrency()): string {
   const config = CurrencyFormatConfig[currency];
@@ -47,7 +63,7 @@ function formatKrwChartAxisCurrency(amount: number): string {
       continue;
     }
 
-    return `${KrwAxisNumberFormatter.format(amount / unit.divisor)}${unit.label}`;
+    return `${KrwCompactNumberFormatter.format(amount / unit.divisor)}${unit.label}`;
   }
 
   return formatCurrencyNumber(amount, "KRW");

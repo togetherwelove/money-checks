@@ -103,6 +103,8 @@ type ActiveFiltersProps = {
   selectedCategoryIds: readonly string[];
   onRemoveCategory: (categoryId: string) => void;
   members?: readonly ReportMember[];
+  quickMembers?: readonly ReportMember[];
+  onSelectMember?: (key: string | null) => void;
   memberKeys: readonly string[];
   onRemoveMember: (key: string) => void;
   entryTypeFilter: AllEntriesEntryTypeFilter;
@@ -116,6 +118,8 @@ export function AllEntriesActiveFilters({
   selectedCategoryIds,
   onRemoveCategory,
   members,
+  quickMembers,
+  onSelectMember,
   memberKeys,
   onRemoveMember,
   entryTypeFilter,
@@ -124,42 +128,61 @@ export function AllEntriesActiveFilters({
   const styles = getStyles();
   useAppTheme();
   return (
-    <View style={styles.activeFilterRow}>
+    <View style={[styles.activeFilterRow, quickMembers && styles.quickFilterRow]}>
       <ScrollView
         {...AppScrollBehavior}
         contentContainerStyle={styles.activeFilterContent}
         horizontal
+        keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
         style={styles.activeFilterList}
       >
-        {members?.map(({ key, label }) =>
-          memberKeys.includes(key) ? (
-            <ActiveFilterChip
-              key={key}
-              label={`${AllEntriesFilterCopy.memberLabel} · ${label}`}
-              onRemove={() => onRemoveMember(key)}
+        {quickMembers && onSelectMember ? (
+          <>
+            <FilterChip
+              label={AllEntriesFilterCopy.allMembers}
+              selected={!memberKeys.length}
+              onPress={() => onSelectMember(null)}
             />
-          ) : null,
+            {quickMembers.map(({ key, label }) => (
+              <FilterChip
+                key={key}
+                label={label}
+                selected={memberKeys.includes(key)}
+                onPress={() => onSelectMember(memberKeys.includes(key) ? null : key)}
+              />
+            ))}
+          </>
+        ) : (
+          members?.map(({ key, label }) =>
+            memberKeys.includes(key) ? (
+              <FilterChip
+                key={key}
+                label={`${AllEntriesFilterCopy.memberLabel} · ${label}`}
+                onPress={() => onRemoveMember(key)}
+              />
+            ) : null,
+          )
         )}
         {dateRange ? (
-          <ActiveFilterChip
+          <FilterChip
             label={`${dateRange.startDate} ~ ${dateRange.endDate}`}
-            onRemove={onRemoveDateRange}
+            onPress={onRemoveDateRange}
           />
         ) : null}
         {entryTypeFilter !== AllEntriesEntryTypeFilters.all ? (
-          <ActiveFilterChip
+          <FilterChip
             label={formatAllEntriesEntryTypeFilterLabel(entryTypeFilter)}
-            onRemove={onRemoveEntryType}
+            onPress={onRemoveEntryType}
           />
         ) : null}
         {selectedCategoryIds.map((categoryId) => {
           const categoryLabel = categoryLabelById.get(categoryId);
           return categoryLabel ? (
-            <ActiveFilterChip
+            <FilterChip
               key={categoryId}
               label={categoryLabel}
-              onRemove={() => onRemoveCategory(categoryId)}
+              onPress={() => onRemoveCategory(categoryId)}
             />
           ) : null;
         })}
@@ -168,25 +191,44 @@ export function AllEntriesActiveFilters({
   );
 }
 
-function ActiveFilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+function FilterChip({
+  label,
+  onPress,
+  selected,
+}: {
+  label: string;
+  onPress: () => void;
+  selected?: boolean;
+}) {
+  const removable = selected === undefined;
   const styles = getStyles();
   useAppTheme();
   return (
     <Pressable
-      accessibilityLabel={`${label} ${AllEntriesFilterCopy.removeFilterAccessibilitySuffix}`}
+      accessibilityLabel={
+        removable
+          ? `${label} ${AllEntriesFilterCopy.removeFilterAccessibilitySuffix}`
+          : `${AllEntriesFilterCopy.memberTarget}, ${label}`
+      }
+      accessibilityState={removable ? undefined : { selected }}
       accessibilityRole="button"
-      onPress={onRemove}
+      onPress={onPress}
       style={({ pressed }) => [styles.filterChipTarget, pressed && styles.pressed]}
     >
-      <View style={styles.activeFilterChip}>
-        <Text numberOfLines={1} style={styles.activeFilterChipLabel}>
+      <View style={[styles.activeFilterChip, selected === false && styles.unselectedChip]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.activeFilterChipLabel, selected === false && styles.unselectedLabel]}
+        >
           {label}
         </Text>
-        <Feather
-          color={getAppColors().primary}
-          name="x"
-          size={AllEntriesFilterUi.activeFilterChipIconSize}
-        />
+        {removable ? (
+          <Feather
+            color={getAppColors().primary}
+            name="x"
+            size={AllEntriesFilterUi.activeFilterChipIconSize}
+          />
+        ) : null}
       </View>
     </Pressable>
   );
@@ -265,6 +307,12 @@ const getStyles = createThemeValue(() =>
       gap: AppLayout.compactGap,
       justifyContent: "flex-end",
     },
+    quickFilterRow: { justifyContent: "flex-start" },
+    unselectedChip: {
+      backgroundColor: getAppColors().surface,
+      borderColor: getAppColors().border,
+    },
+    unselectedLabel: { color: getAppColors().mutedText, fontWeight: "500" },
     activeFilterContent: {
       gap: AppLayout.compactGap,
       paddingRight: AppLayout.screenPadding,

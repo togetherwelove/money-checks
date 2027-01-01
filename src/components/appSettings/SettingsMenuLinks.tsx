@@ -16,7 +16,7 @@ export type SettingsMenuLinksProps = {
 
 export function SettingsMenuLinks({ sections, onSelect }: SettingsMenuLinksProps) {
   return sections.flatMap((section) =>
-    groupAppMenuItems(section.items, section.keepTogether).map((group) => (
+    groupAppMenuItems(section.items).map((group) => (
       <SettingsGroup key={group.key} description={group.description}>
         {group.items.map((item) => {
           const id = getAppMenuItemId(item);

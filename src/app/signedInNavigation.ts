@@ -24,6 +24,7 @@ export type SignedInStackParamList = {
   help: undefined;
   "help-faq": undefined;
   "notification-settings": undefined;
+  "payment-notifications": undefined;
   subscription: undefined;
   share: undefined;
   support: undefined;
@@ -47,6 +48,7 @@ export function isSignedInStackScreen(value: string | undefined): value is Signe
     value === "help" ||
     value === "help-faq" ||
     value === "notification-settings" ||
+    value === "payment-notifications" ||
     value === "subscription" ||
     value === "share" ||
     value === "support"

@@ -2,7 +2,8 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules } = require("./annualReportHelpers.cjs");
 const load = modules();
-const { resolveCategoryGridScrollY, resolveCategoryGridMetrics } = load("src/lib/categoryGrid.ts");
+const { resolveCategoryDropIndex, categoryPreviewSlot, resolveCategoryGridMetrics } =
+  load("src/lib/categoryGrid.ts");
 const { CATEGORY_PICKER_MIN_CELL_SIZE, CATEGORY_GRID_GAP } = load(
   "src/constants/categorySelector.ts",
 );
@@ -22,25 +23,38 @@ test("entry categories fit narrow sheets without crowding adjacent labels", () =
   assert.equal(resolveCategoryGridMetrics(288).columns, 6);
 });
 
-test("moving a tile that remains visible preserves the user's scroll position", () => {
-  assert.equal(resolveCategoryGridScrollY(6, 60, 4, 10, 200), 10);
+test("drop targets follow the actual grid across rows and never include the plus tile", () => {
+  for (const width of [288, 343, 704]) {
+    const metrics = resolveCategoryGridMetrics(width, CATEGORY_PICKER_MIN_CELL_SIZE);
+    const step = metrics.cellSize + CATEGORY_GRID_GAP;
+    const { columns } = metrics;
+    const target = (from, dx, dy, count = columns * 2 + 2) =>
+      resolveCategoryDropIndex(from, { x: dx * step, y: dy * step }, metrics, count);
+    assert.equal(target(0, 0.49, 0), 0);
+    assert.equal(target(0, 0.51, 0), 1);
+    assert.equal(target(columns - 1, 1 - columns, 1), columns);
+    assert.equal(target(columns + 2, -2, -1), 0);
+    assert.equal(target(2, 0, 2), columns * 2 + 1);
+    assert.equal(target(1, -2, 1), 1);
+    assert.equal(target(1, 0, 3), 1);
+    assert.equal(target(0, 1, 0, 1), 0);
+  }
 });
 
-test("wrapping forward to an offscreen row scrolls only enough to reveal the full tile", () => {
-  assert.equal(resolveCategoryGridScrollY(12, 60, 4, 0, 200), 58);
-});
-
-test("moving backward above the viewport reveals the selected row", () => {
-  assert.equal(resolveCategoryGridScrollY(11, 60, 4, 198, 200), 132);
-});
-
-test("a wider grid uses the new row positions when keeping the selected tile visible", () => {
-  assert.equal(resolveCategoryGridScrollY(11, 60, 6, 132, 120), 66);
-});
-
-test("padded groups preserve visible tiles and reveal the entire bottom row", () => {
-  assert.equal(resolveCategoryGridScrollY(0, 60, 4, 0, 200, 8), 0);
-  assert.equal(resolveCategoryGridScrollY(6, 60, 4, 10, 200, 8), 10);
-  assert.equal(resolveCategoryGridScrollY(12, 60, 4, 0, 200, 8), 74);
-  assert.equal(resolveCategoryGridScrollY(0, 60, 4, 132, 120, 8), 0);
+test("every preview matches the saved order while keeping the touched tile mounted", () => {
+  const ids = Array.from({ length: 24 }, (_, i) => i);
+  for (const from of ids) {
+    for (const to of ids) {
+      const preview = [];
+      for (const i of ids) {
+        const slot = categoryPreviewSlot(i, from, to);
+        if (i === from) assert.equal(slot, from);
+        preview[i === from ? to : slot] = i;
+      }
+      const expected = [...ids];
+      expected.splice(from, 1);
+      expected.splice(to, 0, from);
+      assert.deepEqual(preview, expected);
+    }
+  }
 });

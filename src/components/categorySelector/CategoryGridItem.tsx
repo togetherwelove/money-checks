@@ -18,7 +18,7 @@ import type { CategoryDefinition } from "../../types/category";
 
 type CategoryGridItemProps = {
   category: CategoryDefinition;
-  variant: "entry" | "manage" | "filter";
+  variant: "entry" | "filter";
   isActive: boolean;
 };
 
@@ -27,14 +27,7 @@ export function CategoryGridItem({ category, variant, isActive }: CategoryGridIt
   useAppTheme();
   const filter = variant === "filter";
   return (
-    <View
-      style={[
-        styles.option,
-        variant === "manage" && styles.editable,
-        filter && styles.filter,
-        isActive && styles.activeOption,
-      ]}
-    >
+    <View style={[styles.option, filter && styles.filter, isActive && styles.activeOption]}>
       <Feather
         color={isActive ? getAppColors().primary : getAppColors().mutedText}
         name={category.iconName}
@@ -80,7 +73,6 @@ const getStyles = createThemeValue(() =>
       justifyContent: "center",
       gap: CATEGORY_ICON_LABEL_GAP,
     },
-    editable: { borderColor: getAppColors().border },
     filter: { minHeight: CategoryTileDesign.filterMinHeight },
     filterLabel: { fontSize: AppFontSize.body },
     badge: {

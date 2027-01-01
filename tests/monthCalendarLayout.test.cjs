@@ -2,11 +2,17 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { hooks, modules, entry } = require("./annualReportHelpers.cjs");
 
-const jsx = (type, props) => (typeof type === "function" ? type(props) : props.children);
+const jsx = (type, props) => {
+  if (type === "Fragment") return props.children[0];
+  return typeof type === "function" ? type(props) : props.children;
+};
 const load = modules({
   react: { ...hooks().react, memo: (component) => component },
-  "react/jsx-runtime": { jsx, jsxs: jsx },
-  "react-native": { StyleSheet: { create: (styles) => styles, hairlineWidth: 0.5 } },
+  "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
+  "react-native": {
+    useWindowDimensions: () => ({ fontScale: 1 }),
+    StyleSheet: { create: (styles) => styles, hairlineWidth: 0.5 },
+  },
   "../contexts/ExpenseTextColorContext": { useExpenseTextColor: () => ({}) },
   "src/components/monthCalendarPager/calendarLayout.ts": undefined,
 });

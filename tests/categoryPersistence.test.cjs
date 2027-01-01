@@ -1,4 +1,3 @@
-const { modules } = require("./annualReportHelpers.cjs");
 const { getThemeTestMock } = require("./themeTestMocks.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -213,7 +212,6 @@ function environment() {
         "../lib/customCategories": custom,
         "../lib/ledgerBookCategories": backend,
         "../constants/categorySelector": {
-          CATEGORY_ORDER_SAVE_DEBOUNCE_MS: 10,
           CATEGORY_SHARED_REFRESH_DEBOUNCE_MS: 10,
         },
       },
@@ -417,7 +415,7 @@ test("local-only categories persist separately for income and expense", async ()
 });
 
 for (const entryType of ["expense", "income"])
-  test(`settings ${entryType} form validates and preserves failed input until save succeeds`, async () => {
+  test(`entry ${entryType} form validates and preserves failed input until save succeeds`, async () => {
     const h = host(),
       copy = load("src/constants/categoryCustomizer.ts", {}),
       custom = load("src/lib/customCategories.ts", { "../constants/categoryCustomizer": copy });
@@ -554,146 +552,6 @@ test("failed order save reports failure, retains the confirmed order and permits
   assert.deepEqual(Array.from(ui.state.categoryOrderIds), ["first", "second"]);
   assert.deepEqual(Array.from(e.stored().categoryOrderIds), ["first", "second"]);
   assert.equal(await ui.state.saveCategoryOrderIds(["second", "first"]), true);
-});
-
-test("category manager tabs protect unsaved order and disable changes during saving", async () => {
-  const h = host(),
-    changes = [],
-    alerts = [],
-    save = deferred();
-  let added = 0;
-  const jsx = (type, props) => ({ type, props });
-  const props = {
-    entryType: "expense",
-    onChangeEntryType: (value) => changes.push(value),
-    onAdd: () => added++,
-    creationModal: { type: "CreateModal", props: {} },
-    categories: [category("first"), category("second")],
-    isOpen: true,
-    onClose: () => {},
-    onChangeOrder: () => save.promise,
-  };
-  const categoryGridConstants = load("src/constants/categorySelector.ts", {});
-  const categoryGrid = load("src/lib/categoryGrid.ts", {
-    "../constants/categorySelector": categoryGridConstants,
-  });
-  const managementTile = modules({
-    "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": {
-      Pressable: "Pressable",
-      View: "View",
-      StyleSheet: { create: (styles) => styles },
-    },
-    "@react-native-menu/menu": { MenuView: "MenuView" },
-    "src/components/categorySelector/CategoryGridItem.tsx": { CategoryGridItem: "GridItem" },
-  })("src/components/categorySelector/CategoryManageTile.tsx");
-  const { CategoryManageModal } = load(
-    "src/components/categorySelector/CategoryManageModal.tsx",
-    {
-      "@react-native-menu/menu": { MenuView: "MenuView" },
-      "../NativeSelectionSheet": { NativeSelectionSheet: "Sheet" },
-      react: h.react,
-      "react/jsx-runtime": { jsx, jsxs: jsx },
-      "react-native": {
-        Modal: "Modal",
-        Pressable: "Pressable",
-        ScrollView: "ScrollView",
-        Text: "Text",
-        View: "View",
-        StyleSheet: { create: (s) => s },
-        Alert: { alert: (...args) => alerts.push(args) },
-      },
-      "../AppIcons": { Feather: "Feather" },
-      "../entryComposer/EntryComposerHeader": { EntryComposerHeader: "Header" },
-      "../ActionButton": { ActionButton: "ActionButton" },
-      "../ModalCloseButton": { ModalCloseButton: "ModalCloseButton" },
-      "../../constants/scroll": {},
-      "../../constants/settingsGroupStyles": {
-        SettingsGroupDesign: {},
-        getSettingsGroupStyles: () => ({ card: {} }),
-      },
-      "../../constants/categoryCustomizer": load("src/constants/categoryCustomizer.ts", {}),
-      "../../constants/categorySelector": categoryGridConstants,
-      "../../lib/categoryGrid": categoryGrid,
-      "./CategoryManageTile": managementTile,
-      "../../constants/colors": { getAppColors: () => ({}) },
-      "../../constants/layout": { AppLayout: {} },
-      "../../constants/uiStyles": { getSupportingTextStyle: () => ({}) },
-    },
-    { setTimeout: () => 1, clearTimeout: () => {} },
-  );
-  function nodes(root) {
-    return !root || typeof root !== "object"
-      ? []
-      : [root, ...[root.props?.children].flat(Infinity).flatMap(nodes)];
-  }
-  let tree;
-  const render = () => {
-    tree = h.render(() => CategoryManageModal(props));
-    return nodes(tree);
-  };
-  const header = () => tree.props.header.props;
-  let all = render();
-  assert.equal(header().actionDisabled, true);
-  header().onSelectType("income");
-  assert.deepEqual(changes, ["income"]);
-  changes.length = 0;
-  all
-    .find(
-      (n) =>
-        n.props?.label ===
-        load("src/constants/categoryCustomizer.ts", {}).CategoryCustomizerCopy.moveNextAction,
-    )
-    .props.onPress();
-  all = render();
-  header().onSelectType("income");
-  assert.equal(alerts.length, 1);
-  assert.equal(changes.length, 0);
-  alerts[0][2][1].onPress();
-  assert.deepEqual(changes, ["income"]);
-  assert.equal(header().actionDisabled, false);
-  header().onAction();
-  all = render();
-  assert.equal(header().saving, true);
-  assert.equal(header().typeDisabled, true);
-  assert.equal(all.find((n) => n.type === "ActionButton").props.disabled, true);
-  assert.ok(all.filter((n) => n.props?.category).every((n) => n.props.disabled));
-  save.resolve(false);
-  await tick();
-  all = render();
-  assert.equal(header().typeDisabled, false);
-  props.entryType = "income";
-  props.categories = [{ ...category("salary"), type: "income" }];
-  all = render();
-  assert.equal(header().type, "income");
-  assert.equal(all.filter((n) => n.props?.category).length, 1);
-  const edited = [],
-    deleted = [];
-  props.onEdit = (value) => edited.push(value.id);
-  props.onDelete = (value) => deleted.push(value.id);
-  props.categories = [category("first"), category("second")];
-  all = render();
-  const rowNode = all.find((n) => n.props?.category?.id === "second");
-  const row = rowNode.type(rowNode.props);
-  assert.equal(row.type, "Pressable");
-  row.props.onPress();
-  all = render();
-  assert.equal(
-    all.find(
-      (n) =>
-        n.props?.label ===
-        load("src/constants/categoryCustomizer.ts", {}).CategoryCustomizerCopy.moveNextAction,
-    ).props.disabled,
-    true,
-  );
-  const menu = row.props.children;
-  assert.equal(menu.type, "MenuView");
-  assert.equal(menu.props.shouldOpenOnLongPress, true);
-  assert.equal(menu.props.children.props.pointerEvents, "none");
-  menu.props.onPressAction({ nativeEvent: { event: "edit" } });
-  menu.props.onPressAction({ nativeEvent: { event: "delete" } });
-  assert.deepEqual(edited, ["second"]);
-  assert.deepEqual(deleted, ["second"]);
 });
 
 const systemEdit = {

@@ -438,9 +438,30 @@ test("all entries shows empty copy only after a successful refresh", async () =>
   const appliedBar = fromOtherBook().find((node) => node.type === "Chips").props;
   assert.equal(memberRequests[0].signal.aborted, true);
   assert.equal(appliedBar.members[0].label, "가족 (본인)");
+  assert.equal(appliedBar.quickMembers, undefined);
   assert.deepEqual(Array.from(queries.at(-1).memberKeys), ["id:self", "id:friend"]);
   assert.equal(queries.at(-1).dateRange, dateRange);
   assert.deepEqual(Array.from(queries.at(-1).selectedCategoryIds), ["food"]);
+  appliedBar.onRemoveMember("id:friend");
+  const quickBar = () => fromOtherBook().find((node) => node.type === "Chips").props;
+  assert.equal(quickBar().quickMembers[0].label, "내 내역만");
+  fromOtherBook()
+    .find((node) => node.type === "Filter")
+    .props.onChangeSearchQuery("점심");
+  quickBar().onSelectMember("id:friend");
+  quickBar();
+  assert.deepEqual(Array.from(queries.at(-1).memberKeys), ["id:friend"]);
+  quickBar().onSelectMember("id:self");
+  quickBar();
+  assert.equal(queries.at(-1).searchQuery, "점심");
+  assert.equal(queries.at(-1).dateRange, dateRange);
+  assert.equal(queries.at(-1).entryTypeFilter, "expense");
+  assert.deepEqual(Array.from(queries.at(-1).selectedCategoryIds), ["food"]);
+  assert.deepEqual(Array.from(queries.at(-1).memberKeys), ["id:self"]);
+  quickBar().onSelectMember(null);
+  quickBar();
+  assert.equal(queries.at(-1).memberKeys.length, 0);
+  assert.equal(memberRequests.length, 1);
   h.unmount();
 });
 function render(extra = {}) {

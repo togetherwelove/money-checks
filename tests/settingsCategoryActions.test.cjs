@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
+const { loadSettings, nodes, native } = require("./settingsViews.cjs");
 
 function setup() {
   const host = hooks();
@@ -29,22 +30,18 @@ function setup() {
       return true;
     },
   };
-  const jsx = (type, props) => ({ type, props });
-  const load = modules({
+  const load = loadSettings({
     react: host.react,
-    "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { Alert: { alert: (...args) => alerts.push(args) } },
+    "react-native": { ...native, Alert: { alert: (...args) => alerts.push(args) } },
     "src/hooks/useCustomCategories.ts": { useCustomCategories: () => customization },
     "src/lib/ledgerBookCategories.ts": { hasLedgerBookLoans: async () => hasLoans },
-    "src/components/categorySelector/CategoryManageModal.tsx": { CategoryManageModal: "Manager" },
-    "src/components/categorySelector/CategoryEditor.tsx": {
-      CategoryEditor: "Editor",
-    },
+    "src/components/categorySelector/CategoryGrid.tsx": { CategoryGrid: "Grid" },
+    "src/components/categorySelector/CategoryEditor.tsx": { CategoryEditor: "Editor" },
   });
-  const { SettingsCategoryOrderModal } = load(
-    "src/components/appSettings/SettingsCategoryOrderModal.tsx",
-  );
+  const { CategorySelector } = load("src/components/CategorySelector.tsx");
+  const changes = [];
   return {
+    changes,
     category,
     alerts,
     writes,
@@ -53,11 +50,27 @@ function setup() {
       hasLoans = value;
     },
     render: () =>
-      host.render(() => SettingsCategoryOrderModal({ bookId: "book", onClose() {} })).props,
+      host.render(() => {
+        const tree = nodes(
+          CategorySelector({
+            userId: "me",
+            bookId: "book",
+            entryType: "expense",
+            selectedCategoryId: category.id,
+            onSelectCategory: (next) => changes.push(next),
+            categories: [],
+          }),
+        );
+        const grid = tree.find((node) => node.type === "Grid");
+        return {
+          ...grid.props,
+          creationModal: tree.find((node) => node.type === "Editor") ?? null,
+        };
+      }),
   };
 }
 
-test("settings category menu opens editing with the selected category", () => {
+test("entry category grid opens editing with the selected category", () => {
   const ui = setup();
   ui.render().onEdit(ui.category);
   const modal = ui.render().creationModal;
@@ -66,7 +79,7 @@ test("settings category menu opens editing with the selected category", () => {
   assert.equal(ui.render().creationModal, null);
 });
 
-test("settings category deletion requires confirmation and rechecks registered loans", async () => {
+test("entry category deletion requires confirmation and rechecks registered loans", async () => {
   const ui = setup();
   ui.loans(true);
   await ui.render().onDelete(ui.category);
@@ -82,13 +95,15 @@ test("settings category deletion requires confirmation and rechecks registered l
   await ui.render().onDelete(ui.category);
   await ui.alerts.at(-1)[2][1].onPress();
   assert.equal(ui.writes[0].length, 0);
+  assert.deepEqual(ui.changes, [null]);
 });
 
-test("settings deleting a system category hides it after confirmation", async () => {
+test("entry deleting a system category hides it after confirmation", async () => {
   const ui = setup();
-  await ui.render().onDelete({ id: "food", source: "system" });
+  await ui.render().onDelete({ id: "food", label: "식비", source: "system" });
   await ui.alerts.at(-1)[2][1].onPress();
   assert.deepEqual(Array.from(ui.writes[0]), ["food"]);
+  assert.deepEqual(ui.changes, []);
 });
 
 test("editing a custom category preserves its id and retains input on save failure", async () => {
@@ -143,8 +158,7 @@ test("editing a custom category preserves its id and retains input on save failu
   assert.equal(closed, true);
 });
 
-test("entry, settings and lookup lists agree on hidden, renamed and ordered categories", () => {
-  const { loadSettings, nodes } = require("./settingsViews.cjs");
+test("entry and lookup lists agree on hidden, renamed and ordered categories", () => {
   const h = hooks();
   const state = {
     categoryOrderIds: ["added", "a", "hidden"],
@@ -169,34 +183,32 @@ test("entry, settings and lookup lists agree on hidden, renamed and ordered cate
       useCustomCategories: (type) => (type === "income" ? empty : state),
     },
     "src/constants/categories.ts": { CATEGORY_OPTIONS: { expense: base, income: [] } },
-    "src/components/AppMenu.tsx": { MenuView: "Menu" },
+    "react-native": { ...native, Animated: { View: "AnimatedView" } },
     "src/lib/ledgerBookCategories.ts": {},
-    "src/components/categorySelector/CategoryManageModal.tsx": { CategoryManageModal: "Manager" },
+    "src/components/categorySelector/CategoryEditor.tsx": { CategoryEditor: "Editor" },
     "src/components/categorySelector/CategoryCreateModal.tsx": { CategoryCreateModal: "Form" },
   });
   const { CategorySelector } = load("src/components/CategorySelector.tsx");
-  const { SettingsCategoryOrderModal } = load(
-    "src/components/appSettings/SettingsCategoryOrderModal.tsx",
-  );
   const { useLedgerCategories } = load("src/hooks/useLedgerCategories.ts");
   const changes = [];
   const render = () =>
     h.render(() => ({
       entry: nodes(
         CategorySelector({
+          userId: "me",
+          bookId: "book",
           categories: base,
           entryType: "expense",
           selectedCategoryId: "a",
           onSelectCategory: (c) => changes.push(c),
         }),
-      ),
-      manager: SettingsCategoryOrderModal({ bookId: "book" }).props.categories,
+      ).flatMap((node) => (node.props.items ? nodes(node.type(node.props)) : [node])),
       lookup: useLedgerCategories("book"),
     }));
-  const { entry, manager, lookup } = render();
+  const { entry, lookup } = render();
   const tiles = entry.filter((n) => n.props.position);
   const describe = (categories) => Array.from(categories, (c) => [c.id, c.label, c.iconName]);
-  for (const categories of [tiles.map((n) => n.props.category), manager, lookup]) {
+  for (const categories of [tiles.map((n) => n.props.category), lookup]) {
     assert.deepEqual(describe(categories), [
       ["added", "교통", "truck"],
       ["a", "음료", "coffee"],
@@ -204,25 +216,19 @@ test("entry, settings and lookup lists agree on hidden, renamed and ordered cate
     ]);
   }
   assert.equal(render().lookup, lookup);
-  const button = tiles[1].type(tiles[1].props);
+  const tileButton = (tile, extra = {}) => tile.type({ ...tile.props, ...extra }).props.children;
+  const button = tileButton(tiles[1]);
   assert.equal(button.props.accessibilityState.selected, true);
-  for (const [props, expected] of [
-    [{}, ["edit", "delete"]],
-    [{ onDelete: undefined }, ["edit"]],
-    [{ onEdit: undefined }, ["delete"]],
-    [{ disabled: true }, []],
-    [{ onEdit: undefined, onDelete: undefined }, []],
+  for (const [tile, extra, expected] of [
+    [tiles[0], {}, ["edit", "delete", "next"]],
+    [tiles[1], {}, ["edit", "delete", "previous", "next"]],
+    [tiles[2], {}, ["edit", "delete", "previous"]],
+    [tiles[1], { editable: false }, []],
   ]) {
-    const tile = tiles[1].type({ ...tiles[1].props, ...props }).props;
     assert.deepEqual(
-      Array.from(tile.accessibilityActions ?? [], (item) => item.name),
+      Array.from(tileButton(tile, extra).props.accessibilityActions ?? [], (item) => item.name),
       expected,
     );
-    assert.deepEqual(
-      Array.from(tile.children.props.actions ?? [], (item) => item.id),
-      expected,
-    );
-    assert.equal(!!tile.onAccessibilityAction, expected.length > 0);
   }
   button.props.onPress();
   assert.equal(changes[0].id, "a");

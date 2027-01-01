@@ -123,7 +123,7 @@ test("each screen teaches its own controls once", () => {
     "all-entries": ["search", "filter"],
     charts: ["chart"],
     assets: ["assets"],
-    "all-menu": ["sharing", "categories"],
+    "all-menu": ["sharing"],
     entry: ["entryType", "entryFields", "save"],
     share: ["copy", "join"],
   };

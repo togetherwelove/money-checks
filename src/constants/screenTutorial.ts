@@ -29,8 +29,8 @@ export const ScreenTutorials = {
   "all-entries": [
     {
       target: "search",
-      title: "기억나는 단어로 찾아요",
-      body: "검색창에 ‘점심’처럼 기록할 때 쓴 단어를 입력하면 관련 내역만 모아 볼 수 있어요.",
+      title: "단어나 금액으로 찾아요",
+      body: "‘점심’은 내용과 메모에서 찾아요. ‘12000’은 금액도 함께 찾고, ‘12,000원’은 금액이 정확히 일치하는 내역만 보여줘요.",
     },
     {
       target: "filter",
@@ -57,11 +57,6 @@ export const ScreenTutorials = {
       target: "sharing",
       title: "가계부를 함께 써요",
       body: "‘가계부 공유’에서 함께 쓸 사람을 초대하거나, 받은 코드로 다른 가계부에 참여할 수 있어요.",
-    },
-    {
-      target: "categories",
-      title: "분류를 내게 맞춰요",
-      body: "‘분류 관리’에서 필요한 분류를 추가하고 자주 쓰는 분류를 앞으로 옮겨 보세요.",
     },
   ],
   entry: [

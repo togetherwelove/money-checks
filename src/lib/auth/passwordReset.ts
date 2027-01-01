@@ -2,7 +2,6 @@ import { createClient } from "@supabase/supabase-js";
 import { validate as validateEmail } from "email-validator";
 
 import { AppLinks } from "../../constants/appLinks";
-import { AuthRequirements } from "../../constants/authRequirements";
 import { EmailOtpTiming } from "../../constants/emailOtp";
 import { supabase, supabasePublishableKey, supabaseUrl } from "../supabase";
 import { supabaseFetchWithClockSkewRetry } from "../supabaseFetch";
@@ -11,7 +10,6 @@ import { normalizeEmail } from "./emailPasswordAuth";
 import { isPasswordValid } from "./passwordValidation";
 import { RECOVERY_TYPE } from "./recovery/token";
 
-type RecoveryProof = { email: string; token: string } | { token_hash: string };
 export type VerifiedRecovery = Awaited<ReturnType<typeof verifyPasswordRecovery>>;
 
 const accountSpecificErrors = new Set([
@@ -48,15 +46,8 @@ export async function requestEmailPasswordReset(email: string, captchaToken: str
   nextRequestAt = Date.now() + EmailOtpTiming.recoveryResendCooldownMs;
 }
 
-export async function verifyPasswordRecovery(proof: RecoveryProof) {
-  if (
-    "token" in proof &&
-    (!isRecoveryEmailValid(proof.email) ||
-      proof.token.length !== AuthRequirements.emailOtpLength ||
-      !/^\d+$/.test(proof.token))
-  ) {
-    throw expiredRecovery;
-  }
+export async function verifyPasswordRecovery(tokenHash: string) {
+  if (!tokenHash) throw expiredRecovery;
 
   // verifyOtp signs its client in. Never let it unlock the ledger or persist a recovery session.
   const { auth } = createClient(supabaseUrl, supabasePublishableKey, {
@@ -73,9 +64,7 @@ export async function verifyPasswordRecovery(proof: RecoveryProof) {
   await auth.stopAutoRefresh();
   const { data, error } = await auth.verifyOtp({
     type: RECOVERY_TYPE,
-    ...("token_hash" in proof
-      ? { token_hash: proof.token_hash }
-      : { email: normalizeEmail(proof.email), token: proof.token }),
+    token_hash: tokenHash,
   });
   if (error) throw error;
   const { session } = data;

@@ -39,6 +39,8 @@ async function send(
     {
       "../_shared/i18n/translate.ts": { translate: (_, key) => key },
       "./expoPushTickets.ts": load("supabase/functions/send-push-notifications/expoPushTickets.ts"),
+      "./pushBadgeCounts.ts": load("supabase/functions/send-push-notifications/pushBadgeCounts.ts"),
+      "./pushEntryDate.ts": load("supabase/functions/send-push-notifications/pushEntryDate.ts"),
     },
     {
       fetch: async (_, options) => {

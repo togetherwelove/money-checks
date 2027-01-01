@@ -1,34 +1,58 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
-import { fetchPersonalAssets } from "../lib/personalAssets";
+import { runStartupCheck } from "../lib/startupCheck";
+import { type AssetQueryScope, fetchPersonalAssets } from "../lib/personalAssets";
 import type { AssetPortfolio } from "../types/asset";
 
 const empty: AssetPortfolio = { assets: [], valuations: [], movements: [] };
-export function useAssetLinkOptions(bookId?: string, enabled = true) {
-  const [snapshot, setSnapshot] = useState({ bookId, portfolio: empty });
-  const [error, setError] = useState(false);
+type Result = {
+  bookId: string;
+  scope: AssetQueryScope;
+  revision: number;
+  portfolio: AssetPortfolio | null;
+};
+
+export function useAssetLinkOptions(
+  bookId?: string,
+  enabled = true,
+  scope: AssetQueryScope = "full",
+) {
+  const [snapshot, setSnapshot] = useState<Result>();
   const [revision, setRevision] = useState(0);
   const retry = useCallback(() => setRevision((value) => value + 1), []);
   useEffect(() => {
-    if (!bookId || !enabled) return;
-    let active = true;
-    setError(false);
-    void fetchPersonalAssets(bookId)
-      .then((portfolio) => {
-        if (active) setSnapshot({ bookId, portfolio });
-      })
-      .catch(() => {
-        if (active) setError(true);
-      });
+    if (!bookId || !enabled) {
+      setSnapshot(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const finish = (portfolio: AssetPortfolio | null) => {
+      if (!controller.signal.aborted) setSnapshot({ bookId, scope, revision, portfolio });
+    };
+    void runStartupCheck(
+      (signal) => fetchPersonalAssets(bookId, scope, signal),
+      controller.signal,
+    ).then(finish, () => finish(null));
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") retry();
     });
     return () => {
-      active = false;
+      controller.abort();
       subscription.remove();
     };
-  }, [bookId, enabled, revision, retry]);
-  const portfolio = snapshot.bookId === bookId ? snapshot.portfolio : empty;
-  const loading = enabled && Boolean(bookId) && !error && portfolio === empty;
-  return { portfolio, loading, error, retry };
+  }, [bookId, enabled, scope, revision, retry]);
+  const current =
+    enabled &&
+    snapshot &&
+    snapshot.bookId === bookId &&
+    snapshot.scope === scope &&
+    snapshot.revision === revision
+      ? snapshot
+      : undefined;
+  return {
+    portfolio: current?.portfolio ?? empty,
+    loading: enabled && Boolean(bookId) && !current,
+    error: current?.portfolio === null,
+    retry,
+  };
 }

@@ -23,7 +23,8 @@ import { ActionButton } from "../ActionButton";
 import { InstallmentConversionCopy } from "../../constants/installmentConversion";
 import { AssetLinkConfig } from "../../constants/assetLink";
 import { ONE_TIME_INSTALLMENT_MONTHS } from "../../utils/ledgerEntries";
-import { EntryDetailCard } from "./EntryDetailCard";
+import { LedgerMembersCopy } from "../../constants/messages";
+import { EntryDetailCaption, EntryDetailCard } from "./EntryDetailCard";
 
 export function EntryComposerDetails({
   composer,
@@ -44,6 +45,7 @@ export function EntryComposerDetails({
   useAppTheme();
   const [installmentOpen, setInstallmentOpen] = useState(false);
   const { draft, members, update, pickPhotos } = composer;
+  const chooseTarget = !editing && composer.targetMemberMissing;
   const installment = draft.installmentMonths > ONE_TIME_INSTALLMENT_MONTHS;
   const payment =
     expanded && draft.categoryId !== AssetLinkConfig.loanCategoryId ? (
@@ -94,10 +96,25 @@ export function EntryComposerDetails({
         </EntryDetailCard>
       ) : null}
       {installment ? payment : null}
-      {assetFields}
+      {composer.membersFailed ? (
+        <EntryDetailCard description={LedgerMembersCopy.error} warning>
+          <ActionButton
+            label={LedgerMembersCopy.retry}
+            onPress={composer.retryMembers}
+            size="inline"
+          />
+        </EntryDetailCard>
+      ) : composer.membersLoading ? (
+        <EntryDetailCaption>{LedgerMembersCopy.loading}</EntryDetailCaption>
+      ) : (
+        assetFields
+      )}
       {installment ? null : payment}
-      {expanded && members.length > 1 ? (
-        <EntryDetailCard>
+      {expanded && (members.length > 1 || chooseTarget) ? (
+        <EntryDetailCard
+          warning={chooseTarget}
+          description={chooseTarget ? LedgerMembersCopy.selectAgain : undefined}
+        >
           <EntryTargetMemberSelector
             members={members}
             selectedMemberId={draft.targetMemberId}

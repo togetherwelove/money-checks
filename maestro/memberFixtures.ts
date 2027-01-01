@@ -1,3 +1,5 @@
+import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS } from "../src/constants/expenseCategories";
+
 export const sampleLedger = {
   bookId: "sample-ledger",
   date: "2026-12-13",
@@ -5,6 +7,9 @@ export const sampleLedger = {
 } as const;
 
 const otherUserId = "sample-editor";
+const food = EXPENSE_CATEGORIES.find(({ label }) => label === EXPENSE_CATEGORY_LABELS.food);
+if (!food) throw new Error("테스트에 필요한 식비 분류가 없어요.");
+
 // Both expenses were entered by the same person for different members.
 const bakery = {
   id: "sample-recent",
@@ -17,8 +22,8 @@ const bakery = {
   entry_type: "expense",
   content: "동네 빵집",
   amount: 7200,
-  category: "식비",
-  category_id: "food",
+  category: food.label,
+  category_id: food.id,
   note: "",
   author_display_name: "나",
 };
@@ -54,42 +59,44 @@ const responses: Record<string, unknown> = {
     next_change: null,
     guides: [],
     ads: [],
-    campaigns: [
-    {
-      placement: "launch_popup",
-      campaign_id: "chatgpt-plugin",
-      audience: "all",
-      frequency: "always",
-      max_views: null,
-      enabled: true,
-      starts_at: null,
-      ends_at: null,
-      title: "ChatGPT에 알뜰 가계부 플러그인이 생겼어요",
-      description: "알뜰 plus에서 사용할 수 있어요.",
-    },
-    ],
+    campaigns: [],
   },
   get_ledger_book_members: [
     { user_id: sampleLedger.userId, display_name: "나", role: "owner" },
-    { user_id: "sample-editor", display_name: "지민", role: "editor" },
+    { user_id: otherUserId, display_name: "지민", role: "editor" },
     {
       user_id: "sample-family",
       display_name: "생활비를 함께 기록하는 우리 가족 대표",
       role: "editor",
     },
   ],
-  personal_assets: [{ id: "sample-asset", kind: "cash", name: "생활비 통장" }],
+  personal_assets: [
+    { id: "sample-asset", kind: "cash", name: "생활비 통장", current_balance: 100000 },
+    { id: "sample-other", kind: "cash", name: "저축 통장", current_balance: 200000 },
+  ],
 };
+
+let failMemberLookup = false;
+export function failNextMemberLookup() {
+  failMemberLookup = true;
+}
 
 // Only the simulator entry point loads this file, before Supabase captures fetch.
 globalThis.fetch = async (input, options) => {
   const url = typeof input === "string" ? input : "url" in input ? input.url : input.href;
   const resource = new URL(url).pathname.split("/").at(-1) ?? "";
+  if (failMemberLookup && resource === "get_ledger_book_members") {
+    failMemberLookup = false;
+    return new Response(JSON.stringify({ message: "QA member lookup failure" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
   let response = responses[resource] ?? [];
   if (resource === "get_ledger_list_page" || resource === "get_filtered_ledger_totals") {
     const params = typeof options?.body === "string" ? JSON.parse(options.body) : {};
     const ids = params.p_member_ids;
-    const source = params.p_book_id === chartBookId ? chartPurchases : [];
+    const source = params.p_book_id === chartBookId ? chartPurchases : purchases;
     const matches = source.filter((row) =>
       (!ids || ids.includes(row.target_member_id)) &&
       (!params.p_category_ids || params.p_category_ids.includes(row.category_id)) &&

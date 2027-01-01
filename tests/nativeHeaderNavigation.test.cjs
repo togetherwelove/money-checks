@@ -17,6 +17,7 @@ function navigator(onDismissKeyboard = () => {}, props = {}, os = "ios") {
     "HelpFaq",
     "Home",
     "NotificationSettings",
+    "PaymentNotifications",
     "ShareLedger",
     "Subscription",
     "SupportContact",
@@ -49,6 +50,7 @@ function navigator(onDismissKeyboard = () => {}, props = {}, os = "ios") {
     renderScreenTitle: (screen) => `header:${screen}`,
     headerActions: jsx("HeaderActions", {}),
     ledgerState: {},
+    payments: { visible: true },
     ...props,
   });
 }
@@ -302,6 +304,18 @@ test("the calendar summary menu applies a selected day before activating its cus
   assert.deepEqual(changes, ["all"]);
   home.props.onSelectSummaryMode("selected-month", 15);
   assert.deepEqual(changes, ["all", 15, "selected-month"]);
+});
+
+test("help leads to both FAQ and supporter packages without triggering a purchase", () => {
+  const events = [];
+  const screens = navigator(undefined, { onPurchaseSupportPackage: () => events.push("purchase") })
+    .props.children;
+  const help = screens.find((screen) => screen.props.name === "help");
+  const view = help.props.children({ navigation: { navigate: (screen) => events.push(screen) } });
+  view.props.onOpenSupport();
+  view.props.onOpenFaq();
+  assert.deepEqual(events, ["support", "help-faq"]);
+  assert.ok(screens.some((screen) => screen.props.name === "support"));
 });
 
 test("book sharing remains a child screen rendered by the shared management view", () => {

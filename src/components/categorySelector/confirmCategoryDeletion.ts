@@ -13,7 +13,6 @@ type Options = {
   category: CategoryDefinition;
   customization: ReturnType<typeof useCustomCategories>;
   onDeleted?: () => void;
-  cancelLabel?: string;
 };
 
 export async function confirmCategoryDeletion({
@@ -21,7 +20,6 @@ export async function confirmCategoryDeletion({
   category,
   customization,
   onDeleted,
-  cancelLabel = CategoryCustomizerCopy.cancelAction,
 }: Options) {
   async function canDelete() {
     if (category.id !== AssetLinkConfig.loanCategoryId || !bookId) return true;
@@ -62,9 +60,9 @@ export async function confirmCategoryDeletion({
   if (!(await canDelete())) return;
   Alert.alert(
     CategoryContextMenuCopy.deleteConfirmTitle,
-    CategoryContextMenuCopy.deleteConfirmMessage,
+    CategoryContextMenuCopy.deleteConfirmMessage(category.label),
     [
-      { text: cancelLabel, style: "cancel" },
+      { text: CategoryCustomizerCopy.cancelAction, style: "cancel" },
       { text: CategoryCustomizerCopy.deleteAction, style: "destructive", onPress: remove },
     ],
   );

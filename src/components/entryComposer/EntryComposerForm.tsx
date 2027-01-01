@@ -13,16 +13,22 @@ import {
   type TextInputInstance,
 } from "react-native";
 
+import { useAppGuides } from "../../contexts/AppGuides";
+import { tutorialSteps } from "../../lib/operations/tutorial";
 import { CATEGORY_OPTIONS } from "../../constants/categories";
-import { AppLayout } from "../../constants/layout";
+import { AppLayout, SectionLayout } from "../../constants/layout";
 import { getAppColors } from "../../constants/colors";
 import { EntryComposerCopy as Copy, EntryComposerUi as Ui } from "../../constants/entryComposer";
 import { getEntryInputGroupStyle } from "../../constants/entryDetailStyles";
 import { EntryRegistrationCopy } from "../../constants/entryRegistration";
 import { getUnderlineFormInputTextStyle } from "../../constants/uiStyles";
+import type { useAssetLinkOptions } from "../../hooks/useAssetLinkOptions";
 import type { useEntryComposer } from "../../hooks/useEntryComposer";
 import type { CategoryHistory } from "../../lib/categoryFrequency";
-import type { getEntryComposerInvalidField } from "../../utils/entryComposer";
+import {
+  collapsedEntryDetails,
+  type getEntryComposerInvalidField,
+} from "../../utils/entryComposer";
 import { formatDecimalAmountInput, sanitizeEntryAmount } from "../../utils/amount";
 import { CategorySelector } from "../CategorySelector";
 import { EntryTypeToggleButton } from "../EntryTypeToggleButton";
@@ -34,7 +40,10 @@ import { ONE_TIME_INSTALLMENT_MONTHS } from "../../utils/ledgerEntries";
 type Props = {
   visible: boolean;
   composer: ReturnType<typeof useEntryComposer>;
+  assetOptions: ReturnType<typeof useAssetLinkOptions>;
+  cashShortcut: boolean;
   categoryHistory?: CategoryHistory;
+  onCategoryDragChange?: (active: boolean) => void;
   invalidField: ReturnType<typeof getEntryComposerInvalidField>;
   bookId: string | null;
   disabled: boolean;
@@ -45,6 +54,7 @@ type Props = {
   onConvert?: () => void;
   editingEntryId?: string;
   frequentEntriesControl?: ReactNode;
+  showEntryHints?: boolean;
   detailsExpanded: boolean;
   detailsRequired: boolean;
   onChangeDetailsExpanded: (expanded: boolean) => void;
@@ -53,7 +63,10 @@ type Props = {
 export function EntryComposerForm({
   visible,
   composer,
+  assetOptions,
+  cashShortcut = false,
   categoryHistory,
+  onCategoryDragChange,
   invalidField,
   bookId,
   disabled,
@@ -64,6 +77,7 @@ export function EntryComposerForm({
   onConvert,
   editingEntryId,
   frequentEntriesControl,
+  showEntryHints,
   detailsExpanded,
   detailsRequired,
   onChangeDetailsExpanded,
@@ -75,6 +89,25 @@ export function EntryComposerForm({
   const contentInputRef = providedContentInputRef ?? fallbackContentInputRef;
   const noteInputRef = useRef<TextInputInstance>(null);
   const expanded = detailsRequired || detailsExpanded;
+  const summary = expanded ? "" : collapsedEntryDetails(draft, composer.userId, cashShortcut);
+  const assetFields = (
+    <EntryAssetLinkFields
+      composer={composer}
+      options={assetOptions}
+      cashShortcut={cashShortcut}
+      visible={visible && (expanded || cashShortcut)}
+      disabled={disabled}
+      editingEntryId={editingEntryId}
+    />
+  );
+  const guides = useAppGuides();
+  const hasFields = Boolean(draft.amount || draft.content || draft.categoryId);
+  const firstStep =
+    showEntryHints && (!hasFields || invalidField === null)
+      ? tutorialSteps(guides.tutorial, { screen: "entry" }).find(
+          (step) => step.target === (hasFields ? "save" : "entryFields"),
+        )
+      : undefined;
   function renderField(field: "amount" | "content" | "note") {
     const label =
       field === "amount"
@@ -170,13 +203,14 @@ export function EntryComposerForm({
         <View style={styles.divider} />
         {renderField("content")}
       </View>
+      {cashShortcut ? assetFields : null}
       <CategorySelector
         key={composer.userId}
         userId={composer.userId}
         history={categoryHistory}
-        hint={
-          draft.amount || draft.content || draft.categoryId ? entryHint(invalidField) : undefined
-        }
+        disabled={disabled || !visible}
+        onDragChange={onCategoryDragChange}
+        hint={firstStep?.title ?? (hasFields ? entryHint(invalidField) : undefined)}
         title={EntryRegistrationCopy.categoryLabel}
         bookId={bookId}
         categories={CATEGORY_OPTIONS[draft.type]}
@@ -193,48 +227,50 @@ export function EntryComposerForm({
         }}
       />
       <View style={styles.inputGroup}>{renderField("note")}</View>
-      {detailsRequired ? (
-        <Text accessibilityRole="header" style={styles.detailsLabel}>
-          {Copy.details}
-        </Text>
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={Copy.details}
-          accessibilityState={{ disabled, expanded }}
-          disabled={disabled}
-          style={styles.detailsToggle}
-          onPress={() => {
-            if (disabled) return;
-            Keyboard.dismiss();
-            onChangeDetailsExpanded(!expanded);
-          }}
-        >
-          <Text style={styles.detailsLabel}>{Copy.details}</Text>
-          <Feather
-            name={expanded ? "chevron-up" : "chevron-down"}
-            size={Ui.cancelIconSize}
-            color={getAppColors().primary}
-          />
-        </Pressable>
-      )}
-      {expanded || draft.categoryId === AssetLinkConfig.loanCategoryId ? (
-        <EntryComposerDetails
-          composer={composer}
-          editing={editing}
-          onConvert={onConvert}
-          showDate={false}
-          expanded={expanded}
-        >
-          <EntryAssetLinkFields
-            composer={composer}
-            bookId={bookId}
-            visible={visible && expanded}
+      <View style={SectionLayout.group}>
+        {detailsRequired ? (
+          <Text accessibilityRole="header" style={styles.detailsLabel}>
+            {Copy.details}
+          </Text>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={Copy.details}
+            accessibilityValue={summary ? { text: summary } : undefined}
+            accessibilityState={{ disabled, expanded }}
             disabled={disabled}
-            editingEntryId={editingEntryId}
-          />
-        </EntryComposerDetails>
-      ) : null}
+            style={styles.detailsToggle}
+            onPress={() => {
+              if (disabled) return;
+              Keyboard.dismiss();
+              onChangeDetailsExpanded(!expanded);
+            }}
+          >
+            <Text style={styles.detailsLabel}>{Copy.details}</Text>
+            <Feather
+              name={expanded ? "chevron-up" : "chevron-down"}
+              size={Ui.cancelIconSize}
+              color={getAppColors().primary}
+            />
+            {summary ? (
+              <Text numberOfLines={1} style={styles.detailsSummary}>
+                {summary}
+              </Text>
+            ) : null}
+          </Pressable>
+        )}
+        {expanded || draft.categoryId === AssetLinkConfig.loanCategoryId ? (
+          <EntryComposerDetails
+            composer={composer}
+            editing={editing}
+            onConvert={onConvert}
+            showDate={false}
+            expanded={expanded}
+          >
+            {cashShortcut ? null : assetFields}
+          </EntryComposerDetails>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -278,6 +314,12 @@ const getStyles = createThemeValue(() => {
       gap: AppLayout.compactGap,
     },
     detailsLabel: { fontSize: Ui.fontSize, fontWeight: "600", color: getAppColors().primary },
+    detailsSummary: {
+      flex: 1,
+      textAlign: "right",
+      fontSize: Ui.detailsFontSize,
+      color: getAppColors().mutedText,
+    },
     inputGroup: getEntryInputGroupStyle(),
     divider: { height: StyleSheet.hairlineWidth, backgroundColor: getAppColors().border },
     input,

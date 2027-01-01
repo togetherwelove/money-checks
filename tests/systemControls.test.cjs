@@ -127,7 +127,6 @@ test("native display settings preserve summary, base day and free expense highli
   const { CalendarSummaryModes } = load("src/constants/calendarSummary.ts");
   const calls = [];
   const props = {
-    userId: "owner",
     calendarSummaryMode: CalendarSummaryModes.selectedMonth,
     calendarSummaryBaseDay: 15,
     calendarHeatmapMode: "highlight",
@@ -162,17 +161,10 @@ test("native display settings preserve summary, base day and free expense highli
   const heatmap = all.find((node) => node.type === "Heatmap");
   assert.equal("isPlusActive" in heatmap.props, false);
   assert.equal(heatmap.props.mode, "highlight");
-  const toggles = all.filter((node) => node.type === "Toggle");
-  assert.equal(toggles.length, 1);
-  const toggle = toggles[0];
-  assert.ok(
-    nodes(toggle).some((n) => n.props.children === AppSettingsCopy.frequentCategoriesTitle),
+  assert.equal(
+    all.some((node) => node.type === "Toggle"),
+    false,
   );
-  assert.equal(toggle.props.isOn, false);
-  toggle.props.onIsOnChange(true);
-  assert.equal(render().find((node) => node.type === "Toggle").props.isOn, true);
-  toggle.props.onIsOnChange(false);
-  assert.equal(render().find((node) => node.type === "Toggle").props.isOn, false);
   assert.deepEqual(calls, [["day", 31]]);
 });
 

@@ -3,14 +3,16 @@ import { SettingsActionRow } from "../components/appSettings/SettingsActionRow";
 import { SettingsGroup } from "../components/appSettings/SettingsGroup";
 import { SettingsPage } from "../components/appSettings/SettingsPage";
 import { HelpCopy, HelpLinkItems } from "../constants/help";
+import { getAppScreenLabel } from "../lib/appScreenLabels";
 import { openExternalLink } from "../lib/openExternalLink";
 
 type HelpScreenProps = {
   screenTitle: ReactNode;
   onOpenFaq: () => void;
+  onOpenSupport: () => void;
 };
 
-export function HelpScreen({ screenTitle, onOpenFaq }: HelpScreenProps) {
+export function HelpScreen({ screenTitle, onOpenFaq, onOpenSupport }: HelpScreenProps) {
   return (
     <SettingsPage screenTitle={screenTitle}>
       <SettingsGroup description={HelpCopy.faqLinkDescription}>
@@ -26,6 +28,9 @@ export function HelpScreen({ screenTitle, onOpenFaq }: HelpScreenProps) {
           />
         </SettingsGroup>
       ))}
+      <SettingsGroup>
+        <SettingsActionRow label={getAppScreenLabel("support")} onPress={onOpenSupport} />
+      </SettingsGroup>
     </SettingsPage>
   );
 }

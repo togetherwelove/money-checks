@@ -1,11 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { Alert } from "react-native";
+import type { ReactNode } from "react";
 import { CalendarHeatmapSetting } from "../components/appSettings/CalendarHeatmapSetting";
-import {
-  PreferenceField,
-  PreferenceList,
-  PreferenceToggle,
-} from "../components/appSettings/PreferenceControls";
+import { PreferenceField, PreferenceList } from "../components/appSettings/PreferenceControls";
 import {
   SettingsValueSelector,
   SummaryBaseDaySetting,
@@ -18,11 +13,8 @@ import { ThemeModeOptions, ThemeSettings } from "../constants/theme";
 import { useExpenseTextColor } from "../contexts/ExpenseTextColorContext";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { getThemeMode, setThemeMode } from "../lib/appTheme";
-import { appStorage } from "../lib/appStorage";
-import { prefersFrequentCategories, setFrequentCategories } from "../lib/categoryFrequency";
 
 export type AppSettingsScreenProps = {
-  userId: string;
   calendarSummaryBaseDay: number | null;
   calendarSummaryMode: CalendarSummaryMode;
   calendarHeatmapMode: CalendarHeatmapMode;
@@ -32,7 +24,6 @@ export type AppSettingsScreenProps = {
 };
 
 export function AppSettingsScreen({
-  userId,
   calendarSummaryBaseDay,
   calendarSummaryMode,
   calendarHeatmapMode,
@@ -42,9 +33,6 @@ export function AppSettingsScreen({
 }: AppSettingsScreenProps) {
   useAppTheme();
   const expenseTextColor = useExpenseTextColor();
-  const [frequentFirst, setFrequentFirst] = useState(() =>
-    prefersFrequentCategories(appStorage, userId),
-  );
   return (
     <PreferenceList screenTitle={screenTitle}>
       <SettingsValueSelector
@@ -69,19 +57,6 @@ export function AppSettingsScreen({
       <PreferenceField description={AppSettingsCopy.heatmapDescription}>
         <CalendarHeatmapSetting mode={calendarHeatmapMode} onOpen={onOpenCalendarHeatmap} />
       </PreferenceField>
-      <PreferenceToggle
-        label={AppSettingsCopy.frequentCategoriesTitle}
-        description={AppSettingsCopy.frequentCategoriesDescription}
-        value={frequentFirst}
-        onChange={(enabled) => {
-          try {
-            setFrequentCategories(appStorage, userId, enabled);
-            setFrequentFirst(enabled);
-          } catch {
-            Alert.alert(AppSettingsCopy.preferenceSaveError);
-          }
-        }}
-      />
     </PreferenceList>
   );
 }

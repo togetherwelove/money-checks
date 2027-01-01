@@ -24,8 +24,10 @@ export async function runStartupCheck<T>(
         controller.abort();
       }, timeoutMs);
       Promise.resolve()
-        .then(() => operation(controller.signal))
-        .then(resolve, reject);
+        .then(async () => {
+          if (!controller.signal.aborted) resolve(await operation(controller.signal));
+        })
+        .catch(reject);
     });
   } finally {
     clearTimeout(timer);

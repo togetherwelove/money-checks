@@ -19,6 +19,86 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
+function lifecycle(currentState = "active") {
+  const listeners = new Set();
+  const AppState = {
+    currentState,
+    addEventListener(event, listener) {
+      assert.equal(event, "change");
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    },
+  };
+  return {
+    AppState,
+    listeners,
+    change(state) {
+      AppState.currentState = state;
+      for (const notify of [...listeners]) notify(state);
+    },
+  };
+}
+
+test("a push wake can outlast startup while the keychain waits for the notification tap", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const app = lifecycle("background");
+  const harness = hooks();
+  const session = { user: { id: "current" } };
+  let reads = 0;
+  const load = modules({
+    react: reactFor(harness),
+    "react-native": app,
+    "expo-secure-store": {
+      async getItemAsync() {
+        assert.equal(app.AppState.currentState, "active");
+        reads++;
+        return JSON.stringify(session);
+      },
+    },
+    "src/lib/supabase.ts": {
+      supabase: {
+        auth: {
+          startAutoRefresh() {},
+          stopAutoRefresh() {},
+          onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+          async getSession() {
+            const { authStorage } = load("src/lib/supabaseStorage.native.ts");
+            const stored = await authStorage.getItem("session");
+            return { data: { session: JSON.parse(stored) } };
+          },
+        },
+      },
+    },
+  });
+  const render = () => harness.render(load("src/hooks/useSupabaseSession.ts").useSupabaseSession);
+  render();
+  await flush();
+  const { timeoutMs } = load("src/constants/startup.ts").StartupCheck;
+  for (const state of ["background", "inactive"]) {
+    app.change(state);
+    t.mock.timers.tick(timeoutMs);
+    await flush();
+    assert.equal(render().errorMessage, null);
+    assert.equal(render().isLoading, true);
+    assert.equal(reads, 0);
+  }
+  // Unlock can briefly activate the app before the system finishes opening the notification.
+  app.change("active");
+  app.change("inactive");
+  await flush();
+  app.change("active");
+  await flush();
+  assert.deepEqual(render().session, session);
+  app.change("background");
+  t.mock.timers.tick(timeoutMs);
+  app.change("active");
+  await flush();
+  assert.equal(reads, 1);
+  assert.equal(render().isLoading, false);
+  harness.unmount();
+  assert.equal(app.listeners.size, 0);
+});
+
 test("session errors returned by the SDK and thrown failures both produce retryable errors", async () => {
   const load = modules();
   const { loadInitialSession } = load("src/hooks/sessionState.ts");
@@ -54,10 +134,12 @@ test("unresponsive session times out and a later completion cannot change the re
 
 function profileSetup() {
   const harness = hooks();
+  const app = lifecycle();
   const requests = [];
   const writes = [];
   const load = modules({
     react: reactFor(harness),
+    "react-native": app,
     "src/lib/appStorage.ts": {
       appStorage: { getItem: () => null, setItem: (...args) => writes.push(args) },
     },
@@ -72,8 +154,34 @@ function profileSetup() {
   const { useAuthOnboarding } = load("src/hooks/useAuthOnboarding.ts");
   const render = () =>
     harness.render(() => useAuthOnboarding({ userId: "test", fallbackDisplayName: "" }));
-  return { render, requests, writes, load, unmount: harness.unmount };
+  return { ...app, render, requests, writes, load, unmount: harness.unmount };
 }
+
+test("a lock during profile lookup resumes on tap and ignores the suspended lookup", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const app = profileSetup();
+  app.render();
+  await flush();
+  app.change("inactive");
+  app.change("background");
+  t.mock.timers.tick(app.load("src/constants/startup.ts").StartupCheck.timeoutMs);
+  await flush();
+  assert.equal(app.render().errorMessage, null);
+  assert.equal(app.render().isLoading, true);
+  assert.equal(app.requests[0].signal.aborted, true);
+  app.change("active");
+  app.change("active");
+  await flush();
+  assert.equal(app.requests.length, 2);
+  app.requests[1].resolve("existing name");
+  await flush();
+  app.requests[0].resolve("");
+  await flush();
+  assert.equal(app.render().step, null);
+  assert.equal(app.render().isLoading, false);
+  assert.equal(app.listeners.size, 0);
+  app.unmount();
+});
 
 test("profile failure does not imply missing nickname; retry can confirm missing nickname", async () => {
   const app = profileSetup();
@@ -138,22 +246,11 @@ test("session retry recovers and ignores stale INITIAL_SESSION events while fail
   const harness = hooks();
   const requests = [];
   let authEvent;
-  let appStateChange;
+  const app = lifecycle();
   const refresh = [];
-  const listeners = new Set();
   const load = modules({
     react: reactFor(harness),
-    "react-native": {
-      AppState: {
-        currentState: "active",
-        addEventListener: (event, listener) => {
-          assert.equal(event, "change");
-          appStateChange = listener;
-          listeners.add(listener);
-          return { remove: () => listeners.delete(listener) };
-        },
-      },
-    },
+    "react-native": app,
     "src/lib/supabase.ts": {
       supabase: {
         auth: {
@@ -174,12 +271,21 @@ test("session retry recovers and ignores stale INITIAL_SESSION events while fail
   });
   const { useSupabaseSession } = load("src/hooks/useSupabaseSession.ts");
   const render = () => harness.render(useSupabaseSession);
+  const { timeoutMs } = load("src/constants/startup.ts").StartupCheck;
   render();
-  appStateChange("background");
-  appStateChange("active");
+  await flush();
+  app.change("background");
+  t.mock.timers.tick(timeoutMs);
+  await flush();
+  assert.equal(render().isLoading, true);
+  app.change("active");
   assert.deepEqual(refresh, ["start", "stop", "start"]);
   await flush();
-  t.mock.timers.tick(load("src/constants/startup.ts").StartupCheck.timeoutMs);
+  assert.equal(requests.length, 2);
+  requests[0].resolve({ data: { session: null } });
+  await flush();
+  assert.equal(render().isLoading, true);
+  t.mock.timers.tick(timeoutMs);
   await flush();
   authEvent("INITIAL_SESSION", null);
   assert.ok(render().errorMessage);
@@ -187,16 +293,16 @@ test("session retry recovers and ignores stale INITIAL_SESSION events while fail
   assert.equal(render().isLoading, true);
   await flush();
   const session = { user: { id: "current" } };
-  requests[1].resolve({ data: { session }, error: null });
+  requests[2].resolve({ data: { session }, error: null });
   await flush();
   assert.equal(render().session, session);
-  requests[0].resolve({ data: { session: null } });
+  requests[1].resolve({ data: { session: null } });
   await flush();
   assert.equal(render().session, session);
   authEvent("SIGNED_OUT", null);
   assert.equal(render().session, null);
-  assert.equal(listeners.size, 1);
+  assert.equal(app.listeners.size, 1);
   harness.unmount();
-  assert.equal(listeners.size, 0);
+  assert.equal(app.listeners.size, 0);
   assert.equal(refresh.at(-1), "stop");
 });

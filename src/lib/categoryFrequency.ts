@@ -10,12 +10,17 @@ type CategoryUse = Pick<
 >;
 
 export type CategoryHistory = {
+  isCategoryHistoryReady: boolean;
   entries: readonly CategoryUse[];
   visibleMonth: Date;
 };
 
 function preferenceKey(userId: string) {
   return `${Config.storagePrefix}:${encodeURIComponent(userId)}`;
+}
+
+export function dailyOrderKey(userId: string) {
+  return `${Config.dailyStoragePrefix}:${encodeURIComponent(userId)}`;
 }
 
 export function prefersFrequentCategories(storage: AppStorage, userId: string) {
@@ -30,7 +35,10 @@ export function prefersFrequentCategories(storage: AppStorage, userId: string) {
 export function setFrequentCategories(storage: AppStorage, userId: string, enabled: boolean) {
   const key = preferenceKey(userId);
   if (enabled) storage.setItem(key, Config.enabled);
-  else storage.removeItem(key);
+  else {
+    storage.removeItem(dailyOrderKey(userId));
+    storage.removeItem(key);
+  }
 }
 
 // The calendar already loads the active book and its adjacent months. Exclude the next month.

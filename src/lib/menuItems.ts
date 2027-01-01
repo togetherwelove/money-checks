@@ -1,12 +1,11 @@
 import { AnnualReportCopy } from "../constants/annualReport";
 import { AllMenuCopy, AllMenuIcons } from "../constants/allMenu";
-import { AppSettingsCopy } from "../constants/appSettings";
 import { MenuCopy } from "../constants/menu";
 import type { LedgerAppScreen } from "../types/app";
 import type { CategoryIconName } from "../types/category";
 import { getAppScreenLabel } from "./appScreenLabels";
 
-export type AppMenuAction = "annual-report-download" | "manage-categories" | "contact-support";
+export type AppMenuAction = "annual-report-download" | "contact-support";
 
 type AppMenuItemDisplay = {
   icon?: CategoryIconName | typeof AllMenuIcons.excelExport;
@@ -30,7 +29,6 @@ export type AppMenuActionItem = AppMenuItemDisplay & {
 export type AppMenuItem = AppMenuActionItem | AppMenuNavigationItem;
 
 export type AppMenuSection = {
-  keepTogether?: boolean;
   items: AppMenuItem[];
   label: string;
 };
@@ -48,9 +46,8 @@ export const AllMenuSubscriptionItem: AppMenuNavigationItem = {
 export function buildAllMenuSections(
   options: {
     showAnnualReportDownload?: boolean;
-    activeBookName?: string;
-    canManageCategories?: boolean;
     hasSharedLedgerNotifications?: boolean;
+    showPayments?: boolean;
   } = {},
 ): AppMenuSection[] {
   const accountItems: AppMenuItem[] = [
@@ -59,23 +56,11 @@ export function buildAllMenuSections(
       label: AllMenuCopy.account,
       targetScreen: "account",
     },
-  ];
-
-  const ledgerItems: AppMenuItem[] = [
     {
       icon: "users",
       label: getAppScreenLabel("share"),
       targetScreen: "share",
       hasBadge: options.hasSharedLedgerNotifications,
-    },
-    {
-      action: "manage-categories",
-      icon: "grid",
-      label: AppSettingsCopy.categoryModalTitle,
-      description: options.canManageCategories
-        ? `${AppSettingsCopy.categoryBookPrefix}${options.activeBookName ?? ""}`
-        : AppSettingsCopy.categoryBookUnavailable,
-      disabled: !options.canManageCategories,
     },
   ];
   const reportItems: AppMenuItem[] = [];
@@ -91,8 +76,7 @@ export function buildAllMenuSections(
   return [
     {
       label: MenuCopy.sections.account,
-      items: [...accountItems, ...ledgerItems],
-      keepTogether: true,
+      items: accountItems,
     },
     ...(reportItems.length ? [{ label: MenuCopy.sections.ledger, items: reportItems }] : []),
     {
@@ -104,16 +88,20 @@ export function buildAllMenuSections(
           label: getAppScreenLabel("notification-settings"),
           targetScreen: "notification-settings",
         },
+        ...(options.showPayments
+          ? [
+              {
+                icon: "credit-card",
+                label: getAppScreenLabel("payment-notifications"),
+                targetScreen: "payment-notifications",
+              } as const,
+            ]
+          : []),
       ],
     },
     {
       label: MenuCopy.sections.support,
       items: [
-        {
-          icon: "gift",
-          label: getAppScreenLabel("support"),
-          targetScreen: "support",
-        },
         {
           icon: "help-circle",
           label: getAppScreenLabel("help"),
@@ -129,16 +117,7 @@ export function buildAllMenuSections(
   ];
 }
 
-export function groupAppMenuItems(items: AppMenuItem[], keepTogether = false) {
-  if (keepTogether && items.length) {
-    return [
-      {
-        key: getAppMenuItemId(items[0]),
-        items,
-        description: items.find((item) => item.description)?.description,
-      },
-    ];
-  }
+export function groupAppMenuItems(items: AppMenuItem[]) {
   const groups: { key: string; items: AppMenuItem[]; description?: string }[] = [];
   for (const item of items) {
     const previous = groups[groups.length - 1];

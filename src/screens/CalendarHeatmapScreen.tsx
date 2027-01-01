@@ -119,7 +119,7 @@ export function CalendarHeatmapScreen({ navigation, isPlusActive, mode, onChange
 const styles = StyleSheet.create({
   scroll: { flexGrow: 0, flexShrink: 1 },
   page: { maxWidth: ResponsiveLayout.formMaxWidth, paddingTop: Design.textGap },
-  preview: { paddingBottom: Design.titleGap },
+  preview: { paddingVertical: Design.titleGap },
   caption: { marginBottom: Design.verticalPadding },
   check: { width: Design.iconSize, height: Design.iconSize },
 });

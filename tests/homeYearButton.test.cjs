@@ -180,7 +180,7 @@ test("guest home uses the shared year and month heading without a second stack t
   const navigation = { setOptions() {}, navigate: (name) => opened.push(name), goBack() {} };
   const [home, guide] = calendar.props.children({ navigation }).props.children;
   assert.equal(home.type, "Home");
-  assert.equal(guide.props.screen, "calendar");
+  assert.equal(guide, undefined);
   assert.equal(home.props.state.selectedDate, props.selectedDate);
   assert.equal(home.props.onSelectCalendarDate, props.onSelectDate);
   assert.equal(home.props.entryAppend.selectedDate, props.selectedDate);

@@ -11,7 +11,9 @@ import {
 import { semantics, size } from "@expo/ui/jetpack-compose/modifiers";
 import { StyleSheet, Text as HeaderTitle, View } from "react-native";
 
-import { LightColors as AppColors } from "../../constants/colorPalettes";
+import { getAppColors } from "../../constants/colors";
+import { useAppTheme } from "../../hooks/useAppTheme";
+import { createThemeValue } from "../../lib/appTheme";
 import { EntryComposerCopy as Copy, EntryComposerUi as Ui } from "../../constants/entryComposer";
 import { AppLayout } from "../../constants/layout";
 import { useExpenseTextColor } from "../../contexts/ExpenseTextColorContext";
@@ -33,10 +35,13 @@ export function EntryComposerHeader({
   onAction,
   onClose,
 }: EntryComposerHeaderProps) {
+  const colorScheme = useAppTheme();
+  const colors = getAppColors();
+  const styles = getStyles();
   const { textColor } = useExpenseTextColor();
   return (
     <View style={styles.header}>
-      <Host style={styles.button} colorScheme="light">
+      <Host style={styles.button} colorScheme={colorScheme}>
         <IconButton
           enabled={!saving}
           onClick={() => {
@@ -53,7 +58,7 @@ export function EntryComposerHeader({
           {title}
         </HeaderTitle>
       ) : (
-        <Host style={styles.picker} colorScheme="light" seedColor={AppColors.primary}>
+        <Host style={styles.picker} colorScheme={colorScheme} seedColor={colors.primary}>
           <SingleChoiceSegmentedButtonRow>
             <SegmentedButton
               selected={type === "expense"}
@@ -76,7 +81,7 @@ export function EntryComposerHeader({
               }}
             >
               <SegmentedButton.Label>
-                <Text style={styles.segmentLabel} color={AppColors.income}>
+                <Text style={styles.segmentLabel} color={colors.income}>
                   {Copy.income}
                 </Text>
               </SegmentedButton.Label>
@@ -86,7 +91,7 @@ export function EntryComposerHeader({
       )}
       {onAction ? (
         <View ref={actionRef} collapsable={!actionRef} style={styles.button}>
-          <Host style={styles.button} colorScheme="light" seedColor={AppColors.primary}>
+          <Host style={styles.button} colorScheme={colorScheme} seedColor={colors.primary}>
             <FilledIconButton
               enabled={!actionDisabled && !saving}
               modifiers={[semantics({ contentDescription: actionLabel })]}
@@ -109,22 +114,24 @@ export function EntryComposerHeader({
   );
 }
 
-const styles = StyleSheet.create({
-  centerSlot: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
-  segmentLabel: { fontSize: Ui.sheetSegmentFontSize },
-  title: {
-    flex: 1,
-    textAlign: "center",
-    color: AppColors.text,
-    fontSize: Ui.sheetFieldFontSize,
-    fontWeight: "600",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: AppLayout.cardGap,
-    padding: Ui.sheetPadding,
-  },
-  button: { width: Ui.sheetControlSize, height: Ui.sheetControlSize },
-  picker: { flex: 1, height: Ui.sheetControlSize },
-});
+const getStyles = createThemeValue(() =>
+  StyleSheet.create({
+    centerSlot: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
+    segmentLabel: { fontSize: Ui.sheetSegmentFontSize },
+    title: {
+      flex: 1,
+      textAlign: "center",
+      color: getAppColors().text,
+      fontSize: Ui.sheetFieldFontSize,
+      fontWeight: "600",
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: AppLayout.cardGap,
+      padding: Ui.sheetPadding,
+    },
+    button: { width: Ui.sheetControlSize, height: Ui.sheetControlSize },
+    picker: { flex: 1, height: Ui.sheetControlSize },
+  }),
+);

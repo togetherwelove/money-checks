@@ -65,17 +65,24 @@ export function resolveCategoryGridPosition(
   };
 }
 
-export function resolveCategoryGridScrollY(
-  index: number,
-  cellSize: number,
-  columns: number,
-  scrollY: number,
-  viewportHeight: number,
-  contentInset = 0,
+// Keep the touched view mounted at its starting cell while its neighbours make space.
+export function categoryPreviewSlot(index: number, from: number, to: number) {
+  if (index > from && index <= to) return index - 1;
+  if (index < from && index >= to) return index + 1;
+  return index;
+}
+
+// Use the lifted tile's center, so grabbing the corner doesn't cause an early swap.
+export function resolveCategoryDropIndex(
+  from: number,
+  delta: CategoryGridPosition,
+  { cellSize, columns }: CategoryGridMetrics,
+  itemCount: number,
 ): number {
-  const { y } = resolveCategoryGridPosition(index, cellSize, columns);
-  const top = y + contentInset;
-  if (top < scrollY || viewportHeight <= 0) return Math.max(0, top - contentInset);
-  const bottom = top + cellSize + contentInset;
-  return bottom > scrollY + viewportHeight ? Math.max(0, bottom - viewportHeight) : scrollY;
+  const stride = cellSize + CATEGORY_GRID_GAP;
+  const column = (from % columns) + Math.round(delta.x / stride);
+  const row = Math.floor(from / columns) + Math.round(delta.y / stride);
+  if (column < 0 || column >= columns || row < 0 || row * columns >= itemCount) return from;
+  // The add tile and empty slots never participate in the saved order.
+  return Math.min(row * columns + column, itemCount - 1);
 }

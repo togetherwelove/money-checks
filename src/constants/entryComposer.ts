@@ -1,4 +1,4 @@
-import { AppLayout } from "./layout";
+import { AppLayout, SectionLayout } from "./layout";
 import { AppFontSize, AppLineHeight } from "./typography";
 export const EntryComposerCopy = {
   sheetTitle: "내역 추가 · 수정",
@@ -75,6 +75,7 @@ export const EntryComposerUi = {
   sheetIconSize: 24,
   sheetSegmentFontSize: AppFontSize.label,
   sheetCardRadius: 28,
+  floatingSheetMaxHeight: 620,
   sheetFieldHeight: 48,
   sheetFieldFontSize: AppFontSize.label,
   sheetFieldLineHeight: SHEET_TEXT_FIELD_LINE_HEIGHT,
@@ -83,7 +84,7 @@ export const EntryComposerUi = {
   sheetTextFieldVerticalPadding: SHEET_TEXT_FIELD_VERTICAL_PADDING,
   sheetAmountFontSize: AppFontSize.display,
   sheetAmountLineHeight: AppLineHeight.display,
-  sheetPadding: 16,
+  sheetPadding: SectionLayout.horizontalPadding,
   sheetSectionGap: 12,
   segmentInset: 4,
   disabledOpacity: 0.4,
@@ -107,6 +108,13 @@ export const EntryComposerUi = {
   editIconSize: 12,
   bookTabMaxWidth: 160,
   bookDropdownIconSize: 12,
+} as const;
+
+export const EntrySheetGesture = {
+  activationDistance: 8,
+  closeDistance: 96,
+  flickDistance: 28,
+  flickVelocity: 0.8,
 } as const;
 
 export const EntryComposerDots = {

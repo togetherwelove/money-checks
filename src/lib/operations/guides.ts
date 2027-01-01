@@ -1,5 +1,5 @@
 import { ChatGptCopy } from "../../constants/chatGptConnection";
-import { HelpFaqGroups } from "../../constants/helpFaq";
+import { CategoryHelp, HelpFaqGroups } from "../../constants/helpFaq";
 
 type GuideItem = { title?: string; body: string };
 type FaqItem = { id: string; question: string; answer: string };
@@ -54,7 +54,13 @@ export function resolveGuides(rows: GuideRow[]) {
       group.items.push({
         id: `${row.section}.${row.item_key}`,
         question: item.title,
-        answer: item.body,
+        // Older guide feeds still point to the separate category screen.
+        answer:
+          row.section === CategoryHelp.section &&
+          row.item_key === CategoryHelp.item &&
+          CategoryHelp.previousDirections.some((text) => item.body.includes(text))
+            ? CategoryHelp.answer
+            : item.body,
       });
       faq.set(row.section, group);
     }

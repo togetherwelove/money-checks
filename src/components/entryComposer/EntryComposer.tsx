@@ -3,23 +3,33 @@ import { tutorialTargets } from "../../lib/tutorialTargets";
 import { FrequentEntryPicker } from "./FrequentEntryPicker";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Alert, Keyboard } from "react-native";
-import type { TextInputInstance } from "react-native";
+import type { ScrollViewInstance, TextInputInstance } from "react-native";
+import { ActionButton } from "../ActionButton";
 
 import { CardSmsClipboardCopy } from "../../constants/cardSmsClipboard";
 import {
   EntryComposerCopy as Copy,
   type EntryComposerUnavailableReason,
 } from "../../constants/entryComposer";
-import { EntryRegistrationCopy } from "../../constants/entryRegistration";
+import { buildEntryCreatedMessage, EntryRegistrationCopy } from "../../constants/entryRegistration";
 import { FrequentEntryCopy } from "../../constants/frequentEntries";
 import { useEntryComposer } from "../../hooks/useEntryComposer";
+import type { useEntryMembers } from "../../hooks/useEntryMembers";
+import { useAssetLinkOptions } from "../../hooks/useAssetLinkOptions";
+import { AssetLinkConfig } from "../../constants/assetLink";
+import { AssetConfig } from "../../constants/assets";
+import { resolveDisplayCurrency } from "../../lib/currencyPreference";
+import { ONE_TIME_INSTALLMENT_MONTHS } from "../../utils/ledgerEntries";
+import { toIsoDate } from "../../utils/calendar";
 import { useLedgerCategories } from "../../hooks/useLedgerCategories";
 import {
   createDuplicateEntryDraft,
   type DuplicateEntrySource,
 } from "../../utils/duplicateLedgerEntry";
 import { showNativeToast } from "../../lib/nativeToast";
-import { logAppError } from "../../lib/logAppError";
+import { paymentDraft } from "../../lib/payments/paymentDraft";
+import type { Payment } from "../../lib/payments/parsePayment";
+import { useEntryDraftPersistence } from "../../hooks/useEntryDraftPersistence";
 import type { LedgerEntry, LedgerEntryDraft } from "../../types/ledger";
 import { recoverEntryEdit } from "./recoverEntryEdit";
 import {
@@ -35,13 +45,7 @@ import { EntryComposerForm } from "./EntryComposerForm";
 import { InstallmentConversionModal } from "./InstallmentConversionModal";
 import { InstallmentStatuses } from "../../constants/installments";
 import { InstallmentConversionCopy } from "../../constants/installmentConversion";
-import { appStorage } from "../../lib/appStorage";
 import type { CategoryHistory } from "../../lib/categoryFrequency";
-import { randomUUID } from "expo-crypto";
-import {
-  clearEntryComposerDraft,
-  persistEntryComposerDraft,
-} from "../../lib/entryComposerDraftStorage";
 import { createRecentEntryAssetLink } from "../../lib/recentEntryAsset";
 
 type Props = {
@@ -50,6 +54,7 @@ type Props = {
   onDismissClipboard?: () => void;
   bookId: string | null;
   categoryHistory?: CategoryHistory;
+  memberOptions: ReturnType<typeof useEntryMembers>;
   selectedDate: string;
   userId: string;
   disabled: boolean;
@@ -69,6 +74,8 @@ export type EntryComposerHandle = {
   isBusy: () => boolean;
   focus: () => void;
   importDraft: (draft: LedgerEntryDraft) => void;
+  importPayment: (payment: Payment, entries: LedgerEntry[]) => boolean;
+  quickPaymentDraft: (payment: Payment, entries: LedgerEntry[]) => LedgerEntryDraft | undefined;
   editEntry: (entry: LedgerEntry) => void;
   duplicateEntry: (entry: LedgerEntry) => void;
   discardDeletedEntry: (entries: LedgerEntry[]) => void;
@@ -79,6 +86,7 @@ export function EntryComposer({
   sheet,
   onDismissClipboard,
   bookId,
+  memberOptions,
   categoryHistory,
   selectedDate,
   userId,
@@ -90,37 +98,25 @@ export function EntryComposer({
   onConverted,
   onComplete,
 }: Props) {
+  const [draggingCategory, setDraggingCategory] = useState(false);
   const [conversionOpen, setConversionOpen] = useState(false);
+  const [showEntryHints, setShowEntryHints] = useState(false);
+  const [continuation, setContinuation] = useState<Pick<LedgerEntryDraft, "date" | "type">>();
   const [sourceEntry, setSourceEntry] = useState<LedgerEntry | undefined>();
-  const composer = useEntryComposer(bookId, selectedDate, userId);
+  const composer = useEntryComposer(bookId, selectedDate, userId, memberOptions);
   const categories = useLedgerCategories(bookId);
   const duplicationContext = useRef({ selectedDate, members: composer.members, categories });
   duplicationContext.current = { selectedDate, members: composer.members, categories };
   const { draft, setDraft } = composer;
-  const clearDraft = () => {
-    try {
-      clearEntryComposerDraft(appStorage, userId, bookId, sourceEntry);
-    } catch (error) {
-      logAppError("EntryComposer", error, { step: "clear_draft" });
-    }
-  };
-  useEffect(() => {
-    try {
-      if (sourceEntry && !hasEntryComposerChanges(draft, sourceEntry, userId)) {
-        clearEntryComposerDraft(appStorage, userId, bookId, sourceEntry);
-      } else {
-        persistEntryComposerDraft(appStorage, userId, bookId, draft, selectedDate, sourceEntry);
-      }
-    } catch (error) {
-      logAppError("EntryComposer", error, { step: "persist_draft" });
-    }
-  }, [bookId, draft, selectedDate, sourceEntry, userId]);
   const canLinkAssets = composer.members.some((member) => member.userId === userId);
   const requireLoan =
     composer.members.length === 0 || (composer.members.length === 1 && canLinkAssets);
   const discardAlertOpen = useRef(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const currentDraft = useRef(draft);
+  currentDraft.current = draft;
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const inputRef = useRef<TextInputInstance>(null);
   const contentInputRef = useRef<TextInputInstance>(null);
   const focusTargetRef = useRef(inputRef);
@@ -130,22 +126,11 @@ export function EntryComposer({
     composer.members[0]?.userId ??
     userId;
   const [detailsExpanded, setDetailsExpanded] = useState(() =>
-    hasEntryComposerDetails(draft, defaultMemberId),
+    hasEntryComposerDetails(draft, defaultMemberId, composer.recentCashAssetId),
   );
-  const replaceDraft = (next: LedgerEntryDraft) => {
-    clearDraft();
-    setDraft(next);
-    setDetailsExpanded(hasEntryComposerDetails(next, defaultMemberId));
-  };
-  const resetDraft = (rememberAsset = false) => {
-    clearDraft();
-    composer.reset(rememberAsset);
-    setDetailsExpanded(
-      Boolean(rememberAsset ? draft.assetLink?.cashAssetId : composer.recentCashAssetId),
-    );
-  };
   const hasInput = (incomingDate?: string, keepDraftAmount = false) => {
-    const baseDate = incomingDate === draft.date ? draft.date : selectedDate;
+    const baseDate =
+      incomingDate === draft.date ? draft.date : (continuation?.date ?? selectedDate);
     return (
       Boolean(sourceEntry) ||
       hasEntryComposerValues(
@@ -153,12 +138,32 @@ export function EntryComposer({
         baseDate,
         defaultMemberId,
         composer.recentCashAssetId,
+        continuation?.type,
       )
     );
   };
   const hasCloseValues = sourceEntry
     ? hasEntryComposerChanges(draft, sourceEntry, userId)
     : hasInput();
+  const { clearDraft, prepareSave, persistImport } = useEntryDraftPersistence({
+    userId,
+    bookId,
+    selectedDate,
+    draft,
+    sourceEntry,
+    isPristine: Boolean(sourceEntry || continuation) && !hasCloseValues,
+  });
+  const replaceDraft = (next: LedgerEntryDraft) => {
+    clearDraft();
+    setDraft(next);
+    setDetailsExpanded(hasEntryComposerDetails(next, defaultMemberId, composer.recentCashAssetId));
+  };
+  const resetDraft = (rememberAsset = false, next?: Pick<LedgerEntryDraft, "date" | "type">) => {
+    clearDraft();
+    setContinuation(next);
+    composer.reset(rememberAsset, next);
+    setDetailsExpanded(false);
+  };
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
   const sheetVisible = sheet.visible;
@@ -230,6 +235,33 @@ export function EntryComposer({
   useImperativeHandle(ref, () => ({
     isSaving: () => savingRef.current,
     isBusy: () => hasInput() || savingRef.current,
+    quickPaymentDraft: (payment, entries) => {
+      if (
+        lockedRef.current ||
+        savingRef.current ||
+        sheetVisibleRef.current ||
+        !bookId ||
+        hasInput() ||
+        composer.targetMemberMissing
+      )
+        return;
+      return paymentDraft(payment, userId, entries, categories, true);
+    },
+    importPayment: (payment, entries) => {
+      if (lockedRef.current || savingRef.current || sheetVisibleRef.current || !bookId)
+        return false;
+      if (!sourceEntry && draft.requestId === payment.id) return true;
+      if (hasInput()) return false;
+      const next = paymentDraft(payment, userId, entries, categories);
+      if (!next || !persistImport(next)) return false;
+      setContinuation(undefined);
+      setDraft(next);
+      setDetailsExpanded(false);
+      focusTargetRef.current = contentInputRef;
+      onEntryReviewChange?.(false);
+      onDismissClipboard?.();
+      return true;
+    },
     focus: () => {
       if (!locked) focusTargetRef.current.current?.focus();
     },
@@ -288,10 +320,28 @@ export function EntryComposer({
     duplicateEntry,
   }));
   const mounted = useRef(true);
+  const focusFrame = useRef<number | undefined>(undefined);
+  // The native field can still be disabled while the new draft is being committed.
+  const focusAfterLayout = () => {
+    if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current);
+    focusFrame.current = requestAnimationFrame(() => {
+      focusFrame.current = undefined;
+      if (
+        !mounted.current ||
+        !sheetPresented.current ||
+        !sheetVisibleRef.current ||
+        lockedRef.current ||
+        savingRef.current
+      )
+        return;
+      focusTargetRef.current.current?.focus();
+    });
+  };
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current);
     };
   }, []);
 
@@ -307,9 +357,9 @@ export function EntryComposer({
       focusTargetRef.current = inputRef;
       Keyboard.dismiss();
     } else if (sheetVisible && sheetPresented.current && !locked) {
-      focusTargetRef.current.current?.focus();
+      focusAfterLayout();
     }
-  }, [sheetVisible, locked]);
+  }, [sheetVisible, locked, continuation]);
 
   const requestDiscard = (afterDiscard?: () => void, allowDisabled = false) => {
     if (
@@ -367,34 +417,66 @@ export function EntryComposer({
     if (!mounted.current || savingRef.current) return;
     if (hasCloseValues) requestDiscard(dismissSheet, true);
     else {
-      if (sourceEntry) discard(true);
-      else setDetailsExpanded(hasEntryComposerDetails(draft, defaultMemberId));
+      if (sourceEntry || continuation) discard(true);
+      else
+        setDetailsExpanded(
+          hasEntryComposerDetails(draft, defaultMemberId, composer.recentCashAssetId),
+        );
       dismissSheet();
     }
   };
   const invalidField = getEntryComposerInvalidField(draft, requireLoan);
-  const saveDisabled = locked || Boolean(invalidField);
-  const save = async () => {
-    if (saveDisabled || savingRef.current) return;
+  const needsMembers =
+    (!sourceEntry && composer.targetMemberMissing) ||
+    ((composer.membersLoading || composer.membersFailed) &&
+      Boolean(draft.assetLink || (draft.targetMemberId && draft.targetMemberId !== userId)));
+  const cashShortcut = Boolean(
+    !sourceEntry &&
+      composer.recentCashAssetId &&
+      canLinkAssets &&
+      draft.installmentMonths === ONE_TIME_INSTALLMENT_MONTHS &&
+      draft.categoryId !== AssetLinkConfig.loanCategoryId &&
+      !draft.assetLink?.loanAssetId,
+  );
+  const detailsRequired = invalidField === "assetLink" || needsMembers;
+  const assetOptions = useAssetLinkOptions(
+    bookId ?? undefined,
+    sheetVisible && canLinkAssets && (cashShortcut || detailsRequired || detailsExpanded),
+    sourceEntry || draft.categoryId === AssetLinkConfig.loanCategoryId ? "full" : "balances",
+  );
+  const cashId = draft.assetLink?.cashAssetId;
+  // Never submit a remembered account until this book has confirmed it is still available.
+  const unconfirmedCash =
+    cashShortcut &&
+    cashId &&
+    (assetOptions.loading ||
+      assetOptions.error ||
+      resolveDisplayCurrency() !== AssetConfig.currency ||
+      !assetOptions.portfolio.assets.some(
+        (asset) => asset.id === cashId && asset.kind === "cash" && !asset.deleted_on,
+      ));
+  const saveDisabled = locked || Boolean(invalidField) || needsMembers || Boolean(unconfirmedCash);
+  const save = async (action: "close" | "continue") => {
+    if (
+      saveDisabled ||
+      savingRef.current ||
+      !mounted.current ||
+      !sheetVisibleRef.current ||
+      currentDraft.current !== draft ||
+      (sourceEntry && action === "continue")
+    )
+      return;
     savingRef.current = true;
     setSaving(true);
     Keyboard.dismiss();
     try {
-      const pending = {
-        ...draft,
-        requestId:
-          draft.requestId ?? (sourceEntry ? undefined : draft.assetLink?.requestId) ?? randomUUID(),
-        photoAttachments: draft.photoAttachments.map((photo) =>
-          photo.id || photo.uploadId ? photo : { ...photo, uploadId: randomUUID() },
-        ),
-      };
-      try {
-        persistEntryComposerDraft(appStorage, userId, bookId, pending, selectedDate, sourceEntry);
-      } catch (error) {
-        logAppError("EntryComposer", error, { step: "persist_pending_save" });
+      const pending = prepareSave();
+      if (!pending) {
         showNativeToast(EntryRegistrationCopy.draftStorageError);
         return;
       }
+      // Ignore a delayed press from the submitted form, even before the next render commits.
+      currentDraft.current = pending;
       setDraft(pending);
       const result = await onSave(pending, sourceEntry);
       if (typeof result === "object") {
@@ -403,14 +485,22 @@ export function EntryComposer({
       }
       if (result) {
         if (!mounted.current) return;
-        resetDraft(!sourceEntry);
+        const next = action === "continue" ? { date: pending.date, type: pending.type } : undefined;
+        resetDraft(!sourceEntry, next);
         setSourceEntry(undefined);
         onEntryReviewChange?.(false);
-        onComplete?.();
+        if (next) {
+          if (pending.assetLink?.cashAssetId) assetOptions.retry();
+          setShowEntryHints(false);
+          focusTargetRef.current = inputRef;
+          scrollRef.current?.scrollTo({ y: 0, animated: false });
+        } else {
+          onComplete?.();
+        }
         showNativeToast(
           sourceEntry
             ? EntryRegistrationCopy.saveUpdateSuccess
-            : EntryRegistrationCopy.saveCreateSuccess,
+            : buildEntryCreatedMessage(pending.date, toIsoDate(new Date())),
         );
       }
     } catch {
@@ -441,10 +531,14 @@ export function EntryComposer({
         />
       ) : null}
       <EntryComposerForm
+        showEntryHints={showEntryHints && !sourceEntry}
         categoryHistory={categoryHistory}
+        onCategoryDragChange={setDraggingCategory}
         invalidField={invalidField}
         detailsExpanded={detailsExpanded}
-        detailsRequired={invalidField === "assetLink"}
+        detailsRequired={detailsRequired}
+        assetOptions={assetOptions}
+        cashShortcut={cashShortcut}
         onChangeDetailsExpanded={setDetailsExpanded}
         frequentEntriesControl={
           !sourceEntry && bookId ? (
@@ -477,19 +571,31 @@ export function EntryComposer({
             : undefined
         }
       />
+      {!sourceEntry ? (
+        <ActionButton
+          fullWidth
+          shape="capsule"
+          label={EntryRegistrationCopy.saveAndContinue}
+          disabled={saveDisabled}
+          onPress={() => save("continue")}
+        />
+      ) : null}
     </EntryComposerPanel>
   );
   return (
     <EntryComposerSheet
+      scrollRef={scrollRef}
+      draggingCategory={draggingCategory}
       isNewEntry={!sourceEntry}
       visible={sheet.visible}
       saving={saving}
       requiresCloseConfirmation={Boolean(hasCloseValues)}
       onDismiss={sheet.onDismiss}
-      onShow={() => {
+      onShow={(showHints) => {
         if (!sheetVisibleRef.current) return;
+        setShowEntryHints(showHints);
         sheetPresented.current = true;
-        if (!lockedRef.current) focusTargetRef.current.current?.focus();
+        if (!lockedRef.current) focusAfterLayout();
       }}
       onClose={requestClose}
       header={
@@ -507,7 +613,7 @@ export function EntryComposer({
           saving={saving}
           actionDisabled={saveDisabled}
           actionLabel={saving ? Copy.saving : sourceEntry ? Copy.saveEdit : Copy.save}
-          onAction={save}
+          onAction={() => save("close")}
           onClose={requestClose}
         />
       }

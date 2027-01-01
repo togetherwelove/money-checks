@@ -11,6 +11,8 @@ const permission = {
   may_manage_entries: true,
   can_write: false,
   can_manage_entries: false,
+  can_use_assets: false,
+  can_use_members: false,
 };
 
 // Exercise the installed SDK's actual RPC filtering, OAuth grant endpoint and session handling.
@@ -59,21 +61,39 @@ test("only the current user's published ChatGPT client can show a connected book
   const connected = await read();
   assert.deepEqual(
     { ...connected },
-    { status: "connected", bookName: "우리 집", canWrite: false, canManage: false },
+    {
+      status: "connected",
+      bookName: "우리 집",
+      canWrite: false,
+      canManage: false,
+      canUseAssets: false,
+      canUseMembers: false,
+    },
   );
   assert.deepEqual(calls.sort(), [
     ["GET", "/auth/v1/user/oauth/grants", "", "Bearer test-access"],
     [
       "POST",
-      "/rest/v1/rpc/mcp_list_connection_permissions",
+      "/rest/v1/rpc/mcp_list_connection_details",
       `?client_id=eq.${ChatGptPlugin.clientId}`,
       "Bearer test-access",
     ],
   ]);
   for (const canWrite of [true, false]) {
     for (const canManage of [true, false]) {
-      data.permissions = [{ ...permission, can_write: canWrite, can_manage_entries: canManage }];
-      assert.deepEqual({ ...(await read()) }, { ...connected, canWrite, canManage });
+      data.permissions = [
+        {
+          ...permission,
+          can_write: canWrite,
+          can_manage_entries: canManage,
+          can_use_assets: !canWrite,
+          can_use_members: !canManage,
+        },
+      ];
+      assert.deepEqual(
+        { ...(await read()) },
+        { ...connected, canWrite, canManage, canUseAssets: !canWrite, canUseMembers: !canManage },
+      );
     }
   }
 });
@@ -90,6 +110,8 @@ test("a partial, inactive, revoked or unrelated connection never counts as conne
     [[{ ...permission, may_manage_entries: false }], [grant], "reconnect"],
     [[{ ...permission, client_id: "other" }], [grant], "error"],
     [[{ ...permission, can_write: "true" }], [grant], "error"],
+    [[{ ...permission, can_use_assets: "true" }], [grant], "error"],
+    [[{ ...permission, can_use_members: null }], [grant], "error"],
     [[{ ...permission, book_name: " " }], [grant], "error"],
     [[permission, permission], [grant], "error"],
     [[permission], Response.json({ message: "expired" }, { status: 401 }), "error"],

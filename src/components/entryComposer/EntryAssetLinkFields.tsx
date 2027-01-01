@@ -4,7 +4,7 @@ import { randomUUID } from "expo-crypto";
 import { Pressable, Text, View } from "react-native";
 import { AssetLinkConfig as Config, AssetLinkCopy as Copy } from "../../constants/assetLink";
 import { getAssetStyles } from "../../constants/assetStyles";
-import { useAssetLinkOptions } from "../../hooks/useAssetLinkOptions";
+import type { useAssetLinkOptions } from "../../hooks/useAssetLinkOptions";
 import type { useEntryComposer } from "../../hooks/useEntryComposer";
 import { assetBalance, latestValuation } from "../../utils/assets";
 import { ONE_TIME_INSTALLMENT_MONTHS } from "../../utils/ledgerEntries";
@@ -25,23 +25,21 @@ const disconnectDescription = `${Copy.personalOnly}\n${Copy.disconnectHint}`;
 export function EntryAssetLinkFields({
   composer,
   visible,
-  bookId,
+  options: { portfolio, loading, error, retry },
+  cashShortcut,
   disabled = false,
   editingEntryId,
 }: {
   composer: ReturnType<typeof useEntryComposer>;
   visible: boolean;
-  bookId: string | null;
+  options: ReturnType<typeof useAssetLinkOptions>;
+  cashShortcut: boolean;
   disabled?: boolean;
   editingEntryId?: string;
 }) {
   useAppTheme();
   const { draft, userId, members, update } = composer;
   const canLinkAssets = members.some((member) => member.userId === userId);
-  const { portfolio, loading, error, retry } = useAssetLinkOptions(
-    bookId ?? undefined,
-    canLinkAssets && visible,
-  );
   const link = draft.assetLink;
   const cash = portfolio.assets.filter((asset) => asset.kind === "cash" && !asset.deleted_on);
   const loans = portfolio.assets.filter((asset) => asset.kind === "loan" && !asset.deleted_on);
@@ -133,11 +131,12 @@ export function EntryAssetLinkFields({
   ]);
   // Preserve the auto-selection guard if the user folds and reopens a repayment.
   if (!visible) return null;
-  if (resolveDisplayCurrency() !== AssetConfig.currency)
+  const supportsCurrency = resolveDisplayCurrency() === AssetConfig.currency;
+  if (!supportsCurrency && !cashShortcut)
     return repayment || link ? <EntryDetailCaption>{Copy.currency}</EntryDetailCaption> : null;
-  if (!canLinkAssets)
+  if (!canLinkAssets || !supportsCurrency)
     return link ? (
-      <EntryDetailCard description={disconnectDescription}>
+      <EntryDetailCard description={supportsCurrency ? disconnectDescription : Copy.currency}>
         <Pressable
           accessibilityRole="button"
           disabled={disabled}
@@ -148,9 +147,19 @@ export function EntryAssetLinkFields({
         </Pressable>
       </EntryDetailCard>
     ) : null;
-  if (loading)
+  if (loading) {
+    if (cashShortcut)
+      return (
+        <EntryDetailCard>
+          <View style={getAssetStyles().row}>
+            <Text style={getAssetStyles().label}>{AssetCopy.loading}</Text>
+          </View>
+        </EntryDetailCard>
+      );
     return repayment || link ? <EntryDetailCaption>{AssetCopy.loading}</EntryDetailCaption> : null;
+  }
   if (
+    !cashShortcut &&
     link &&
     [link.cashAssetId, link.loanAssetId].some(
       (id) => id && !portfolio.assets.some((asset) => asset.id === id),
@@ -174,6 +183,16 @@ export function EntryAssetLinkFields({
     editingEntryId,
     members.length <= 1,
   );
+  const recent =
+    cashShortcut && Boolean(link?.cashAssetId) && link?.cashAssetId === composer.recentCashAssetId;
+  const cashLabel =
+    draft.type === "income"
+      ? recent
+        ? Copy.recentDeposit
+        : Copy.deposit
+      : recent
+        ? Copy.recentWithdrawal
+        : Copy.withdrawal;
   const showCash = cash.length > 0 || Boolean(link?.cashAssetId);
   if (!showCash && !repayment && !installment && !error && !validationError) return null;
 
@@ -206,11 +225,14 @@ export function EntryAssetLinkFields({
             <EntryDetailCard>
               <AssetLinkMenu
                 inline
-                label={draft.type === "income" ? Copy.deposit : Copy.withdrawal}
+                label={cashLabel}
                 value={link?.cashAssetId}
                 options={cash}
                 disabled={disabled}
-                onChange={(id) => change({ cashAssetId: id })}
+                onChange={(id) => {
+                  if (!id && !link?.loanAssetId) update("assetLink", undefined);
+                  else change({ cashAssetId: id });
+                }}
               />
             </EntryDetailCard>
           ) : null}
@@ -251,7 +273,7 @@ export function EntryAssetLinkFields({
           ) : null}
         </>
       )}
-      {validationError && validationError !== Copy.oneTime ? (
+      {!error && validationError && validationError !== Copy.oneTime ? (
         <EntryDetailCaption warning>{validationError}</EntryDetailCaption>
       ) : null}
     </View>

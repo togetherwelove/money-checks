@@ -1,6 +1,7 @@
+import { SectionLayout } from "./layout";
 import { AppFontSize, AppLineHeight } from "./typography";
 export const MenuDesign = {
-  horizontalPadding: 16,
+  horizontalPadding: SectionLayout.horizontalPadding,
   verticalPadding: 12,
   titleFontSize: AppFontSize.body,
   titleLineHeight: AppLineHeight.body,

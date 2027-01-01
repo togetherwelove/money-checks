@@ -26,6 +26,7 @@ Deno.serve(async (request) => {
         entryId: data.entry_id,
         mcpEntryCount: data.entry_count ?? 1,
         mcpIncomeCount: data.income_count ?? undefined,
+        mcpEntryDates: data.entry_dates ?? undefined,
         actorName: data.actor_name,
         bookName: data.book_name,
       },

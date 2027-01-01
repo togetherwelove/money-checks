@@ -21,7 +21,7 @@ import {
 } from "../../constants/allEntries";
 import { getAllEntriesFilterStyles } from "../../constants/allEntriesFilterStyles";
 import { getAppColors } from "../../constants/colors";
-import { AppLayout } from "../../constants/layout";
+import { AppLayout, SectionLayout } from "../../constants/layout";
 import { countAllEntriesFilters, pruneCategoryIdsForEntryType } from "../../lib/allEntriesFilters";
 import type { CategoryDefinition } from "../../types/category";
 
@@ -204,7 +204,7 @@ const getStyles = createThemeValue(() =>
       gap: SettingsGroupDesign.sectionGap,
       paddingTop: AppLayout.cardGap,
       paddingBottom: AppLayout.cardContentPadding,
-      paddingHorizontal: AppLayout.cardContentPadding,
+      paddingHorizontal: SectionLayout.horizontalPadding,
     },
     section: {
       gap: SettingsGroupDesign.sectionGap,

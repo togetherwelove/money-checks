@@ -15,7 +15,13 @@ import { useAppTheme } from "../../hooks/useAppTheme";
 
 export type SettingsRowProps = Pick<
   PressableProps,
-  "accessibilityLabel" | "accessibilityRole" | "accessibilityState" | "accessibilityValue"
+  | "accessibilityLabel"
+  | "accessibilityRole"
+  | "accessibilityState"
+  | "accessibilityValue"
+  | "accessibilityHint"
+  | "onLongPress"
+  | "delayLongPress"
 > & {
   ref?: Ref<ViewInstance>;
   label: string;

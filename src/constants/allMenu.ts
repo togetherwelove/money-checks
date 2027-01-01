@@ -9,7 +9,7 @@ export const AllMenuLegalLinks = [
   { label: "서비스약관", url: LegalLinks.termsOfUseUrl },
 ] as const;
 
-export const AllMenuIcons = { excelExport: "file-excel-outline" } as const;
+export const AllMenuIcons = { excelExport: "microsoft-excel" } as const;
 
 export const MenuSubscriptionCopy = {
   upgradeAction: "업그레이드",

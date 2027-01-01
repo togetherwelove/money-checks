@@ -9,11 +9,24 @@ const scenarios = {
   guest: {
     roots: ["src/app/GuestApp.tsx", "tests/localQa/flows/guest.yaml"],
     finalImage: "guest-return.png",
-    steps: "게스트 캘린더 → 튜토리얼 → 내역 추가 → 로그인 화면 → 메인 복귀",
+    steps: "게스트 캘린더 → 내역 추가 → 로그인 화면 → 메인 복귀",
     related: [
       "src/app/GuestApp.tsx",
-      "src/components/tutorial/ScreenTutorial.tsx",
+      "src/components/LedgerEntryAddButton.tsx",
       "src/contexts/AppWindow.ios.tsx",
+    ],
+  },
+  shared: {
+    roots: [
+      "src/screens/AllEntriesScreen.tsx",
+      "maestro/memberFixtures.ts",
+      "tests/localQa/flows/shared.yaml",
+    ],
+    finalImage: "shared-restored.png",
+    steps: "공유 가계부 검색 → 내 내역만 → 다른 대상 구성원 → 전체 복귀",
+    related: [
+      "src/hooks/useAllEntriesMembers.ts",
+      "src/components/allEntries/AllEntriesFilterBar.tsx",
     ],
   },
   chart: {
@@ -36,8 +49,8 @@ const scenarios = {
       "maestro/memberFixtures.ts",
       "tests/localQa/flows/composer.yaml",
     ],
-    finalImage: "member-long.png",
-    steps: "샘플 내역 등록 → 추가 정보 → 대상 구성원 → 지민 → 긴 이름",
+    finalImage: "continued-amount.png",
+    steps: "입력 → 최근 내역 추가 → 구성원 재시도 → 저장 후 계속 → 최근 자산 변경 및 해제",
     related: [
       "src/components/EntryTargetMemberSelector.tsx",
       "src/components/EntryTargetMemberSelector.ios.tsx",

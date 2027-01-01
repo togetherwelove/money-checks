@@ -17,7 +17,6 @@ export const tutorialTargets = {
   chart: target(),
   assets: target(),
   sharing: target(),
-  categories: target(),
   entryType: target(),
   entryFields: target(),
   save: target(),
@@ -29,6 +28,5 @@ export type TutorialTarget = keyof typeof tutorialTargets;
 
 export function menuTutorialRef(itemId: string) {
   if (itemId === "share") return tutorialTargets.sharing.ref;
-  if (itemId === "manage-categories") return tutorialTargets.categories.ref;
   return undefined;
 }

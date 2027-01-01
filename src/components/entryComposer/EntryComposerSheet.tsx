@@ -1,18 +1,20 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
+import type { ScrollViewInstance } from "react-native";
 import { EntryComposerCopy } from "../../constants/entryComposer";
 import { finishTutorial, hasSeenTutorial } from "../../lib/screenTutorial";
 import { KeyboardAwareScrollView } from "../KeyboardAwareScrollView";
-import { NativeSelectionSheet } from "../NativeSelectionSheet";
-import { ScreenTutorial } from "../tutorial/ScreenTutorial";
+import { EntrySheetFrame } from "./EntrySheetFrame";
 
 type Props = {
   children: ReactNode;
+  scrollRef?: Ref<ScrollViewInstance>;
   isNewEntry: boolean;
   visible: boolean;
   saving: boolean;
+  draggingCategory?: boolean;
   requiresCloseConfirmation?: boolean;
   onClose: () => void;
-  onShow?: () => void;
+  onShow?: (showHints: boolean) => void;
   onDismiss?: () => void;
   header?: ReactNode;
 };
@@ -20,44 +22,36 @@ type Props = {
 // EntryComposer owns the draft outside the modal's mount/unmount lifecycle.
 export function EntryComposerSheet({
   children,
+  scrollRef,
   isNewEntry,
   visible,
   saving,
+  draggingCategory = false,
   requiresCloseConfirmation = false,
   onClose,
   onShow,
   onDismiss,
   header,
 }: Props) {
-  const [guiding, setGuiding] = useState(false);
-  const startEditing = () => {
-    setGuiding(false);
-    onShow?.();
-  };
   return (
-    <NativeSelectionSheet
+    <EntrySheetFrame
       isOpen={visible}
-      dismissible={!saving}
-      requiresCloseConfirmation={requiresCloseConfirmation || guiding}
-      onClose={() => {
-        if (!guiding) return onClose();
-        finishTutorial("entry");
-        startEditing();
-      }}
+      dismissible={!saving && !draggingCategory}
+      requiresCloseConfirmation={requiresCloseConfirmation}
+      onClose={onClose}
       onShow={() => {
-        // Defer the composer's normal keyboard focus until the last step or skip.
-        if (isNewEntry && !hasSeenTutorial("entry")) setGuiding(true);
-        else startEditing();
+        if (!visible) return;
+        const showHints = isNewEntry && !hasSeenTutorial("entry");
+        if (showHints) finishTutorial("entry");
+        onShow?.(showHints);
       }}
-      onDismiss={() => {
-        setGuiding(false);
-        onDismiss?.();
-      }}
+      onDismiss={onDismiss}
       title={EntryComposerCopy.sheetTitle}
       header={header}
     >
-      <KeyboardAwareScrollView>{children}</KeyboardAwareScrollView>
-      {visible && guiding ? <ScreenTutorial screen="entry" onFinish={startEditing} /> : null}
-    </NativeSelectionSheet>
+      <KeyboardAwareScrollView ref={scrollRef} scrollEnabled={!draggingCategory}>
+        {children}
+      </KeyboardAwareScrollView>
+    </EntrySheetFrame>
   );
 }

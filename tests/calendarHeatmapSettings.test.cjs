@@ -80,6 +80,7 @@ function sheet(mode, appScheme = "light", expenseMode = "default-text") {
     "react-native": {
       ...native,
       ScrollView: "Scroll",
+      useWindowDimensions: () => ({ fontScale: 1 }),
       Appearance: { getColorScheme: () => appScheme },
     },
     "src/lib/appTheme.ts": undefined,

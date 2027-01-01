@@ -52,10 +52,12 @@ import {
   type LedgerEntryDeleteScope,
 } from "../types/ledgerEntryDeletion";
 import type { LedgerBook } from "../types/ledgerBook";
+import type { LedgerBookMember } from "../types/ledgerBookMember";
 import type { InstallmentPrepaymentHandler } from "../types/installmentTransactions";
 
 type AllEntriesScreenProps = {
   activeBook: LedgerBook | null;
+  bookMembers?: readonly LedgerBookMember[];
   currentUserId: string;
   clipboardSuggestion?: ReactNode;
   onCloseSearch?: () => void;
@@ -72,6 +74,7 @@ type AllEntriesScreenProps = {
 
 export function AllEntriesScreen({
   activeBook,
+  bookMembers,
   currentUserId,
   clipboardSuggestion,
   onCloseSearch,
@@ -113,6 +116,7 @@ export function AllEntriesScreen({
     isFilterSheetOpen,
     initialFilter?.members,
     memberKeys,
+    bookMembers,
   );
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(
     () => initialFilter?.categories.map((category) => category.id) ?? [],
@@ -183,8 +187,10 @@ export function AllEntriesScreen({
   const scrollTotals =
     Boolean(onCloseSearch) || compactHeight || (summary?.totals?.length ?? 0) > 1;
   const activeFilters =
-    filterCount > 0 ? (
+    filterCount > 0 || memberOptions.shortcuts ? (
       <AllEntriesActiveFilters
+        quickMembers={memberOptions.shortcuts}
+        onSelectMember={(key) => setMemberKeys(key ? [key] : [])}
         dateRange={dateRange}
         onRemoveDateRange={() => setDateRange(null)}
         categoryLabelById={categoryLabelById}

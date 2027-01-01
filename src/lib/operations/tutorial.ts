@@ -16,7 +16,7 @@ export function tutorialSteps(
 ) {
   return ScreenTutorials[screen].flatMap(({ target, title, body }) => {
     if (target === "copy" && !canCopy) return [];
-    if (!canAdd && (target === "append" || target === "categories")) return [];
+    if (!canAdd && target === "append") return [];
     const base = overrides.get(`${screen}.${target}`);
     if (base === null) return [];
     const variant =

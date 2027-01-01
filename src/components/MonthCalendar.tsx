@@ -1,7 +1,14 @@
 import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { memo, useCallback, useMemo } from "react";
-import { Pressable, type StyleProp, StyleSheet, Text, type TextStyle, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  type TextStyle,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { getCalendarDayUi, isWeekendColumn } from "../constants/calendarDay";
 import {
@@ -21,7 +28,7 @@ import type { AppColorScheme } from "../constants/theme";
 import { AppLayout } from "../constants/layout";
 import { useExpenseTextColor } from "../contexts/ExpenseTextColorContext";
 import type { CalendarDay } from "../types/ledger";
-import { CalendarAmountTypography } from "../constants/typography";
+import { CalendarAmountLine, calendarAmountSizes } from "./monthCalendarPager/CalendarAmountLine";
 import { calendarDayLabels } from "./monthCalendarPager/calendarDayLabels";
 import { buildMonthHeatmap, collectDailyExpenses } from "../utils/calendarHeatmap";
 import {
@@ -38,7 +45,7 @@ import {
   CalendarHeatmapSelection,
   CalendarTodayBadge,
 } from "./monthCalendarPager/calendarLayout";
-import { CompactTextProps, OneLineTextFitProps } from "../constants/textLayout";
+import { CompactTextProps } from "../constants/textLayout";
 import { getVisibleCalendarWeeks } from "./monthCalendarPager/calendarWeekCount";
 import type { CalendarSelection } from "./monthCalendarPager/monthCalendarPagerTypes";
 
@@ -60,6 +67,8 @@ function MonthCalendarComponent({
   scheme: previewScheme,
 }: MonthCalendarProps) {
   const appScheme = useAppTheme();
+  const { fontScale } = useWindowDimensions();
+  const amountSizes = useMemo(() => calendarAmountSizes(fontScale), [fontScale]);
   const scheme = previewScheme ?? appScheme;
   const styles = getStyles(scheme);
   const visibleWeeks = useMemo(() => getVisibleCalendarWeeks(days), [days]);
@@ -94,6 +103,7 @@ function MonthCalendarComponent({
               <View key={day.isoDate} style={styles.daySlot}>
                 <DayCell
                   day={day}
+                  amountSizes={amountSizes}
                   isWeekend={isWeekendColumn(column)}
                   scheme={scheme}
                   marker={markers?.get(Number(day.dayNumber))}
@@ -115,6 +125,7 @@ export const MonthCalendar = memo(MonthCalendarComponent);
 
 const DayCell = memo(function DayCell({
   day,
+  amountSizes,
   isWeekend,
   marker,
   heatmapMode,
@@ -124,6 +135,7 @@ const DayCell = memo(function DayCell({
   onSelectDate,
 }: {
   day: CalendarDay;
+  amountSizes: ReturnType<typeof calendarAmountSizes>;
   isWeekend: boolean;
   marker?: ExpenseMarker;
   heatmapMode: CalendarHeatmapMode;
@@ -217,6 +229,8 @@ const DayCell = memo(function DayCell({
           </Text>
         </View>
         <DayAmountLines
+          day={day}
+          amountSizes={amountSizes}
           labels={labels}
           styles={styles}
           readOnlyText={readOnlyText}
@@ -231,12 +245,16 @@ const DayCell = memo(function DayCell({
 type CalendarStyles = ReturnType<typeof getStyles>;
 
 function DayAmountLines({
+  day,
+  amountSizes,
   labels,
   styles,
   readOnlyText,
   highlightExpense,
   tone,
 }: {
+  day: CalendarDay;
+  amountSizes: ReturnType<typeof calendarAmountSizes>;
   labels: ReturnType<typeof calendarDayLabels>;
   styles: CalendarStyles;
   readOnlyText: TextStyle | null;
@@ -249,16 +267,16 @@ function DayAmountLines({
 
   return (
     <View style={styles.amounts}>
-      <AmountLine
-        styles={styles}
-        amount={labels.income}
-        prefix="+"
+      <CalendarAmountLine
+        amount={day.income}
+        label={labels.income && `+${labels.income}`}
+        sizes={amountSizes}
         textStyle={tone?.income ?? readOnlyText ?? styles.incomeText}
       />
-      <AmountLine
-        styles={styles}
-        amount={labels.expense}
-        prefix="-"
+      <CalendarAmountLine
+        amount={day.expense}
+        label={labels.expense && `-${labels.expense}`}
+        sizes={amountSizes}
         textStyle={
           highlightExpense
             ? styles.highlightedExpense
@@ -266,46 +284,6 @@ function DayAmountLines({
         }
       />
     </View>
-  );
-}
-
-function AmountLine({
-  amount,
-  styles,
-  prefix,
-  textStyle,
-}: {
-  amount: string;
-  styles: CalendarStyles;
-  prefix: string;
-  textStyle: StyleProp<TextStyle>;
-}) {
-  if (!amount) {
-    return (
-      <Text
-        {...CompactTextProps}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[styles.amountText, styles.emptyAmountLine]}
-      >
-        {" "}
-      </Text>
-    );
-  }
-
-  const label = `${prefix}${amount}`;
-  return (
-    <Text
-      {...OneLineTextFitProps}
-      minimumFontScale={
-        label.length > CalendarAmountTypography.maxRegularCharacters
-          ? CalendarAmountTypography.longAmountMinimumScale
-          : OneLineTextFitProps.minimumFontScale
-      }
-      style={[styles.amountText, textStyle]}
-    >
-      {label}
-    </Text>
   );
 }
 
@@ -413,19 +391,6 @@ const getStyles = createThemeValue((scheme: AppColorScheme) => {
       gap: 0,
       minHeight: CALENDAR_AMOUNT_SPACE_HEIGHT,
       paddingVertical: CALENDAR_AMOUNT_PADDING_VERTICAL,
-    },
-    emptyAmountLine: {
-      color: colors.transparent,
-    },
-    amountText: {
-      maxWidth: "100%",
-      fontSize: dayUi.amountFontSize,
-      lineHeight: dayUi.amountLineHeight,
-      includeFontPadding: false,
-      textAlignVertical: "center",
-      letterSpacing: -0.2,
-      fontWeight: "600",
-      textAlign: "center",
     },
     standardText: { color: colors.text },
     expenseText: { color: colors.expense },

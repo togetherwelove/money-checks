@@ -50,7 +50,7 @@ const controls = Object.fromEntries(
 );
 const SegmentedButton = Object.assign(() => {}, { Label: "SegmentLabel" });
 let fontScale = 1;
-const load = modules({
+const headerMocks = {
   "react/jsx-runtime": { jsx, jsxs: jsx },
   "react-native": {
     View: "View",
@@ -68,13 +68,37 @@ const load = modules({
   "src/contexts/ExpenseTextColorContext.tsx": {
     useExpenseTextColor: () => ({ textColor: "#000000" }),
   },
-});
+};
+const load = modules(headerMocks);
 const nodes = (node) =>
   Array.isArray(node)
     ? node.flatMap(nodes)
     : node?.props
       ? [node, ...nodes(node.props.children)]
       : [];
+
+test("Android search filter sheet uses the dark palette for its title and both buttons", () => {
+  const dark = modules({
+    ...headerMocks,
+    "src/hooks/useAppTheme.ts": { useAppTheme: () => "dark" },
+    "src/lib/appTheme.ts": {
+      ...require("./themeTestMocks.cjs").appThemeMock,
+      getAppColorScheme: () => "dark",
+    },
+  });
+  const { EntryComposerHeader } = dark(
+    "src/components/entryComposer/EntryComposerHeader.android.tsx",
+  );
+  const colors = dark("src/constants/colorPalettes.ts").DarkColors;
+  const header = nodes(EntryComposerHeader({ title: "내역 필터", onClose() {}, onAction() {} }));
+  const hosts = header.filter((node) => node.type === "Host");
+  assert.deepEqual(
+    hosts.map(({ props }) => props.colorScheme),
+    ["dark", "dark"],
+  );
+  assert.equal(hosts[1].props.seedColor, colors.primary);
+  assert.equal(header.find((node) => node.type === "HeaderTitle").props.style.color, colors.text);
+});
 
 for (const platform of ["ios", "android"]) {
   test(`${platform} native header dispatches actions and locks them during saving`, () => {

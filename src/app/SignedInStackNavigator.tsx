@@ -24,6 +24,7 @@ import type { SettingsMenuLinksProps } from "../components/appSettings/SettingsM
 
 import { CalendarSummaryModes, type CalendarSummaryMode } from "../constants/calendarSummary";
 import type { CalendarHeatmapMode } from "../constants/calendarHeatmap";
+import type { LedgerBookMember } from "../types/ledgerBookMember";
 import type { OpenReportCategoryEntries, ReportCategoryFilter } from "../constants/allEntries";
 import { getAppColors } from "../constants/colors";
 import { AppFontSize } from "../constants/typography";
@@ -52,6 +53,8 @@ import { ChatGptConnectionScreen } from "../screens/ChatGptConnectionScreen";
 import { HelpFaqScreen } from "../screens/HelpFaqScreen";
 import { HelpScreen } from "../screens/HelpScreen";
 import { HomeScreen } from "../screens/HomeScreen";
+import type { PaymentNotificationSettings } from "../hooks/usePaymentNotifications";
+import { PaymentNotificationsScreen } from "../screens/PaymentNotificationsScreen";
 import { NotificationSettingsScreen } from "../screens/NotificationSettingsScreen";
 import { SubscriptionScreen } from "../screens/SubscriptionScreen";
 import { SupportContactScreen } from "../screens/SupportContactScreen";
@@ -83,12 +86,14 @@ const getSignedInStackScreenOptions = createThemeValue(
 );
 
 export type SignedInStackNavigatorProps = {
+  bookMembers: readonly LedgerBookMember[];
   chatGpt: ReturnType<typeof useChatGptConnection>;
   tutorialSheet?: HomeSheetScreen;
   headerActions: ReactElement;
   entryAppend: EntryAppendAction;
   clipboardSuggestion: ReactNode;
   menuSections: SettingsMenuLinksProps["sections"];
+  payments: PaymentNotificationSettings;
   onSelectMenuItem: SettingsMenuLinksProps["onSelect"];
   renderLedgerBooks: () => ReactNode;
   disabled: boolean;
@@ -149,12 +154,14 @@ export type SignedInStackNavigatorProps = {
 };
 
 export function SignedInStackNavigator({
+  bookMembers,
   chatGpt,
   tutorialSheet,
   headerActions,
   entryAppend,
   clipboardSuggestion,
   menuSections,
+  payments,
   onSelectMenuItem,
   renderLedgerBooks,
   disabled,
@@ -221,6 +228,7 @@ export function SignedInStackNavigator({
     <AllEntriesScreen
       key={`${ledgerState.activeBook?.id ?? ""}:${filter?.requestId ?? ""}`}
       onCloseSearch={onCloseSearch}
+      bookMembers={bookMembers}
       activeBook={ledgerState.activeBook}
       currentUserId={userId}
       reportCategoryFilter={filter}
@@ -398,10 +406,6 @@ export function SignedInStackNavigator({
             isPlusActive={isPlusActive}
             menuSections={menuSections}
             onSelectMenuItem={onSelectMenuItem}
-            activeBookId={ledgerState.activeBook?.id ?? null}
-            canManageCategories={
-              Boolean(ledgerState.activeBook) && !ledgerState.isReadOnlyDueToPlanLimit
-            }
           />
         )}
       </Stack.Screen>
@@ -409,7 +413,6 @@ export function SignedInStackNavigator({
         {({ navigation }) => (
           <AppSettingsScreen
             key={userId}
-            userId={userId}
             calendarSummaryBaseDay={calendarSummaryBaseDay}
             calendarSummaryMode={calendarSummaryMode}
             calendarHeatmapMode={calendarHeatmapMode}
@@ -434,6 +437,11 @@ export function SignedInStackNavigator({
           />
         )}
       </Stack.Screen>
+      {payments.visible ? (
+        <Stack.Screen name="payment-notifications">
+          {() => <PaymentNotificationsScreen settings={payments} />}
+        </Stack.Screen>
+      ) : null}
       <Stack.Screen name="notification-settings">
         {() => (
           <NotificationSettingsScreen
@@ -501,7 +509,11 @@ export function SignedInStackNavigator({
       </Stack.Screen>
       <Stack.Screen name="help">
         {({ navigation }) => (
-          <HelpScreen screenTitle={null} onOpenFaq={() => navigation.navigate("help-faq")} />
+          <HelpScreen
+            screenTitle={null}
+            onOpenFaq={() => navigation.navigate("help-faq")}
+            onOpenSupport={() => navigation.navigate("support")}
+          />
         )}
       </Stack.Screen>
       <Stack.Screen name="help-faq">{() => <HelpFaqScreen screenTitle={null} />}</Stack.Screen>

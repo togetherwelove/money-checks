@@ -7,11 +7,20 @@ type ConnectionPermission = {
   can_write: boolean;
   can_manage_entries: boolean;
   may_manage_entries: boolean;
+  can_use_assets: boolean;
+  can_use_members: boolean;
 };
 
 export type ChatGptConnection =
   | { status: "free" | "checking" | "disconnected" | "reconnect" | "error" }
-  | { status: "connected"; bookName: string; canWrite: boolean; canManage: boolean };
+  | {
+      status: "connected";
+      bookName: string;
+      canWrite: boolean;
+      canManage: boolean;
+      canUseAssets: boolean;
+      canUseMembers: boolean;
+    };
 
 export async function fetchChatGptConnection(signal: AbortSignal): Promise<ChatGptConnection> {
   // The consent page saves the book before OAuth approval. Either record alone is insufficient.
@@ -41,6 +50,8 @@ export async function fetchChatGptConnection(signal: AbortSignal): Promise<ChatG
     !row.book_name.trim() ||
     typeof row.can_write !== "boolean" ||
     typeof row.can_manage_entries !== "boolean" ||
+    typeof row.can_use_assets !== "boolean" ||
+    typeof row.can_use_members !== "boolean" ||
     typeof row.may_manage_entries !== "boolean"
   ) {
     return { status: "error" };
@@ -54,5 +65,7 @@ export async function fetchChatGptConnection(signal: AbortSignal): Promise<ChatG
     bookName: row.book_name,
     canWrite: row.can_write,
     canManage: row.can_manage_entries,
+    canUseAssets: row.can_use_assets,
+    canUseMembers: row.can_use_members,
   };
 }

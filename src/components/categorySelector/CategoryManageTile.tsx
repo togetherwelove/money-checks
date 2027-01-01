@@ -1,112 +1,110 @@
-import { type MenuAction, MenuView } from "../AppMenu";
-import { getAppColors } from "../../constants/colors";
-import { createThemeValue } from "../../lib/appTheme";
-import { useAppTheme } from "../../hooks/useAppTheme";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Animated, Pressable, StyleSheet, type GestureResponderEvent } from "react-native";
 import {
   CategoryContextMenuCopy,
   CategoryCustomizerCopy,
+  CategoryOrderCopy,
 } from "../../constants/categoryCustomizer";
+import { CategoryDragDesign, CategoryTileDesign } from "../../constants/categorySelector";
+import { getAppColors } from "../../constants/colors";
+import { useAppTheme } from "../../hooks/useAppTheme";
+import { createThemeValue } from "../../lib/appTheme";
 import type { CategoryGridPosition } from "../../lib/categoryGrid";
 import type { CategoryDefinition } from "../../types/category";
 import { CategoryGridItem } from "./CategoryGridItem";
 
 const edit = { name: "edit", label: CategoryContextMenuCopy.editAction };
 const remove = { name: "delete", label: CategoryCustomizerCopy.deleteAction };
-const getMenus = createThemeValue(() => {
-  const { text, expense } = getAppColors();
-  const editItem: MenuAction = {
-    id: edit.name,
-    title: edit.label,
-    image: "pencil",
-    imageColor: text,
-  };
-  const deleteItem: MenuAction = {
-    id: remove.name,
-    title: remove.label,
-    image: "trash",
-    imageColor: expense,
-    attributes: { destructive: true },
-  };
-  return {
-    all: { actions: [edit, remove], items: [editItem, deleteItem] },
-    edit: { actions: [edit], items: [editItem] },
-    remove: { actions: [remove], items: [deleteItem] },
-  };
-});
+const previous = { name: "previous", label: CategoryCustomizerCopy.movePreviousAction };
+const next = { name: "next", label: CategoryCustomizerCopy.moveNextAction };
+const actions = {
+  single: [edit, remove],
+  first: [edit, remove, next],
+  middle: [edit, remove, previous, next],
+  last: [edit, remove, previous],
+};
 
 type Props = {
   category: CategoryDefinition;
+  index: number;
+  count: number;
   cellSize: number;
   position: CategoryGridPosition;
+  offset?: Animated.ValueXY;
   isSelected: boolean;
-  variant?: "entry" | "manage";
-  disabled?: boolean;
+  disabled: boolean;
+  editable: boolean;
   onPress: () => void;
-  onEdit?: (category: CategoryDefinition) => void;
-  onDelete?: (category: CategoryDefinition) => void;
+  onHold: (index: number, event: GestureResponderEvent) => void;
+  onMove: (from: number, to: number) => void;
+  onEdit: (category: CategoryDefinition) => void;
+  onDelete: (category: CategoryDefinition) => void;
 };
-
-function resolveMenu(canEdit: boolean, canDelete: boolean) {
-  if (!canEdit && !canDelete) return;
-  const menus = getMenus();
-  if (canEdit && canDelete) return menus.all;
-  return canEdit ? menus.edit : menus.remove;
-}
 
 export function CategoryManageTile({
   category,
+  index,
+  count,
   cellSize,
   position,
+  offset,
   isSelected,
-  variant = "manage",
-  disabled = false,
+  disabled,
+  editable,
   onPress,
+  onHold,
+  onMove,
   onEdit,
   onDelete,
 }: Props) {
   useAppTheme();
-  const menu = disabled ? undefined : resolveMenu(Boolean(onEdit), Boolean(onDelete));
-  function handleAction(name: string) {
-    if (!menu) return;
-    if (name === edit.name) onEdit?.(category);
-    if (name === remove.name) onDelete?.(category);
-  }
-  const content = (
-    <View pointerEvents="none" style={styles.fill}>
-      <CategoryGridItem category={category} variant={variant} isActive={isSelected} />
-    </View>
-  );
+  const styles = getStyles();
+  const edge =
+    count <= 1 ? "single" : index === 0 ? "first" : index === count - 1 ? "last" : "middle";
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={category.label}
-      accessibilityState={{ selected: isSelected, disabled }}
-      accessibilityActions={menu?.actions}
-      onAccessibilityAction={
-        menu ? ({ nativeEvent }) => handleAction(nativeEvent.actionName) : undefined
-      }
-      disabled={disabled}
-      onPress={onPress}
+    <Animated.View
       style={[
         styles.tile,
         { width: cellSize, height: cellSize, left: position.x, top: position.y },
+        offset && styles.lifted,
+        offset && {
+          transform: [...offset.getTranslateTransform(), { scale: CategoryDragDesign.liftScale }],
+        },
       ]}
     >
-      {menu ? (
-        <MenuView
-          style={styles.fill}
-          actions={menu.items}
-          shouldOpenOnLongPress
-          onPressAction={({ nativeEvent }) => handleAction(nativeEvent.event)}
-        >
-          {content}
-        </MenuView>
-      ) : (
-        content
-      )}
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={category.label}
+        accessibilityState={{ selected: isSelected, disabled }}
+        accessibilityHint={editable ? CategoryOrderCopy.accessibilityHint : undefined}
+        accessibilityActions={editable ? actions[edge] : undefined}
+        onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+          if (!editable) return;
+          if (actionName === edit.name) onEdit(category);
+          if (actionName === remove.name) onDelete(category);
+          if (actionName === previous.name) onMove(index, index - 1);
+          if (actionName === next.name) onMove(index, index + 1);
+        }}
+        disabled={disabled}
+        delayLongPress={CategoryDragDesign.holdMs}
+        onLongPress={editable ? (event) => onHold(index, event) : undefined}
+        onPress={onPress}
+        style={styles.fill}
+      >
+        <CategoryGridItem category={category} variant="entry" isActive={isSelected || !!offset} />
+      </Pressable>
+    </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({ tile: { position: "absolute" }, fill: { flex: 1 } });
+const getStyles = createThemeValue(() =>
+  StyleSheet.create({
+    tile: { position: "absolute" },
+    fill: { flex: 1 },
+    lifted: {
+      zIndex: CategoryDragDesign.liftLayer,
+      borderRadius: CategoryTileDesign.radius,
+      backgroundColor: getAppColors().surface,
+    },
+  }),
+);

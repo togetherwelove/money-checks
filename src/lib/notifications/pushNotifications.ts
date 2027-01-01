@@ -4,6 +4,8 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 import androidChannel from "../../notifications/config/androidChannel.json";
+import { PaymentConfig } from "../../constants/paymentNotifications";
+import { paymentActions, withdrawalActions, isPaymentAlert } from "../payments/paymentAlerts";
 import { buildNotificationActionCategoryDefinitions } from "./notificationActions";
 import { syncPushDeviceToken } from "./pushDeviceTokens";
 
@@ -26,9 +28,9 @@ function prepareAndroidChannel() {
 }
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
+  handleNotification: async (notification) => ({
     shouldPlaySound: true,
-    shouldSetBadge: true,
+    shouldSetBadge: !isPaymentAlert(notification?.request),
     shouldShowBanner: true,
     shouldShowList: true,
   }),
@@ -91,11 +93,17 @@ export async function syncPushRegistration(userId: string): Promise<void> {
 }
 
 export async function registerNotificationActionCategories(): Promise<void> {
-  await Promise.all(
-    buildNotificationActionCategoryDefinitions().map((category) =>
-      Notifications.setNotificationCategoryAsync(category.identifier, [...category.actions]),
-    ),
-  );
+  // Expo replaces the category set on iOS. Serialize the initial read-modify-write.
+  if (pushPlatform === "ios") {
+    await Notifications.setNotificationCategoryAsync(PaymentConfig.alertCategory, paymentActions);
+    await Notifications.setNotificationCategoryAsync(
+      PaymentConfig.withdrawalCategory,
+      withdrawalActions,
+    );
+  }
+  for (const category of buildNotificationActionCategoryDefinitions()) {
+    await Notifications.setNotificationCategoryAsync(category.identifier, [...category.actions]);
+  }
 }
 
 function mapExpoPermissionStatus(

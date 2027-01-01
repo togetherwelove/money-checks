@@ -314,6 +314,11 @@ test("persistence only invokes asset RPCs, propagates failures and paginates com
   const result = await client.fetchPersonalAssets("owner");
   assert.equal(result.assets.length, 1001);
   assert.equal(result.valuations.length, 1001);
+  const from = calls.length;
+  const balances = await client.fetchPersonalAssets("owner", "balances");
+  assert.equal(balances.assets.length, 1001);
+  assert.equal(balances.valuations.length, 0);
+  assert.ok(calls.slice(from).every(([table]) => table === "personal_assets"));
   assert.ok(calls.slice(2).every((call) => call[0] !== "asset_monthly_snapshots"));
   assert.ok(calls.slice(2).every((call) => call[1] === "book_id" && call[2] === "owner"));
   const failed = modules({

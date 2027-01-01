@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { ENTRY_PHOTO_LIMIT, EntryPhotoCopy } from "../constants/entryPhotos";
 import { pickImageAttachments } from "../lib/imageAttachments";
-import { fetchLedgerBookMembers } from "../lib/ledgerBooks";
+import type { useEntryMembers } from "./useEntryMembers";
 import { logAppError } from "../lib/logAppError";
 import { showNativeToast } from "../lib/nativeToast";
 import type { LedgerEntryDraft } from "../types/ledger";
-import type { LedgerBookMember } from "../types/ledgerBookMember";
 import { createDraft } from "../utils/ledgerEntries";
 import { AssetLinkConfig } from "../constants/assetLink";
 import { appStorage } from "../lib/appStorage";
@@ -17,7 +16,12 @@ import {
   rememberEntryAsset,
 } from "../lib/recentEntryAsset";
 
-export function useEntryComposer(bookId: string | null, selectedDate: string, userId: string) {
+export function useEntryComposer(
+  bookId: string | null,
+  selectedDate: string,
+  userId: string,
+  memberOptions: ReturnType<typeof useEntryMembers>,
+) {
   const [recentCashAssetId, setRecentCashAssetId] = useState(() =>
     readRecentEntryAsset(appStorage, userId, bookId),
   );
@@ -28,7 +32,7 @@ export function useEntryComposer(bookId: string | null, selectedDate: string, us
         assetLink: createRecentEntryAssetLink(recentCashAssetId),
       },
   );
-  const [members, setMembers] = useState<LedgerBookMember[]>([]);
+  const { members } = memberOptions;
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -39,33 +43,14 @@ export function useEntryComposer(bookId: string | null, selectedDate: string, us
   }, []);
 
   useEffect(() => {
-    let active = true;
-    if (bookId) {
-      void fetchLedgerBookMembers(bookId)
-        .then((nextMembers) => {
-          if (!active) return;
-          setMembers(nextMembers);
-          setDraft((current) => {
-            if (
-              (current.amount || current.content) &&
-              !nextMembers.some((item) => item.userId === current.targetMemberId)
-            )
-              return current;
-            const member =
-              nextMembers.find((item) => item.userId === current.targetMemberId) ??
-              nextMembers.find((item) => item.userId === userId) ??
-              nextMembers[0];
-            return member
-              ? { ...current, targetMemberId: member.userId, targetMemberName: member.displayName }
-              : current;
-          });
-        })
-        .catch((error) => logAppError("EntryComposer", error, { step: "load_members" }));
-    }
-    return () => {
-      active = false;
-    };
-  }, [bookId, userId]);
+    if (!members.length) return;
+    setDraft((current) => {
+      const member = members.find((item) => item.userId === current.targetMemberId);
+      return member && member.displayName !== current.targetMemberName
+        ? { ...current, targetMemberName: member.displayName }
+        : current;
+    });
+  }, [members]);
 
   useEffect(() => {
     setDraft((current) =>
@@ -109,7 +94,7 @@ export function useEntryComposer(bookId: string | null, selectedDate: string, us
       showNativeToast(EntryPhotoCopy.imagePickerError);
     }
   };
-  const reset = (rememberAsset = false) => {
+  const reset = (rememberAsset = false, next?: Pick<LedgerEntryDraft, "date" | "type">) => {
     const cashAssetId = rememberAsset ? (draft.assetLink?.cashAssetId ?? null) : recentCashAssetId;
     if (rememberAsset) {
       setRecentCashAssetId(cashAssetId);
@@ -119,12 +104,24 @@ export function useEntryComposer(bookId: string | null, selectedDate: string, us
         logAppError("EntryComposer", error, { step: "remember_asset" });
       }
     }
-    const member = members.find((item) => item.userId === userId) ?? members[0];
+    const member = members.find((item) => item.userId === userId);
     setDraft({
       ...createDraft(selectedDate, member?.userId ?? userId),
+      ...next,
       assetLink: createRecentEntryAssetLink(cashAssetId),
       targetMemberName: member?.displayName,
     });
   };
-  return { draft, members, pickPhotos, setDraft, update, reset, userId, recentCashAssetId };
+  return {
+    draft,
+    ...memberOptions,
+    targetMemberMissing:
+      members.length > 0 && !members.some((member) => member.userId === draft.targetMemberId),
+    pickPhotos,
+    setDraft,
+    update,
+    reset,
+    userId,
+    recentCashAssetId,
+  };
 }

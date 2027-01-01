@@ -205,15 +205,17 @@ test("loan selection fills calculated amounts and the configured account while k
       StyleSheet: { create: (styles) => styles, hairlineWidth: 0.5 },
     },
     "src/constants/assetStyles.ts": { getAssetStyles: () => ({}) },
-    "src/hooks/useAssetLinkOptions.ts": {
-      useAssetLinkOptions: () => ({ portfolio: options, loading, error: false, retry() {} }),
-    },
     "src/lib/currencyPreference.ts": { resolveDisplayCurrency: () => "KRW" },
     "src/components/assets/AssetLinkMenu.tsx": { AssetLinkMenu: "Menu" },
   });
-  const { EntryAssetLinkFields: component } = loadFields(
+  const { EntryAssetLinkFields } = loadFields(
     "src/components/entryComposer/EntryAssetLinkFields.tsx",
   );
+  const component = (props) =>
+    EntryAssetLinkFields({
+      ...props,
+      options: { portfolio: options, loading, error: false, retry() {} },
+    });
   const { EntryRepaymentFields } = loadFields(
     "src/components/entryComposer/EntryRepaymentFields.tsx",
   );
@@ -308,7 +310,32 @@ test("loan selection fills calculated amounts and the configured account while k
     nodes(shared).some((node) => node.type === "Menu"),
     true,
   );
-  composer.draft = { ...composer.draft, content: "", assetLink: undefined, categoryId: "other" };
+  composer.recentCashAssetId = "cash1";
+  composer.draft = {
+    ...composer.draft,
+    categoryId: "food",
+    assetLink: { cashAssetId: "cash1", requestId: "test" },
+  };
+  const quick = () =>
+    nodes(state.render(() => component({ composer, visible: true, cashShortcut: true }))).find(
+      (node) => node.type === "Menu",
+    );
+  assert.equal(quick().props.label, AssetLinkCopy.recentWithdrawal);
+  composer.draft.type = "income";
+  assert.equal(quick().props.label, AssetLinkCopy.recentDeposit);
+  quick().props.onChange("cash2");
+  assert.equal(quick().props.label, AssetLinkCopy.deposit);
+  assert.equal(composer.draft.assetLink.cashAssetId, "cash2");
+  composer.draft.assetLink.cashAssetId = "deleted";
+  quick().props.onChange(null);
+  assert.equal(composer.draft.assetLink, undefined);
+  composer.draft = {
+    ...composer.draft,
+    type: "expense",
+    content: "",
+    assetLink: undefined,
+    categoryId: "other",
+  };
   state.render(() => component({ composer, visible: true, bookId: "book" }));
   options.assets = options.assets.filter((asset) => asset.id !== "loan2");
   composer.draft = { ...composer.draft, categoryId: Config.loanCategoryId };

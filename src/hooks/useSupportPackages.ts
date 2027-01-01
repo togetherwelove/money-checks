@@ -14,46 +14,36 @@ type SupportPackagesState = {
   purchasePackage: (identifier: SupportPackageIdentifier) => Promise<void>;
 };
 
-export function useSupportPackages(userId: string): SupportPackagesState {
-  const [isLoading, setIsLoading] = useState(true);
-  const [packages, setPackages] = useState<SupportPackageSnapshot[]>([]);
+const emptyPackages: SupportPackageSnapshot[] = [];
+
+export function useSupportPackages(userId: string, visible: boolean): SupportPackagesState {
+  const [result, setResult] = useState<{ userId: string; packages: SupportPackageSnapshot[] }>();
 
   useEffect(() => {
-    let isMounted = true;
-
-    const loadPackages = async () => {
-      try {
-        const nextSnapshot = await loadSupportSnapshot(userId);
-        if (!isMounted) {
-          return;
-        }
-
-        setPackages(nextSnapshot.packages);
-      } catch (error) {
-        if (isMounted) {
-          setPackages([]);
-        }
-        logAppError("SupportPackages", error, {
-          step: "load_support_packages",
-          userId,
-        });
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    void loadPackages();
-
+    if (!visible) {
+      setResult(undefined);
+      return;
+    }
+    let active = true;
+    void loadSupportSnapshot(userId).then(
+      ({ packages }) => {
+        if (active) setResult({ userId, packages });
+      },
+      (error) => {
+        if (!active) return;
+        setResult({ userId, packages: emptyPackages });
+        logAppError("SupportPackages", error, { step: "load_support_packages", userId });
+      },
+    );
     return () => {
-      isMounted = false;
+      active = false;
     };
-  }, [userId]);
+  }, [userId, visible]);
 
+  const packages = visible && result?.userId === userId ? result.packages : undefined;
   return {
-    isLoading,
-    packages,
+    isLoading: !packages,
+    packages: packages ?? emptyPackages,
     purchasePackage: async (identifier) => {
       await purchaseSupportPackage(userId, identifier);
     },

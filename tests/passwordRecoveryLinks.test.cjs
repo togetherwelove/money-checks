@@ -5,6 +5,7 @@ const test = require("node:test");
 const { hooks, modules } = require("./annualReportHelpers.cjs");
 const { androidAppLinks } = require("../password-reset-web/scripts/asset-links.cjs");
 const recovery = require("../password-recovery.json");
+const { authEmailSettings } = require("../supabase/templates/authEmails.cjs");
 
 const webUrl = `https://${recovery.host}${recovery.path}`;
 const fragment = "#type=recovery&token_hash=mock-token";
@@ -21,7 +22,7 @@ function linking(harness, Linking = {}) {
   return load("src/hooks/usePasswordRecoveryRedirect.ts");
 }
 
-test("the template, OTP policy and app associations point to the same recovery route", () => {
+test("local and hosted mail deliver the same app link without a sign-up code", () => {
   const policy = read("supabase/config.toml");
   const { AuthRequirements } = modules()("src/constants/authRequirements.ts");
   const mail = read("supabase/templates/recovery.html");
@@ -30,7 +31,10 @@ test("the template, OTP policy and app associations point to the same recovery r
   assert.ok(policy.includes(webUrl));
   assert.ok(policy.includes(`otp_length = ${AuthRequirements.emailOtpLength}`));
   assert.ok(policy.includes(`otp_expiry = ${AuthRequirements.emailOtpExpirationMinutes * 60}`));
-  assert.match(mail, /{{ \.Token }}/);
+  const settings = authEmailSettings();
+  assert.equal(mail.trim().replaceAll("\r\n", "\n"), settings.mailer_templates_recovery_content);
+  assert.ok(policy.includes(`subject = "${settings.mailer_subjects_recovery}"`));
+  assert.doesNotMatch(mail, /{{ \.Token }}|{{ \.ConfirmationURL }}/);
   const href = mail
     .match(/href="([^"]+)"/)[1]
     .replace("&amp;", "&")

@@ -1,7 +1,7 @@
 import { createThemeValue } from "../lib/appTheme";
 import { StyleSheet } from "react-native";
 import { getAppColors } from "./colors";
-import { AppLayout } from "./layout";
+import { AppLayout, SectionLayout } from "./layout";
 import { EntryComposerUi } from "./entryComposer";
 import { SettingsGroupDesign } from "./settingsGroupStyles";
 import { AppFontSize, AppLineHeight } from "./typography";
@@ -11,23 +11,21 @@ import {
   getUnderlineFormInputTextStyle,
 } from "./uiStyles";
 
-const MEMBER_ASSET_TITLE_LIST_GAP = 6;
-
 export const getAssetStyles = createThemeValue(() =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: getAppColors().screenBackground },
     content: {
-      padding: AppLayout.cardContentPadding,
+      paddingHorizontal: SectionLayout.horizontalPadding,
+      paddingVertical: AppLayout.cardContentPadding,
       gap: AppLayout.cardContentPadding,
       width: "100%",
       maxWidth: AppLayout.pageContentMaxWidth,
       alignSelf: "center",
     },
-    section: { gap: AppLayout.cardGap },
-    memberAssetSection: { gap: MEMBER_ASSET_TITLE_LIST_GAP },
-    memberAssetTitle: {
-      marginHorizontal: SettingsGroupDesign.radius,
-      marginTop: AppLayout.cardContentPadding,
+    section: SectionLayout.group,
+    memberGroups: {
+      paddingTop: AppLayout.cardContentPadding,
+      gap: SettingsGroupDesign.sectionGap,
     },
     card: {
       padding: AppLayout.cardContentPadding,

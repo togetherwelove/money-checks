@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { hooks, modules } = require("./annualReportHelpers.cjs");
 
-test("password entry validates both fields and hides revealed values without losing input in the background", () => {
+function resetForm() {
   const harness = hooks();
   const observers = new Set();
   const load = modules({
@@ -33,6 +33,45 @@ test("password entry validates both fields and hides revealed values without los
       PasswordConfirmationRequirement: "Confirmation",
     },
   });
+  return { harness, observers, load };
+}
+
+test("a reset request turns into link instructions, with no verification field", () => {
+  const { harness, load } = resetForm();
+  const { PasswordResetRequestCard } = load(
+    "src/components/authScreen/PasswordResetRequestCard.tsx",
+  );
+  const email = "person@example.test";
+  const actions = [];
+  function render(sent, disabled) {
+    return harness.render(
+      () =>
+        PasswordResetRequestCard({
+          email,
+          disabled,
+          onSubmit: () => actions.push("resend"),
+          onEditEmail: sent ? () => actions.push("edit") : undefined,
+        }).props.children,
+    );
+  }
+  assert.equal(render(false, false)[1].props.children[1].props.keyboardType, "email-address");
+  const [message, address, resend, edit] = render(true, true);
+  assert.equal(address.type, "Text");
+  assert.equal(address.props.children, email);
+  assert.match(message.props.children, /비밀번호 재설정하기/);
+  assert.doesNotMatch(message.props.children, /인증 코드|자리/);
+  assert.ok(resend.props.disabled);
+  assert.ok(!edit.props.disabled);
+  const available = render(true, false)[2];
+  assert.ok(!available.props.disabled);
+  available.props.onPress();
+  edit.props.onPress();
+  assert.deepEqual(actions, ["resend", "edit"]);
+  harness.unmount();
+});
+
+test("password entry validates both fields and hides revealed values without losing input in the background", () => {
+  const { harness, observers, load } = resetForm();
   const { NewPasswordCard } = load("src/components/authScreen/NewPasswordCard.tsx");
   const submitted = [];
   function render() {

@@ -29,6 +29,8 @@ export const functionI18nResources = {
       },
     },
     push: {
+      datedTitle: "{{date}} · {{title}}",
+      datedLimitTitle: "{{date}} 기준 · {{title}}",
       mcpEntriesCreated: {
         unknown: "새 내역 {{count}}건이 등록되었어요",
         expense: "새 지출 내역 {{count}}건이 등록되었어요",

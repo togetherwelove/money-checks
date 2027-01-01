@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { modules, entry } = require("./annualReportHelpers.cjs");
+const { modules, entry, hooks } = require("./annualReportHelpers.cjs");
 
 function session(data = new Map()) {
   const removed = [],
@@ -10,7 +10,11 @@ function session(data = new Map()) {
     setItem: (key, v) => data.set(key, v),
     removeItem: (key) => data.delete(key),
   };
+  const ui = hooks();
   const load = modules({
+    react: ui.react,
+    "expo-crypto": { randomUUID: require("node:crypto").randomUUID },
+    "src/lib/logAppError.ts": { logAppError() {} },
     "src/lib/appStorage.ts": { appStorage: storage },
     "src/lib/nativeToast.ts": { showNativeToast() {} },
     "src/lib/entryDraftPhotoFile.ts": {
@@ -19,8 +23,46 @@ function session(data = new Map()) {
     },
     "react-native": { Alert: { alert: (...args) => prompts.push(args) } },
   });
-  return { load, storage, removed, prompts, ...load("src/lib/entryComposerDraftStorage.ts") };
+  return { load, ui, storage, removed, prompts, ...load("src/lib/entryComposerDraftStorage.ts") };
 }
+
+test("restart during the second save recovers only that entry, with stable photo and request IDs", () => {
+  const data = new Map();
+  const app = session(data);
+  const { createDraft } = app.load("src/utils/ledgerEntries.ts");
+  const { useEntryDraftPersistence } = app.load("src/hooks/useEntryDraftPersistence.ts");
+  const context = { userId: "me", bookId: "book", selectedDate: "2026-12-25" };
+  const render = (draft, isPristine = false) =>
+    app.ui.render(() => useEntryDraftPersistence({ ...context, draft, isPristine }));
+  const base = { ...createDraft("2026-11-19", "me"), type: "income" };
+  const first = render({ ...base, amount: "500", content: "first", categoryId: "salary" });
+  const saved = first.prepareSave();
+  first.clearDraft();
+  render(base, true);
+  assert.equal(app.readEntryComposerDraft(app.storage, "me", "book"), null);
+  const second = render({
+    ...base,
+    amount: "2000",
+    content: "second",
+    categoryId: "salary",
+    photoAttachments: [{ uri: "file:///second.jpg", fileName: "second.jpg" }],
+  });
+  const pending = second.prepareSave();
+  assert.notEqual(pending.requestId, saved.requestId);
+  app.ui.unmount();
+  const restarted = session(data);
+  const recovered = restarted.readEntryComposerDraft(restarted.storage, "me", "book").draft;
+  assert.equal(recovered.content, "second");
+  assert.equal(recovered.date, base.date);
+  assert.equal(recovered.type, "income");
+  const again = restarted.load("src/hooks/useEntryDraftPersistence.ts").useEntryDraftPersistence;
+  const retry = restarted.ui
+    .render(() => again({ ...context, draft: recovered, isPristine: false }))
+    .prepareSave();
+  assert.equal(retry.requestId, pending.requestId);
+  assert.equal(retry.photoAttachments[0].uploadId, pending.photoAttachments[0].uploadId);
+  restarted.ui.unmount();
+});
 
 test("restart restores a pending request and its photo IDs only within the right user, book and edited row", () => {
   const data = new Map();

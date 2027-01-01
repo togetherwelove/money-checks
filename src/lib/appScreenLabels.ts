@@ -1,4 +1,5 @@
 import type { LedgerAppScreen } from "../types/app";
+import { PaymentCopy } from "../constants/paymentCopy";
 import { HelpCopy } from "../constants/help";
 import { AppMessages } from "../constants/messages";
 import { AssetCopy } from "../constants/assets";
@@ -17,9 +18,10 @@ export const AppScreenLabels: Record<LedgerAppScreen, string> = {
   "chatgpt-connection": ChatGptCopy.title,
   "contact-support": "개발자 문의",
   entry: "입출금 등록",
-  help: "도움말",
+  help: "도움말·지원",
   "help-faq": HelpCopy.faqTitle,
   "notification-settings": "푸시 알림 설정",
+  "payment-notifications": PaymentCopy.title,
   share: "가계부 공유",
   support: "개발자 후원",
   subscription: "알뜰 plus",

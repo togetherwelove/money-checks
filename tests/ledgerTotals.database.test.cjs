@@ -58,18 +58,24 @@ const original = `select currency,
     and ($7::uuid[] is null or (metadata->>'target_member_id')::uuid=any($7))
   group by currency`;
 
+async function installLedgerQueries(db) {
+  const legacy = migration("202606060004_preserve_ledger_entries_on_account_delete");
+  await db.exec(migration("202606010001_search_ledger_entries_by_amount"));
+  await db.exec(
+    legacy.slice(legacy.indexOf("create or replace function private.get_enriched_ledger_entries(")),
+  );
+  await db.exec(migration("202607260002_fix_multi_category_filter_ambiguity"));
+  await db.exec(migration("202612150001_filtered_ledger_totals"));
+  await db.exec(migration("202612270003_ledger_list_page"));
+  await db.exec(migration("202612290001_ledger_amount_search"));
+  await db.exec(migration("202612290002_ledger_amount_search_fallbacks"));
+}
+
 test("the aggregate matches enriched pages across filters and respects ledger RLS", async () => {
   const db = new PGlite();
   try {
     await db.exec(schema);
-    const legacy = migration("202606060004_preserve_ledger_entries_on_account_delete");
-    await db.exec(
-      legacy.slice(
-        legacy.indexOf("create or replace function private.get_enriched_ledger_entries("),
-      ),
-    );
-    await db.exec(migration("202607260002_fix_multi_category_filter_ambiguity"));
-    await db.exec(migration("202612150001_filtered_ledger_totals"));
+    await installLedgerQueries(db);
     await db.exec("set role authenticated");
     const totals = async (sql, params) =>
       (await db.query(sql, params)).rows.sort((a, b) => a.currency.localeCompare(b.currency));
@@ -78,6 +84,8 @@ test("the aggregate matches enriched pages across filters and respects ledger RL
       ["2026-01-02", "2026-01-17", ["food", " food ", "shop"], "커피", null, null],
       [null, null, ["food"], "COFFEE", "income", [member]],
       [null, null, [], "1,2", null, [member, other]],
+      ["2026-01-01", "2026-01-31", ["food"], "50원", "income", [other]],
+      [null, null, ["food", "shop"], "12.50", "expense", [other]],
       [null, null, ["shop"], null, "expense", [other]],
       ["2026-01-01", "2026-01-01", null, null, null, null],
       [null, null, null, "no match", null, null],
@@ -92,6 +100,89 @@ test("the aggregate matches enriched pages across filters and respects ledger RL
   } finally {
     await db.close();
   }
+});
+
+test("amounts match as numbers while text, totals, ranking and old clients agree", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(schema);
+  await db.exec(`
+    truncate ledger_entries;
+    insert into ledger_entries(book_id,id,user_id,entry_type,occurred_on,amount,currency,
+      content,note,category_id,created_at,target_member_id)
+    select case when i=11 then '${other}' else '${book}' end::uuid, md5(i::text)::uuid,
+      '${member}', case when i=2 then 'income' else 'expense' end, date '2026-12-01'+i,
+      price, case when i=8 then 'USD' else 'KRW' end, label, memo,
+      case when i=2 then 'pay' else 'food' end, timestamptz '2026-12-01'+i*interval '1 day',
+      case when i=2 then '${other}' else '${member}' end::uuid
+    from (values
+      (1,12000,'점심','쿠폰 12000'),
+      (2,12000,'정산',''),
+      (3,120,'GS25',''),
+      (4,120000,'쇼핑',''),
+      (5,4400,'커피','주문 12000'),
+      (6,102,'교통',''),
+      (7,1970,'버스 102번',''),
+      (8,12.34,'해외 결제',''),
+      (9,1234,'소액',''),
+      (10,910,'12000원 할인',''),
+      (11,12000,'숨김','')
+    ) as samples(i,price,label,memo);`);
+  await installLedgerQueries(db);
+  await db.exec("set role authenticated");
+  const list = async (term, offset = 0, limit = 30, categories = null) => {
+    const { rows } = await db.query(
+      `select public.get_ledger_list_page($1,null,null,$2,$3,null,null,false,false,
+          null,null,$4,$5,'{}'::jsonb) as entries`,
+      [book, categories, term, offset, limit],
+    );
+    return rows[0].entries.map((e) => e.content);
+  };
+  const totals = async (term, target = book) =>
+    (await db.query(aggregate, [target, null, null, null, term, null, null])).rows;
+  const both = ["정산", "점심", "12000원 할인", "커피"];
+  assert.deepEqual(await list("12000"), both);
+  assert.deepEqual(await list("12000", 0, 2), both.slice(0, 2));
+  assert.deepEqual(await list("12000", 2, 2), both.slice(2));
+  assert.deepEqual(await list("12000", 0, 30, ["pay"]), ["정산"]);
+  assert.deepEqual(await totals("12000"), [
+    { currency: "KRW", expense: "17310.00", income: "12000.00" },
+  ]);
+  for (const term of ["12,000", "12000원", " 12,000 원 ", "₩12,000", "￦ 12000"]) {
+    assert.deepEqual(await list(term), ["정산", "점심"]);
+    assert.deepEqual(await totals(term), [
+      { currency: "KRW", expense: "12000.00", income: "12000.00" },
+    ]);
+  }
+  assert.deepEqual(await list("버스 102번"), ["버스 102번"]);
+  assert.deepEqual(await list("102"), ["교통", "버스 102번"]);
+  assert.deepEqual(await list("12.34"), ["해외 결제"]);
+  assert.deepEqual(await list("1234"), ["소액"]);
+  assert.deepEqual(await list("gs25"), ["GS25"]);
+  assert.deepEqual(await list("주문 12000"), ["커피"]);
+  assert.deepEqual(await list("1,2"), []);
+  assert.deepEqual(await list("9".repeat(1000)), []);
+  assert.deepEqual(await totals("12,000원", other), []);
+  const legacy = async (sql, term) =>
+    (await db.query(sql, [book, term])).rows.map((r) => r.content);
+  const enriched =
+    "select content from public.get_enriched_ledger_entries_v2($1,null,null,array['food','pay'],null,$2,'created_at',false)";
+  assert.deepEqual(await legacy(enriched, "12000"), both);
+  assert.deepEqual(await legacy(enriched, "12,000원"), ["정산", "점심"]);
+  assert.deepEqual(await legacy(enriched, "버스 102번"), ["버스 102번"]);
+  assert.deepEqual(
+    await legacy("select content from public.search_ledger_entries_page($1,$2)", "12000"),
+    ["점심", "정산", "커피", "12000원 할인"],
+  );
+  assert.deepEqual(
+    (await db.query("select private.ledger_search_ids($1,null,12000) as ids", [other])).rows[0].ids,
+    [],
+  );
+  await db.exec("reset role;set role anon");
+  await assert.rejects(
+    db.query("select private.ledger_search_ids($1,null,12000)", [book]),
+    (e) => e.code === "42501",
+  );
 });
 
 test("filtered lists select before paging and revalidate only changed bodies in a five-year ledger", async (t) => {
@@ -110,7 +201,7 @@ test("filtered lists select before paging and revalidate only changed bodies in 
  from generate_series(0,18259) g cross join lateral
  (select case when g%1000=0 then '${other}'::uuid else '${member}'::uuid end as target) m;`,
   );
-  await db.exec(migration("202612270003_ledger_list_page"));
+  await installLedgerQueries(db);
   const { modules } = require("./annualReportHelpers.cjs");
   const calls = [];
   const supabase = {
@@ -200,6 +291,10 @@ test("filtered lists select before paging and revalidate only changed bodies in 
   assert.ok(!revised.entries.some((x) => x.id === changed));
   assert.ok(revised.entries.some((x) => x.targetMemberName === "변경"));
   await assert.rejects(page(other, params), /Book unavailable/);
+  // A common price must not truncate totals at the candidate optimization's size limit.
+  await db.exec("reset role; update ledger_entries set amount=12000; set role authenticated");
+  const { rows } = await db.query(aggregate, [book, null, null, null, "12,000원", null, null]);
+  assert.equal(Number(rows[0].expense) + Number(rows[0].income), (18260 - 1) * 12000);
   await db.exec("reset role;set role anon");
   await assert.rejects(page(book, params), (e) => e.code === "42501");
 });

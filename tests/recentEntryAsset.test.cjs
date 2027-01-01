@@ -13,6 +13,7 @@ test("successful reset retains only the cash asset with a fresh request ID and s
   let sequence = 0;
   const load = modules({
     react: state.react,
+    "react-native": {},
     "expo-crypto": { randomUUID: () => `request-${++sequence}` },
     "src/lib/appStorage.ts": { appStorage: storage },
     "src/lib/entryComposerDraftStorage.ts": { readEntryComposerDraft: () => null },
@@ -21,7 +22,9 @@ test("successful reset retains only the cash asset with a fresh request ID and s
     "src/lib/nativeToast.ts": {},
   });
   const { useEntryComposer } = load("src/hooks/useEntryComposer.ts");
-  const render = () => state.render(() => useEntryComposer("book", "2026-11-17", "self"));
+  const memberOptions = { members: [] };
+  const render = () =>
+    state.render(() => useEntryComposer("book", "2026-11-17", "self", memberOptions));
   let composer = render();
   composer.update("assetLink", {
     requestId: "old",
@@ -32,10 +35,22 @@ test("successful reset retains only the cash asset with a fresh request ID and s
   });
   composer = render();
   composer.update("date", "2026-11-12");
+  composer.update("targetMemberId", "other");
+  composer.update("requestId", "previous-save");
   composer = render();
+  composer.reset(true, { date: composer.draft.date, type: composer.draft.type });
+  composer = render();
+  assert.equal(composer.draft.date, "2026-11-12");
+  assert.equal(composer.draft.targetMemberId, "self");
+  assert.equal(composer.draft.requestId, undefined);
+  assert.equal(composer.draft.assetLink.cashAssetId, "cash");
+  assert.equal(composer.draft.assetLink.loanAssetId, null);
+  assert.notEqual(composer.draft.assetLink.requestId, "old");
+  const continuedId = composer.draft.assetLink.requestId;
   composer.reset(true);
   composer = render();
   assert.equal(composer.draft.date, "2026-11-17");
+  assert.notEqual(composer.draft.assetLink.requestId, continuedId);
   assert.equal(composer.draft.assetLink.cashAssetId, "cash");
   assert.equal(composer.draft.assetLink.loanAssetId, null);
   assert.equal(composer.draft.assetLink.principal, "0");

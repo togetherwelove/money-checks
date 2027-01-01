@@ -12,6 +12,9 @@ import {
   getActionSurfaceStyle,
 } from "../../constants/uiStyles";
 import { ActionButton } from "../ActionButton";
+import { TextLinkButton } from "../TextLinkButton";
+
+const copy = EmailAuthCopy.passwordReset;
 
 type PasswordResetRequestCardProps = {
   email: string;
@@ -19,6 +22,7 @@ type PasswordResetRequestCardProps = {
   submitLabel: string;
   submitting: boolean;
   onChangeEmail: (value: string) => void;
+  onEditEmail?: () => void;
   onSubmit: () => void | Promise<void>;
   statusMessage: string | null;
 };
@@ -29,6 +33,7 @@ export function PasswordResetRequestCard({
   submitLabel,
   submitting,
   onChangeEmail,
+  onEditEmail,
   onSubmit,
   statusMessage,
 }: PasswordResetRequestCardProps) {
@@ -38,23 +43,31 @@ export function PasswordResetRequestCard({
 
   return (
     <View style={styles.card}>
-      <Text style={styles.subtitle}>{EmailAuthCopy.passwordReset.requestSubtitle}</Text>
-      <View style={styles.fieldGroup}>
-        <Text style={styles.label}>{EmailAuthCopy.signIn.emailLabel}</Text>
-        <TextInput
-          autoCapitalize="none"
-          autoComplete="email"
-          autoCorrect={false}
-          editable={!submitting}
-          importantForAutofill="yes"
-          keyboardType="email-address"
-          onChangeText={onChangeEmail}
-          placeholder={EmailAuthCopy.signIn.emailPlaceholder}
-          style={styles.input}
-          textContentType="username"
-          value={email}
-        />
-      </View>
+      <Text accessibilityLiveRegion="polite" style={styles.subtitle}>
+        {onEditEmail ? copy.sentSubtitle : copy.requestSubtitle}
+      </Text>
+      {onEditEmail ? (
+        <Text selectable style={styles.label}>
+          {email}
+        </Text>
+      ) : (
+        <View style={styles.fieldGroup}>
+          <Text style={styles.label}>{EmailAuthCopy.signIn.emailLabel}</Text>
+          <TextInput
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            editable={!submitting}
+            importantForAutofill="yes"
+            keyboardType="email-address"
+            onChangeText={onChangeEmail}
+            placeholder={EmailAuthCopy.signIn.emailPlaceholder}
+            style={styles.input}
+            textContentType="username"
+            value={email}
+          />
+        </View>
+      )}
       <ActionButton
         disabled={!canSubmit || disabled}
         fullWidth
@@ -62,8 +75,16 @@ export function PasswordResetRequestCard({
         loading={submitting}
         onPress={onSubmit}
         size="large"
-        variant="primary"
+        variant={onEditEmail ? "secondary" : "primary"}
       />
+      {onEditEmail ? (
+        <TextLinkButton
+          align="center"
+          disabled={submitting}
+          label={copy.editEmailAction}
+          onPress={onEditEmail}
+        />
+      ) : null}
       {statusMessage ? (
         <Text accessibilityLiveRegion="polite" style={styles.status}>
           {statusMessage}

@@ -5,7 +5,7 @@ import type {
   OpenReportMemberEntries,
 } from "../../constants/allEntries";
 import { getAppChartColors, getAppColors } from "../../constants/colors";
-import { AppLayout } from "../../constants/layout";
+import { AppLayout, SectionLayout } from "../../constants/layout";
 import { MonthlyInsightChartCopy as Copy } from "../../constants/monthlyInsightCharts";
 import { AppFontSize } from "../../constants/typography";
 import { getSwitchAppearance } from "../../constants/switchAppearance";
@@ -80,7 +80,7 @@ export function MonthlyShareBreakdown({
         accessibilityRole={action ? "button" : undefined}
         accessibilityState={toggle ? { expanded } : undefined}
         onPress={action}
-        style={styles.rowHeading}
+        style={styles.legendRow}
       >
         <View style={styles.legendLabel}>
           {color ? <View style={[styles.dot, { backgroundColor: color }]} /> : null}
@@ -102,8 +102,8 @@ export function MonthlyShareBreakdown({
   }
 
   return (
-    <View style={styles.section}>
-      <View style={styles.rowHeading}>
+    <View style={SectionLayout.group}>
+      <View style={styles.headingRow}>
         <Text accessibilityRole="header" style={styles.heading}>
           {title}
         </Text>
@@ -121,7 +121,7 @@ export function MonthlyShareBreakdown({
         </View>
       </View>
       {rows.length ? (
-        <>
+        <View style={styles.breakdown}>
           <View
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
@@ -146,7 +146,7 @@ export function MonthlyShareBreakdown({
               <View style={styles.children}>{other.map((item) => renderRow(item))}</View>
             ) : null}
           </View>
-        </>
+        </View>
       ) : (
         <Text style={getSupportingTextStyle()}>
           {entryType === "expense" ? Copy.noExpenseShare : Copy.noIncomeShare}
@@ -158,7 +158,8 @@ export function MonthlyShareBreakdown({
 
 const getStyles = createThemeValue(() =>
   StyleSheet.create({
-    section: { gap: AppLayout.cardContentPadding },
+    breakdown: { gap: AppLayout.cardContentPadding },
+    headingRow: { ...SectionLayout.headingRow, minHeight: AppLayout.minimumTouchSize },
     heading: getCardTitleTextStyle(),
     toggleLabel: { flexDirection: "row", alignItems: "center", gap: AppLayout.compactGap },
     legend: { gap: AppLayout.compactGap },
@@ -166,7 +167,7 @@ const getStyles = createThemeValue(() =>
       marginStart: AppLayout.listItemGap / 2,
       borderStartWidth: StyleSheet.hairlineWidth,
       borderColor: getAppColors().border,
-      paddingStart: AppLayout.screenPadding + AppLayout.listItemGap,
+      paddingStart: SectionLayout.horizontalPadding,
       gap: AppLayout.compactGap,
     },
     childLabel: {
@@ -187,7 +188,7 @@ const getStyles = createThemeValue(() =>
       height: AppLayout.listItemGap,
       borderRadius: AppLayout.groupRadius,
     },
-    rowHeading: {
+    legendRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",

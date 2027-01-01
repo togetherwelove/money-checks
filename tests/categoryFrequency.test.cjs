@@ -80,7 +80,7 @@ test("ties keep manual order and sorting never mutates or resurrects hidden cate
   assert.equal(categories[0].id, "unused");
 });
 
-test("the entry grid stays steady while open and refreshes on the next opening", () => {
+test("the entry grid stays steady during entry and across same-day reopenings until disabled", () => {
   const { appStorage } = modules()("src/lib/appStorage.ts");
   const categories = ["food", "home", "hidden"].map((id) => ({ id, label: id }));
   const history = {
@@ -116,19 +116,125 @@ test("the entry grid stays steady while open and refreshes on the next opening",
         });
         const tiles = nodes(renderTree(grid)).filter((node) => node.type === "Tile");
         assert.equal(tiles.find((tile) => tile.props.isSelected).props.category.id, "food");
-        assert.ok(tiles.every((tile) => tile.props.variant === "entry"));
+        assert.ok(tiles.every((tile) => tile.props.count === tiles.length));
         return tiles.map((tile) => tile.props.category.label);
       });
   }
   const manual = ["home", "식사", "custom"];
   assert.deepEqual(open()(), manual);
   frequency.setFrequentCategories(appStorage, "me", true);
+  history.isCategoryHistoryReady = false;
+  const partial = open();
+  assert.deepEqual(partial(), manual);
+  history.isCategoryHistoryReady = true;
+  assert.deepEqual(
+    partial(),
+    manual,
+    "do not move buttons under a finger when the second month arrives",
+  );
   const current = open();
   assert.deepEqual(current(), ["식사", "home", "custom"]);
   assert.deepEqual(current("income"), ["custom", "home", "식사"]);
   history.entries.push(makeEntry("one", "custom"), makeEntry("two", "custom"));
   assert.deepEqual(current(), ["식사", "home", "custom"]);
+  assert.deepEqual(open()(), ["식사", "home", "custom"]);
+  history.isCategoryHistoryReady = false;
+  assert.deepEqual(open()(), ["식사", "home", "custom"]);
+  history.isCategoryHistoryReady = true;
+  frequency.setFrequentCategories(appStorage, "me", false);
+  assert.deepEqual(open()(), manual);
+  frequency.setFrequentCategories(appStorage, "me", true);
   assert.deepEqual(open()(), ["custom", "식사", "home"]);
   frequency.setFrequentCategories(appStorage, "me", false);
   assert.deepEqual(open()(), manual);
+});
+
+test("daily ranking survives restart, stays local to the book, author, month and entry type, and expires at local midnight", () => {
+  const { appStorage } = modules()("src/lib/appStorage.ts");
+  const { dailyCategoryOrder } = load("src/lib/dailyCategoryOrder.ts");
+  const today = new Date(2026, 11, 31, 23, 59);
+  const tomorrow = new Date(2027, 0, 1, 0, 1);
+  const history = {
+    visibleMonth,
+    isCategoryHistoryReady: true,
+    entries: [
+      makeEntry("private-entry-id", "food", {
+        content: "private content",
+        note: "private memo",
+        amount: 7654321,
+      }),
+      makeEntry("wage", "salary", { type: "income" }),
+      makeEntry("family", "fun", { authorId: "other", targetMemberId: "me" }),
+    ],
+  };
+  const first = () => dailyCategoryOrder(appStorage, "me", "first", history, today);
+  assert.equal(first(), null);
+  frequency.setFrequentCategories(appStorage, "me", true);
+  const original = first();
+  assert.equal(appStorage.getItem(frequency.dailyOrderKey("me")), null, "no writes during render");
+  original.save();
+  const raw = appStorage.getItem(frequency.dailyOrderKey("me"));
+  assert.doesNotMatch(raw, /private|7654321|fun/);
+  history.entries = [makeEntry("after", "new")];
+  const restarted = modules()("src/lib/dailyCategoryOrder.ts");
+  const resumed = restarted.dailyCategoryOrder(appStorage, "me", "first", history, today);
+  assert.deepEqual(Object.fromEntries(resumed.counts.expense), { food: 1 });
+  assert.deepEqual(Object.fromEntries(resumed.counts.income), { salary: 1 });
+  assert.equal(resumed.save, undefined);
+  assert.equal(dailyCategoryOrder(appStorage, "other", "first", history, today), null);
+  frequency.setFrequentCategories(appStorage, "other", true);
+  const other = dailyCategoryOrder(appStorage, "other", "first", history, today);
+  assert.equal(other.counts.expense.size, 0);
+  other.save();
+  const second = dailyCategoryOrder(appStorage, "me", "second", history, today);
+  assert.equal(second.counts.expense.get("new"), 1);
+  second.save();
+  const later = dailyCategoryOrder(
+    appStorage,
+    "me",
+    "first",
+    { ...history, visibleMonth: new Date(2027, 1, 1) },
+    today,
+  );
+  assert.equal(later.counts.expense.get("new"), 1);
+  later.save();
+  assert.equal(first().counts.expense.get("food"), 1);
+  const afterMidnight = dailyCategoryOrder(appStorage, "me", "first", history, tomorrow);
+  assert.equal(afterMidnight.counts.expense.get("new"), 1);
+  afterMidnight.save();
+  assert.doesNotMatch(appStorage.getItem(frequency.dailyOrderKey("me")), /food|second|salary/);
+  frequency.setFrequentCategories(appStorage, "me", false);
+  assert.equal(appStorage.getItem(frequency.dailyOrderKey("me")), null);
+  assert.ok(appStorage.getItem(frequency.dailyOrderKey("other")));
+});
+
+test("missing history, corrupt cached rankings and full storage do not block input", () => {
+  const { dailyCategoryOrder } = load("src/lib/dailyCategoryOrder.ts");
+  const { appStorage } = modules()("src/lib/appStorage.ts");
+  frequency.setFrequentCategories(appStorage, "me", true);
+  const key = frequency.dailyOrderKey("me");
+  const history = {
+    visibleMonth,
+    entries: [makeEntry("1", "meal")],
+    isCategoryHistoryReady: false,
+  };
+  const resolve = () =>
+    dailyCategoryOrder(appStorage, "me", "book", history, new Date(2026, 11, 28));
+  assert.equal(resolve(), null);
+  assert.equal(appStorage.getItem(key), null);
+  history.isCategoryHistoryReady = true;
+  for (const raw of [
+    "malformed",
+    JSON.stringify({
+      day: "2026-12-28",
+      scopes: { "book:2027-01": { expense: [["food", -1]], income: [] } },
+    }),
+  ]) {
+    appStorage.setItem(key, raw);
+    assert.equal(resolve().counts.expense.get("meal"), 1);
+  }
+  appStorage.setItem = () => {
+    throw new Error("full");
+  };
+  assert.doesNotThrow(() => resolve().save());
 });

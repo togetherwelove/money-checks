@@ -31,7 +31,10 @@
       "extends": "base",
       "environment": "preview",
       "channel": "preview",
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_PAYMENT_SHORTCUT_AUTHORING": "1"
+      }
     },
     "member-alignment": {
       "extends": "base",

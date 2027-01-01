@@ -16,6 +16,7 @@ function load(file, mocks = {}, globals = {}) {
   );
   vm.runInNewContext(outputText, {
     exports,
+    AbortSignal,
     Request,
     Response,
     console,
@@ -266,10 +267,34 @@ test("foreground retries failed token sync and rechecks changed OS permission", 
   assert.equal(instance.removed(), 1);
 });
 
-test("MCP entry push includes the actor and sends one summary to enabled recipients", async () => {
+const pushDateModule = "supabase/functions/send-push-notifications/pushEntryDate.ts";
+
+test("notification dates follow the Seoul day at midnight, not the server's UTC date", () => {
+  const { pushEntryDateLabel: label } = load(pushDateModule);
+  const before = new Date("2026-12-31T14:59:59.999Z");
+  const after = new Date("2026-12-31T15:00:00Z");
+  assert.equal(label("2026-12-31", undefined, before), "");
+  assert.equal(label("2026-12-31", undefined, after), "2026년 12월 31일");
+  assert.equal(label("2027-01-01", undefined, after), "");
+  assert.equal(label("2027-01-03", undefined, after), "1월 3일");
+  assert.equal(label("2026-12-31", "2027-01-01", after), "2026년 12월 31일~1월 1일");
+  assert.equal(label("2028-02-29", undefined, after), "2028년 2월 29일");
+  for (const invalid of [
+    null,
+    undefined,
+    123,
+    "",
+    "2027-02-29",
+    "2026-99-01",
+    "2026-01-01T00:00:00Z",
+  ])
+    assert.equal(label(invalid, undefined, after), "");
+});
+
+function entryPushFixture() {
   const targets = [];
+  const badgeTargets = [];
   const deliveries = [];
-  let dispatches = 0;
   const i18n = "supabase/functions/_shared/i18n";
   const translate = load(`${i18n}/translate.ts`, {
     "./resources.ts": load(`${i18n}/resources.ts`),
@@ -279,6 +304,18 @@ test("MCP entry push includes the actor and sends one summary to enabled recipie
     "supabase/functions/send-push-notifications/sendPushNotificationsHandler.ts",
     {
       "../_shared/i18n/translate.ts": translate,
+      "./pushBadgeCounts.ts": load("supabase/functions/send-push-notifications/pushBadgeCounts.ts"),
+      "./pushEntryDate.ts": load(
+        pushDateModule,
+        {},
+        {
+          Date: class extends Date {
+            constructor(value) {
+              super(value ?? "2026-12-28T15:00:00Z");
+            }
+          },
+        },
+      ),
       "./expoPushTickets.ts": load("supabase/functions/send-push-notifications/expoPushTickets.ts"),
     },
     {
@@ -299,28 +336,163 @@ test("MCP entry push includes the actor and sends one summary to enabled recipie
     notification_preferences: [
       { user_id: "muted", enabled_by_event: { other_member_created_entry: false } },
     ],
-    push_device_tokens: ["sender", "recipient"].map((id) => ({
-      expo_push_token: `ExpoPushToken[${id}]`,
+    push_device_tokens: ["sender", "recipient"].map((user_id) => ({
+      user_id,
+      platform: "ios",
+      expo_push_token: `ExpoPushToken[${user_id}]`,
     })),
+    push_notification_badge_counts: [
+      { user_id: "recipient", unread_count: "3" },
+      { user_id: "sender", unread_count: 0 },
+    ],
   };
   const db = {
     from(table) {
+      let users;
       const query = {
         select: () => query,
         eq: () => query,
+        order: () => query,
+        abortSignal: () => query,
         in: (_, ids) => {
           if (table === "push_device_tokens") targets.push([...ids]);
+          if (table === "push_notification_badge_counts") badgeTargets.push([...ids]);
+          users = ids;
           return query;
         },
         maybeSingle: async () => ({
-          data: table === "ledger_book_members" ? { role: "editor" } : null,
+          data: table === "ledger_book_members" ? { role: "editor" } : (rows[table] ?? null),
         }),
-        then: (resolve) => resolve({ data: rows[table] }),
+        then: (resolve, reject) => {
+          const data = rows[table];
+          if (data instanceof Error) return reject(data);
+          if (data?.error) return resolve(data);
+          return resolve({
+            data:
+              users && Array.isArray(data)
+                ? data.filter((row) => users.includes(row.user_id))
+                : data,
+          });
+        },
       };
       return query;
     },
   };
-  const send = (mcpIncomeCount, mcpEntryCount = 3) =>
+  return { db, deliverPush, deliveries, rows, targets, badgeTargets };
+}
+
+test("one lookup per push sends each iOS recipient their own total, including zero", async () => {
+  const { db, deliverPush, deliveries, rows, badgeTargets } = entryPushFixture();
+  rows.push_device_tokens.push(
+    { user_id: "recipient", platform: "ios", expo_push_token: "ExpoPushToken[tablet]" },
+    { user_id: "recipient", platform: "android", expo_push_token: "ExpoPushToken[android]" },
+  );
+  const send = () =>
+    deliverPush(
+      db,
+      {
+        route: "book-members",
+        bookId: "book",
+        event: { type: "other_member_created_entry", entryId: "entry", mcpEntryCount: 7 },
+      },
+      "sender",
+    );
+  await send();
+  assert.deepEqual(badgeTargets, [["sender", "recipient"]]);
+  assert.deepEqual(
+    deliveries.pop().map((message) => message.badge),
+    [0, 3, 3, undefined],
+  );
+  rows.push_notification_badge_counts[0].unread_count = 4;
+  await send();
+  assert.deepEqual(
+    deliveries.pop().map((message) => message.badge),
+    [0, 4, 4, undefined],
+  );
+});
+
+test("join request uses the owner's total and a failed lookup does not suppress the push", async () => {
+  const { db, deliverPush, deliveries, rows, badgeTargets } = entryPushFixture();
+  rows.ledger_book_join_requests = { book_id: "book", id: "request" };
+  rows.ledger_books = { id: "book", name: "공유", owner_id: "recipient" };
+  const send = () => deliverPush(db, { route: "latest-join-request-owner" }, "sender");
+  await send();
+  assert.deepEqual(badgeTargets, [["recipient"]]);
+  const [message] = deliveries.pop();
+  assert.equal(message.badge, 3);
+  assert.equal(message.data.badgeJoinRequestId, "request");
+  for (const failed of [
+    new Error("offline"),
+    { error: new Error("lookup failed") },
+    [],
+    ...[-1, 0.1, null, "", "NaN"].map((unread_count) => [{ user_id: "recipient", unread_count }]),
+  ]) {
+    rows.push_notification_badge_counts = failed;
+    assert.equal((await send()).status, 200);
+    assert.equal("badge" in deliveries.pop()[0], false);
+  }
+});
+
+test("entry pushes use the saved calendar date, preserve badge routing and keep today concise", async () => {
+  const { db, deliverPush, deliveries, rows, badgeTargets } = entryPushFixture();
+  for (const [date, title] of [
+    ["2026-12-29", "지출 · 식비"],
+    ["2026-12-28", "12월 28일 · 지출 · 식비"],
+    ["2027-01-04", "2027년 1월 4일 · 지출 · 식비"],
+  ]) {
+    rows.ledger_entries = {
+      occurred_on: date,
+      amount: "12000.00",
+      entry_type: "expense",
+      category: "식비",
+      content: "점심",
+    };
+    await deliverPush(
+      db,
+      {
+        route: "book-members",
+        bookId: "book",
+        excludeUserIds: ["sender"],
+        event: {
+          type: "other_member_created_entry",
+          actorName: "가람",
+          entryId: "entry",
+          date: "2020-01-01",
+        },
+      },
+      "sender",
+    );
+    const [message] = deliveries.pop();
+    assert.equal(message.badge, 3);
+    assert.equal(message.title, title);
+    assert.equal(message.body, "가람 · 12,000원 · 점심");
+    assert.equal(message.data.badgeEntryDate, date);
+    assert.equal(message.data.badgeEntryId, "entry");
+  }
+  await deliverPush(
+    db,
+    {
+      route: "direct-targets",
+      targetUserIds: ["sender"],
+      event: {
+        type: "expense_limit_exceeded",
+        period: "day",
+        totalAmount: 12000,
+        date: "2026-12-27",
+      },
+    },
+    "sender",
+  );
+  const [limit] = deliveries.pop();
+  assert.equal(limit.title, "12월 27일 기준 · 지출 기준 초과");
+  assert.equal("badge" in limit, false);
+  assert.equal(badgeTargets.length, 3);
+});
+
+test("MCP entry push includes the actor and sends one summary to enabled recipients", async () => {
+  const { db, deliverPush, deliveries, rows, targets } = entryPushFixture();
+  let dispatches = 0;
+  const send = (mcpIncomeCount, mcpEntryCount = 3, mcpEntryDates) =>
     deliverPush(
       db,
       {
@@ -331,6 +503,7 @@ test("MCP entry push includes the actor and sends one summary to enabled recipie
           entryId: "entry",
           mcpEntryCount,
           mcpIncomeCount,
+          mcpEntryDates,
           bookName: "강황가계부",
         },
       },
@@ -357,14 +530,66 @@ test("MCP entry push includes the actor and sends one summary to enabled recipie
     );
   }
   assert.equal(dispatches, cases.length);
+  await send(0, 1, ["2026-12-29", "2026-12-29"]);
+  assert.equal(deliveries.pop()[0].title, "강황가계부");
+  await send(1, 2, ["2026-12-28", "2026-12-30"]);
+  const mixed = deliveries.pop()[0];
+  assert.equal(mixed.title, "12월 28일~12월 30일 · 강황가계부");
+  assert.equal(mixed.body, "수입 1건과 지출 1건이 등록되었어요");
+  const beforeEmpty = dispatches;
   rows.push_device_tokens = [];
   assert.equal((await (await send(0)).json()).sentCount, 0);
-  assert.equal(dispatches, cases.length);
+  assert.equal(dispatches, beforeEmpty);
   assert.equal(deliveries.length, 0);
   targets.length = 0;
   rows.notification_preferences = null;
   await assert.rejects(() => send(1), /preferences/);
   assert.equal(targets.length, 0);
+});
+
+test("the MCP gateway uses only the claimed transaction dates and finishes the ticket", async () => {
+  const { db, deliverPush, deliveries } = entryPushFixture();
+  const ticket = "00000000-0000-4000-8000-000000000001";
+  const calls = [];
+  db.rpc = async (name, args) => {
+    calls.push([name, args.ticket, args.outcome]);
+    return {
+      data: {
+        entry_id: "entry",
+        book_id: "book",
+        actor_id: "sender",
+        book_name: "가계부",
+        entry_count: 1,
+        income_count: 1,
+        entry_dates: ["2026-12-27", "2026-12-27"],
+      },
+    };
+  };
+  let handle;
+  load(
+    "supabase/functions/mcp-entry-push/index.ts",
+    {
+      "https://esm.sh/@supabase/supabase-js@2": { createClient: () => db },
+      "../_shared/supabaseAdminKey.ts": { resolveSupabaseAdminKey: () => "test" },
+      "../send-push-notifications/sendPushNotificationsHandler.ts": { deliverPush },
+    },
+    { Deno: { env: { get: () => "test" }, serve: (handler) => (handle = handler) } },
+  );
+  const response = await handle(
+    new Request("https://test.invalid", {
+      method: "POST",
+      headers: { "x-mcp-dispatch": ticket },
+      body: JSON.stringify({ date: "2026-12-29" }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [
+    ["claim_mcp_push", ticket, undefined],
+    ["finish_mcp_push", ticket, "sent"],
+  ]);
+  const message = deliveries.pop()[0];
+  assert.equal(message.title, "12월 27일 · 가계부");
+  assert.equal(message.body, "새 수입 내역 1건이 등록되었어요");
 });
 
 test("server allows consecutive distinct entries while limiting duplicate sends", async () => {
@@ -374,6 +599,8 @@ test("server allows consecutive distinct entries while limiting duplicate sends"
     "supabase/functions/send-push-notifications/sendPushNotificationsHandler.ts",
     {
       "../_shared/i18n/translate.ts": { translate: (_, key) => key },
+      "./pushBadgeCounts.ts": load("supabase/functions/send-push-notifications/pushBadgeCounts.ts"),
+      "./pushEntryDate.ts": load(pushDateModule),
       "./expoPushTickets.ts": load("supabase/functions/send-push-notifications/expoPushTickets.ts"),
     },
     {
@@ -427,7 +654,11 @@ test("server allows consecutive distinct entries while limiting duplicate sends"
         supabaseUrl: "https://test.invalid",
       },
     );
-  for (const counts of [{ mcpEntryCount: 5 }, { mcpIncomeCount: 2 }]) {
+  for (const counts of [
+    { mcpEntryCount: 5 },
+    { mcpIncomeCount: 2 },
+    { mcpEntryDates: ["2026-12-28", "2026-12-30"] },
+  ]) {
     assert.equal((await send("first", "other_member_created_entry", counts)).status, 400);
   }
   assert.equal(delivered.length, 0);

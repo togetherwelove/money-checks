@@ -115,6 +115,7 @@ function calendarFixture(theme, heatmapMode = "highlight") {
       View: "View",
       Text: "Text",
       Pressable: "Button",
+      useWindowDimensions: () => ({ fontScale: 1 }),
       Appearance: { getColorScheme: () => theme },
       StyleSheet: { create: (s) => s, hairlineWidth: 0.5 },
     },
@@ -163,7 +164,14 @@ function calendarFixture(theme, heatmapMode = "highlight") {
     const [date, amounts] = content.props.children;
     const [badge, number] = date.props.children;
     const lines = amounts.type(amounts.props);
-    const [income, expense] = lines.props.children.map((line) => line.type(line.props));
+    const [income, expense] = lines.props.children.map((line) => {
+      const rendered = line.type(line.props);
+      if (rendered.type === "Text") return rendered;
+      const visible = rendered.props.children[0];
+      const { onLayout, ...display } = visible.props;
+      assert.equal(typeof onLayout, "function");
+      return { ...visible, props: display };
+    });
     return {
       cell,
       selection,
@@ -367,7 +375,8 @@ for (const theme of ["light", "dark"]) {
       assert.equal(current.lineHeight, regularStyle.lineHeight);
       assert.equal(current.fontSize, regularStyle.fontSize);
       assert.equal(current.paddingVertical, regularStyle.paddingVertical);
-      assert.equal(view.expense.props.adjustsFontSizeToFit, true);
+      assert.ok(!view.expense.props.adjustsFontSizeToFit);
+      assert.equal(view.expense.props.allowFontScaling, false);
       assert.equal(view.expense.props.numberOfLines, 1);
     }
     assert.equal(inspect(3).expense.props.children, "-50");

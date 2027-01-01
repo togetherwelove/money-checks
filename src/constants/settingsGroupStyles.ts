@@ -2,6 +2,7 @@ import { AppFontSize, AppLineHeight } from "./typography";
 import { ResponsivePageContentStyle, SettingValueActionStyle } from "./uiStyles";
 import { NotificationBadgeUi } from "./notificationBadges";
 import { MenuDesign } from "./menuDesign";
+import { SectionLayout } from "./layout";
 import { StyleSheet } from "react-native";
 import { createThemeValue } from "../lib/appTheme";
 import { getAppColors } from "./colors";
@@ -33,7 +34,7 @@ export const SettingsGroupDesign = {
   contentGap: 14,
   textGap: 4,
   sectionGap: 28,
-  titleGap: 8,
+  titleGap: SectionLayout.titleGap,
   countFontSize: AppFontSize.caption,
   countLineHeight: AppLineHeight.caption,
   labelFontSize: AppFontSize.label,
@@ -61,7 +62,7 @@ export const getSettingsGroupStyles = createThemeValue(() => {
       paddingTop: SettingsGroupDesign.pageTopPadding,
       paddingBottom: SettingsGroupDesign.pageBottomPadding,
     },
-    section: { gap: SettingsGroupDesign.titleGap, alignSelf: "stretch", minWidth: 0 },
+    section: SectionLayout.group,
     sections: { gap: SettingsGroupDesign.sectionGap },
     linkRow: {
       flexDirection: "row",
@@ -77,13 +78,7 @@ export const getSettingsGroupStyles = createThemeValue(() => {
       includeFontPadding: false,
       lineHeight: SettingsGroupDesign.countLineHeight,
     },
-    headingRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: SettingsGroupDesign.titleGap,
-      paddingHorizontal: SettingsGroupDesign.horizontalPadding,
-    },
+    headingRow: SectionLayout.headingRow,
     listInset: { paddingHorizontal: SettingsGroupDesign.horizontalPadding },
     heading: {
       color: getAppColors().mutedText,

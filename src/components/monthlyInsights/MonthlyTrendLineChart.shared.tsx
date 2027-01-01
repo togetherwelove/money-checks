@@ -5,6 +5,7 @@ import Svg, { Circle, G, Line } from "react-native-svg";
 import { StyleSheet, Pressable, Text, View } from "react-native";
 
 import { getAppColors } from "../../constants/colors";
+import { SectionLayout } from "../../constants/layout";
 import { getCardTitleTextStyle, getCompactLabelTextStyle } from "../../constants/uiStyles";
 import {
   MonthlyInsightChartCopy,
@@ -51,10 +52,7 @@ export function MonthlyTrendLineChart({
           {title}
         </Text>
         <View style={styles.legend}>
-          <LegendItem
-            color={getAppColors().expense}
-            label={MonthlyInsightChartCopy.expenseLabel}
-          />
+          <LegendItem color={getAppColors().expense} label={MonthlyInsightChartCopy.expenseLabel} />
           <LegendItem color={getAppColors().income} label={MonthlyInsightChartCopy.incomeLabel} />
         </View>
       </View>
@@ -276,10 +274,7 @@ const getStyles = createThemeValue(() =>
       backgroundColor: getAppColors().border,
     },
     headerRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 12,
+      ...SectionLayout.headingRow,
       flexWrap: "wrap",
     },
     legend: {
@@ -314,9 +309,7 @@ const getStyles = createThemeValue(() =>
       gap: MonthlyInsightChartLayout.trendYAxisGap,
       paddingTop: MonthlyInsightChartLayout.trendYAxisLabelLineHeight / 2,
     },
-    section: {
-      gap: 8,
-    },
+    section: SectionLayout.group,
     sectionTitle: {
       ...getCardTitleTextStyle(),
     },

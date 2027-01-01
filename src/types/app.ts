@@ -13,6 +13,7 @@ export type LedgerAppScreen =
   | "help"
   | "help-faq"
   | "notification-settings"
+  | "payment-notifications"
   | "support"
   | "subscription"
   | "share";

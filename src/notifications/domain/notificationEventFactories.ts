@@ -35,8 +35,10 @@ export function createExpenseLimitExceededEvent(
   period: NotificationThresholdPeriod,
   totalAmount: number,
   thresholdAmount: number,
+  date: string,
 ): NotificationEvent {
   return {
+    date,
     period,
     thresholdAmount,
     totalAmount,

@@ -10,11 +10,10 @@ function sheet() {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "../NativeSelectionSheet": { NativeSelectionSheet: "Sheet" },
     "../KeyboardAwareScrollView": { KeyboardAwareScrollView: "Form" },
-    "../tutorial/ScreenTutorial": { ScreenTutorial: "Guide" },
     "../../constants/entryComposer": { EntryComposerCopy: { sheetTitle: "내역 등록" } },
   });
   const { EntryComposerSheet } = load("src/components/entryComposer/EntryComposerSheet.tsx");
-  const { finishTutorial, hasSeenTutorial } = load("src/lib/screenTutorial.ts");
+  const { hasSeenTutorial } = load("src/lib/screenTutorial.ts");
   const events = [];
   const props = {
     visible: true,
@@ -22,59 +21,59 @@ function sheet() {
     saving: false,
     children: "draft",
     onClose: () => events.push("close"),
-    onShow: () => events.push("focus"),
+    onShow: (hints) => events.push(hints ? "focus with hints" : "focus"),
     onDismiss: () => events.push("dismiss"),
   };
   const render = () => ui.render(() => EntryComposerSheet(props)).props;
-  return { events, props, render, finishTutorial, hasSeenTutorial };
+  return { events, props, render, hasSeenTutorial };
 }
 
-test("only a new entry defers focus until the embedded guide finishes; editing stays immediate", () => {
-  const { props, render, events, finishTutorial, hasSeenTutorial } = sheet();
+test("new entries focus immediately with inline guidance once, editing never consumes it", () => {
+  const { props, render, events, hasSeenTutorial } = sheet();
   props.isNewEntry = false;
   render().onShow();
-  assert.equal(render().children[1], null);
   assert.deepEqual(events, ["focus"]);
   assert.equal(hasSeenTutorial("entry"), false);
   render().onDismiss();
   props.isNewEntry = true;
   render().onShow();
-  assert.deepEqual(events, ["focus", "dismiss"]);
-  const [form, guide] = render().children;
-  assert.equal(form.props.children, "draft");
-  assert.equal(guide.props.screen, "entry");
-  assert.equal(render().requiresCloseConfirmation, true);
-  finishTutorial("entry");
-  guide.props.onFinish();
-  assert.equal(render().children[1], null);
+  assert.equal(render().children.props.children, "draft");
   assert.equal(render().requiresCloseConfirmation, false);
-  assert.deepEqual(events, ["focus", "dismiss", "focus"]);
-  render().onDismiss();
-  render().onShow();
-  assert.equal(render().children[1], null);
-  assert.deepEqual(events.slice(-2), ["dismiss", "focus"]);
-});
-
-test("system back skips only the entry guide, then returns control to the existing draft", () => {
-  const { props, render, events, hasSeenTutorial } = sheet();
-  props.requiresCloseConfirmation = true;
-  render().onShow();
-  render().onClose();
   assert.equal(hasSeenTutorial("entry"), true);
   assert.equal(hasSeenTutorial("calendar"), false);
-  assert.deepEqual(events, ["focus"]);
-  assert.equal(render().children[0].props.children, "draft");
+  assert.deepEqual(events, ["focus", "dismiss", "focus with hints"]);
+  render().onDismiss();
+  render().onShow();
+  assert.equal(events.at(-1), "focus");
+});
+
+test("system back still asks before abandoning a draft without a tutorial gate", () => {
+  const { props, render, events } = sheet();
+  props.requiresCloseConfirmation = true;
+  render().onShow();
   assert.equal(render().requiresCloseConfirmation, true);
   render().onClose();
-  assert.deepEqual(events, ["focus", "close"]);
+  assert.deepEqual(events, ["focus with hints", "close"]);
 });
 
 test("dismissal from outside the sheet never focuses the hidden input or consumes the guide", () => {
   const { props, render, events, hasSeenTutorial } = sheet();
-  render().onShow();
   props.visible = false;
-  assert.equal(render().children[1], null);
+  render().onShow();
   render().onDismiss();
   assert.deepEqual(events, ["dismiss"]);
   assert.equal(hasSeenTutorial("entry"), false);
+});
+
+test("lifting a category temporarily blocks sheet dismissal and scrolling without discarding input", () => {
+  const { props, render } = sheet();
+  for (const dragging of [false, true, false]) {
+    props.draggingCategory = dragging;
+    const sheetProps = render();
+    assert.equal(sheetProps.dismissible, !dragging);
+    assert.equal(sheetProps.children.props.scrollEnabled, !dragging);
+    assert.equal(sheetProps.children.props.children, "draft");
+  }
+  props.saving = true;
+  assert.equal(render().dismissible, false);
 });

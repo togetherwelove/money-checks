@@ -22,9 +22,7 @@ export const EntryHintTypography = {
 export const CalendarAmountTypography = {
   fontSize: 11,
   lineHeight: 13,
-  // Keep totals like -123,456 at the standard scale. Longer totals need extra room.
-  maxRegularCharacters: 8,
-  longAmountMinimumScale: 0.55,
+  minimumFontSize: 8,
 } as const;
 
 export const CalendarYearTypography = {

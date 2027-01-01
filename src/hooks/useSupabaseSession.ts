@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 
+import { startForegroundCheck } from "../lib/foregroundStartup";
 import { supabase } from "../lib/supabase";
 import { type SessionState, createResolvedSessionState, loadInitialSession } from "./sessionState";
 
@@ -15,7 +16,12 @@ export function useSupabaseSession(): SessionState & { retry: () => void } {
   useEffect(() => {
     let isMounted = true;
     let hasResolvedSession = false;
-    const controller = new AbortController();
+    const stopCheck = startForegroundCheck(async (signal) => {
+      const nextState = await loadInitialSession(() => supabase.auth.getSession(), signal);
+      if (signal.aborted) return;
+      hasResolvedSession = !nextState.errorMessage;
+      setSessionState(nextState);
+    });
 
     const syncAutoRefresh = (appState: typeof AppState.currentState) => {
       if (appState === "active") {
@@ -29,16 +35,6 @@ export function useSupabaseSession(): SessionState & { retry: () => void } {
     const appStateSubscription = AppState.addEventListener("change", syncAutoRefresh);
     syncAutoRefresh(AppState.currentState);
 
-    void loadInitialSession(() => supabase.auth.getSession(), controller.signal).then(
-      (nextState) => {
-        if (!isMounted) {
-          return;
-        }
-        hasResolvedSession = !nextState.errorMessage;
-        setSessionState(nextState);
-      },
-    );
-
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -50,7 +46,7 @@ export function useSupabaseSession(): SessionState & { retry: () => void } {
 
     return () => {
       isMounted = false;
-      controller.abort();
+      stopCheck();
       appStateSubscription.remove();
       void supabase.auth.stopAutoRefresh();
       subscription.unsubscribe();

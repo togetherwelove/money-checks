@@ -57,6 +57,9 @@ test("search and menu share one interactive capsule and keep the search close bu
   assert.equal(header.children.props.pointerEvents, "box-none");
   assert.equal(header.style.backgroundColor, undefined);
   const [field, capsule] = header.children.props.children;
+  const input = field.props.children.find((child) => child?.type === "Input");
+  assert.equal(input.props.placeholder, "내용·메모·금액");
+  assert.equal(input.props.accessibilityLabel, "내용·메모·금액 검색");
   const fieldBackground = field.props.children[0];
   const fieldGlass = fieldBackground.type(fieldBackground.props);
   assert.equal(fieldGlass.props.pointerEvents, "none");

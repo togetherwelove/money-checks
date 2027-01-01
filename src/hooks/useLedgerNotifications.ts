@@ -173,6 +173,7 @@ export function useLedgerNotifications(userId: string): LedgerNotificationsState
           thresholdPeriod,
           getExpenseTotalForPeriod(nextEntries, savedEntry.date, thresholdPeriod),
           thresholdAmount,
+          savedEntry.date,
         ),
         [userId],
       );

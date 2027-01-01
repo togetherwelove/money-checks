@@ -8,6 +8,7 @@ import {
   readStoredAuthOnboardingState,
   resolveAuthOnboardingStep,
 } from "../lib/authOnboarding";
+import { startForegroundCheck } from "../lib/foregroundStartup";
 import { fetchOwnProfileDisplayName } from "../lib/profiles";
 import { runStartupCheck, startupErrorMessage } from "../lib/startupCheck";
 import { normalizeDisplayNameCandidate } from "../utils/displayName";
@@ -47,8 +48,6 @@ export function useAuthOnboarding({
   );
 
   useEffect(() => {
-    let isMounted = true;
-    const controller = new AbortController();
     setErrorMessage(null);
     const nextFallbackDisplayName = normalizeDisplayNameCandidate(fallbackDisplayName);
     const nextStoredState = readStoredAuthOnboardingState(appStorage, userId);
@@ -65,12 +64,14 @@ export function useAuthOnboarding({
       setHasCompletedNicknameOnboarding(true);
     }
 
-    void runStartupCheck((signal) => fetchOwnProfileDisplayName(userId, signal), controller.signal)
-      .then((fetchedDisplayName) => {
+    return startForegroundCheck(async (signal) => {
+      try {
+        const fetchedDisplayName = await runStartupCheck(
+          (requestSignal) => fetchOwnProfileDisplayName(userId, requestSignal),
+          signal,
+        );
+        if (signal.aborted) return;
         const nextProfileDisplayName = normalizeDisplayNameCandidate(fetchedDisplayName);
-        if (!isMounted) {
-          return;
-        }
 
         if (nextProfileDisplayName) {
           setProfileDisplayName(nextProfileDisplayName);
@@ -79,24 +80,14 @@ export function useAuthOnboarding({
             setHasCompletedNicknameOnboarding(true);
           }
         }
-      })
-      .catch((error) => {
-        if (isMounted && shouldWaitForProfileDisplayName) {
+      } catch (error) {
+        if (!signal.aborted && shouldWaitForProfileDisplayName) {
           setErrorMessage(startupErrorMessage(error));
         }
-      })
-      .finally(() => {
-        if (!isMounted) {
-          return;
-        }
-
-        setIsLoading(false);
-      });
-
-    return () => {
-      isMounted = false;
-      controller.abort();
-    };
+      } finally {
+        if (!signal.aborted) setIsLoading(false);
+      }
+    });
   }, [fallbackDisplayName, userId, attempt]);
 
   const retry = useCallback(() => {

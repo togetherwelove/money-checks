@@ -313,6 +313,7 @@ export function HomeScreen({
         )}
       />
       {state.isLoading && !yearOrigin ? <ScreenLoadingOverlay /> : null}
+      {!yearOrigin && !navigationDisabled && !state.isLoading && entryAppend?.firstEntryHint}
       <AppBottomNavigation
         activeScreen="calendar"
         entryAppend={yearOrigin ? undefined : entryAppend}

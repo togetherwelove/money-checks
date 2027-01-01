@@ -192,8 +192,11 @@ test("notification routing preserves badge updates, cold start response, entry r
     cleared = 0;
   const coldResponse = {
     actionIdentifier: "default",
-    notification: { request: { content: { data: { actionRoute: "charts" } } } },
+    notification: {
+      request: { identifier: "cold", content: { data: { actionRoute: "charts" } } },
+    },
   };
+  let lastResponse = coldResponse;
   const load = modules({
     react: h.react,
     "expo-notifications": {
@@ -208,8 +211,9 @@ test("notification routing preserves badge updates, cold start response, entry r
         response = callback;
         return { remove: () => removed.push("response") };
       },
-      getLastNotificationResponseAsync: async () => coldResponse,
+      getLastNotificationResponse: () => lastResponse,
       clearLastNotificationResponse: () => {
+        lastResponse = null;
         cleared++;
       },
     },
@@ -218,43 +222,51 @@ test("notification routing preserves badge updates, cold start response, entry r
     "src/lib/logAppError.ts": { logAppError() {} },
   });
   const { useAppNotificationRouting } = load("src/hooks/useAppNotificationRouting.ts");
-  h.render(() =>
-    useAppNotificationRouting({
-      visibleScreen: "all-entries",
-      userId: "me",
-      ledgerState: { activeBook: { id: "book", ownerId: "me" } },
-      notificationBadges: {
-        hasResolved: true,
-        syncRevision: 0,
-        snapshot: {
-          totalUnreadCount: 2,
-          byBookId: { book: { ledgerEntryUnreadCount: 2, joinRequestUnreadCount: 0 } },
-        },
-        refresh: async () => {
-          refreshed++;
-        },
-        markRead: async (...args) => {
-          scopeReads.push(args);
-          return true;
-        },
+  const options = {
+    userId: "me",
+    ledgerState: { activeBook: { id: "book", ownerId: "me" } },
+    notificationBadges: {
+      hasResolved: true,
+      syncRevision: 0,
+      snapshot: {
+        totalUnreadCount: 2,
+        byBookId: { book: { ledgerEntryUnreadCount: 2, joinRequestUnreadCount: 0 } },
       },
-      notifications: { registerActionCategories: async () => {} },
-      markEntryNotificationsRead: async (...args) => {
-        reads.push(args);
+      refresh: async () => {
+        refreshed++;
       },
-      navigateToStackScreen: (screen) => routes.push(screen),
-      returnToCalendarRoot: () => routes.push("calendar"),
-    }),
-  );
+      markRead: async (...args) => {
+        scopeReads.push(args);
+        return true;
+      },
+    },
+    notifications: { registerActionCategories: async () => {} },
+    markEntryNotificationsRead: async (...args) => {
+      reads.push(args);
+    },
+    navigateToStackScreen: (screen) => routes.push(screen),
+    returnToCalendarRoot: () => routes.push("calendar"),
+  };
+  const render = (visibleScreen) =>
+    h.render(() => useAppNotificationRouting({ ...options, visibleScreen }));
+  render(null);
+  await flush();
+  assert.deepEqual(routes, []);
+  assert.equal(cleared, 0);
+  assert.equal(lastResponse, coldResponse);
+  render("all-entries");
   await flush();
   assert.deepEqual(badges, [2]);
   assert.deepEqual(scopeReads, [["book", "ledger-entries"]]);
+  assert.deepEqual(routes, ["charts"]);
+  response(coldResponse);
   assert.deepEqual(routes, ["charts"]);
   received();
   response({
     actionIdentifier: "open_entry",
     notification: {
       request: {
+        identifier: "live",
         content: {
           data: {
             badgeKind: "ledger-entry",
@@ -269,7 +281,16 @@ test("notification routing preserves badge updates, cold start response, entry r
   assert.deepEqual(Array.from(reads[0][1]), ["entry"]);
   assert.deepEqual(routes, ["charts", "all-entries"]);
   assert.equal(refreshed, 2);
-  assert.equal(cleared, 2);
+  assert.equal(lastResponse, null);
+  render(null);
+  lastResponse = {
+    actionIdentifier: "review_join_request",
+    notification: { request: { identifier: "resume", content: { data: {} } } },
+  };
+  render("calendar");
+  await flush();
+  assert.deepEqual(routes, ["charts", "all-entries", "share"]);
+  assert.equal(lastResponse, null);
   h.unmount();
-  assert.deepEqual(removed, ["received", "response"]);
+  assert.deepEqual(removed.sort(), ["received", "response", "response"]);
 });

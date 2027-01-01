@@ -14,6 +14,7 @@ export const LightColors = {
   debtTint: "#fcf4f1",
   // Brand actions and transaction/status semantics.
   primary: "#235347",
+  excelExport: "#217346",
   switchTrackOn: "#235347",
   switchTrackOff: "#d9dfdc",
   accent: "#c96c50",
@@ -56,7 +57,7 @@ export const LightChartColors = [
 
 export type ThemeColors = { [Key in keyof typeof LightColors]: string };
 
-const darkIncome = "#68cf99";
+const darkGreen = "#68cf99";
 
 export const DarkColors: ThemeColors = {
   ...LightColors,
@@ -69,19 +70,20 @@ export const DarkColors: ThemeColors = {
   assetTint: "#1b3026",
   debtTint: "#34251f",
   primary: "#8dccb5",
+  excelExport: darkGreen,
   switchTrackOn: "#4f8f78",
   switchTrackOff: "#3b4541",
   onPrimary: "#10281f",
   onInverseSurface: appBrand.darkScreenBackground,
   accent: "#e89b80",
-  income: darkIncome,
-  success: darkIncome,
+  income: darkGreen,
+  success: darkGreen,
   expense: "#f09b82",
   expenseSoft: "#3c2822",
   calendarExpenseHighlight: "#f49f84",
   clipboardBackground: "#1b2e27",
   clipboardBorder: "#345348",
-  clipboardIncome: darkIncome,
+  clipboardIncome: darkGreen,
   onCalendarExpenseHighlight: "#271813",
   calendarToday: "#ff6262",
   text: "#edf3ef",

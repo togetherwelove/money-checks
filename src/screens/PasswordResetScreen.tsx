@@ -4,7 +4,6 @@ import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from "react-na
 import { ActionButton } from "../components/ActionButton";
 import { KeyboardAwareScrollView } from "../components/KeyboardAwareScrollView";
 import { TextLinkButton } from "../components/TextLinkButton";
-import { EmailSignUpOtpCard } from "../components/authScreen/EmailSignUpOtpCard";
 import { NewPasswordCard } from "../components/authScreen/NewPasswordCard";
 import { PasswordResetRequestCard } from "../components/authScreen/PasswordResetRequestCard";
 import { SignUpCaptchaChallenge } from "../components/authScreen/SignUpCaptchaChallenge";
@@ -38,12 +37,11 @@ export function PasswordResetScreen(props: PasswordResetScreenProps) {
   const { busy, email, remaining, status, step } = reset;
   const { onClose, signedIn } = props;
   const isPassword = step === "password";
+  const sent = step === "sent";
+  const showRequest = step === "request" || sent;
+  const title = isPassword ? copy.updateTitle : sent ? copy.sentTitle : copy.requestTitle;
   const sendLabel =
-    status?.retry === "send"
-      ? copy.retry
-      : step === "code"
-        ? copy.resendAction
-        : copy.requestAction;
+    status?.retry === "send" ? copy.retry : sent ? copy.resendAction : copy.requestAction;
   const timedLabel = remaining
     ? `${sendLabel} (${formatEmailOtpCooldownLabel(remaining)})`
     : sendLabel;
@@ -64,35 +62,20 @@ export function PasswordResetScreen(props: PasswordResetScreenProps) {
     >
       <View style={styles.heroSection}>
         <Text style={styles.brand}>{AppMessages.brand}</Text>
-        <Text style={styles.title}>{isPassword ? copy.updateTitle : copy.requestTitle}</Text>
+        <Text style={styles.title}>{title}</Text>
         {isPassword ? <Text style={styles.subtitle}>{email}</Text> : null}
         {isPassword && signedIn ? <Text style={styles.subtitle}>{copy.signedInNotice}</Text> : null}
       </View>
-      {step === "request" ? (
+      {showRequest ? (
         <PasswordResetRequestCard
           disabled={!!busy || remaining > 0}
           email={email}
           onChangeEmail={reset.changeEmail}
+          onEditEmail={sent ? reset.editEmail : undefined}
           onSubmit={reset.send}
           statusMessage={status?.message ?? null}
           submitLabel={timedLabel}
           submitting={busy === "send"}
-        />
-      ) : step === "code" ? (
-        <EmailSignUpOtpCard
-          copy={copy}
-          email={email}
-          onChangeToken={reset.changeToken}
-          onEditCredentials={reset.editEmail}
-          onResend={reset.send}
-          onSubmit={reset.verifyCode}
-          resendDisabled={remaining > 0}
-          resendLabel={timedLabel}
-          resending={busy === "send"}
-          statusMessage={status?.message ?? null}
-          submitLabel={status?.retry === "code" ? copy.retry : undefined}
-          submitting={busy === "code"}
-          token={reset.token}
         />
       ) : isPassword ? (
         <NewPasswordCard
@@ -127,9 +110,7 @@ export function PasswordResetScreen(props: PasswordResetScreenProps) {
           onPress={() => onClose(email)}
         />
       ) : null}
-      {step === "request" || step === "code" ? (
-        <SignUpCaptchaChallenge ref={reset.captchaRef} />
-      ) : null}
+      {showRequest ? <SignUpCaptchaChallenge ref={reset.captchaRef} /> : null}
     </KeyboardAwareScrollView>
   );
 }

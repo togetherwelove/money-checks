@@ -1,6 +1,7 @@
 import { Text, View } from "react-native";
 import { AssetCopy as Copy } from "../../constants/assets";
 import { getAssetStyles } from "../../constants/assetStyles";
+import { SectionLayout } from "../../constants/layout";
 import { useAppTheme } from "../../hooks/useAppTheme";
 import type { AssetPortfolio, PersonalAsset } from "../../types/asset";
 import type { LedgerBookMember } from "../../types/ledgerBookMember";
@@ -18,12 +19,13 @@ export function MemberAssetList({
   onSelect?: (asset: PersonalAsset) => void;
 }) {
   useAppTheme();
+  const styles = getAssetStyles();
   const ownerIds = Array.from(
     new Set(portfolio.assets.filter((asset) => !asset.deleted_on).map((asset) => asset.user_id)),
   ).sort((left, right) => Number(right === userId) - Number(left === userId));
 
   return (
-    <View style={getAssetStyles().section}>
+    <View style={styles.memberGroups}>
       {ownerIds.map((ownerId) => {
         const memberPortfolio = {
           ...portfolio,
@@ -34,11 +36,8 @@ export function MemberAssetList({
             ? Copy.mine
             : (members.find((member) => member.userId === ownerId)?.displayName ?? Copy.member);
         return (
-          <View key={ownerId} style={getAssetStyles().memberAssetSection}>
-            <Text
-              accessibilityRole="header"
-              style={[getAssetStyles().title, getAssetStyles().memberAssetTitle]}
-            >
+          <View key={ownerId} style={SectionLayout.group}>
+            <Text accessibilityRole="header" style={styles.title}>
               {name}
             </Text>
             <AssetList portfolio={memberPortfolio} onSelect={onSelect} />

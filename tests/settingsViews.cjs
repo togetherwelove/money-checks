@@ -14,6 +14,7 @@ function loadSettings(overrides = {}, platform) {
   return modules(
     {
       react: React,
+      "array-move": require("array-move"),
       "react/jsx-runtime": require("react/jsx-runtime"),
       "react-native": native,
       "@expo/vector-icons/MaterialCommunityIcons": "ExcelIcon",

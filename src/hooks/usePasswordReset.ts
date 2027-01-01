@@ -15,8 +15,8 @@ import { recoveryFailure } from "../lib/auth/recovery/errors";
 import type { RecoveryLink } from "./usePasswordRecoveryRedirect";
 
 const copy = EmailAuthCopy.passwordReset;
-type Step = "request" | "code" | "link" | "password" | "complete";
-type Action = "send" | "code" | "link" | "update" | "finish";
+type Step = "request" | "sent" | "link" | "password" | "complete";
+type Action = "send" | "link" | "update" | "finish";
 type Status = { message: string; retry?: Action };
 
 type PasswordResetOptions = {
@@ -35,7 +35,6 @@ export function usePasswordReset({ initialEmail, link, onComplete }: PasswordRes
   const [busy, setBusy] = useState<Action | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [email, setEmail] = useState(initialEmail);
-  const [token, setToken] = useState("");
   const [remaining, setRemaining] = useState(recoveryCooldownSeconds);
 
   useEffect(() => {
@@ -46,7 +45,7 @@ export function usePasswordReset({ initialEmail, link, onComplete }: PasswordRes
     };
   }, []);
 
-  const showCooldown = remaining > 0 && (step === "request" || step === "code");
+  const showCooldown = remaining > 0 && (step === "request" || step === "sent");
   useEffect(() => {
     if (!showCooldown) return;
     const timer = setInterval(
@@ -60,7 +59,6 @@ export function usePasswordReset({ initialEmail, link, onComplete }: PasswordRes
     void recovery.current?.close();
     recovery.current = null;
     setStep("request");
-    setToken("");
     setRemaining(recoveryCooldownSeconds());
     setStatus(message ? { message } : null);
   }
@@ -82,8 +80,6 @@ export function usePasswordReset({ initialEmail, link, onComplete }: PasswordRes
         });
       } else if (action === "link") {
         requestAgain(copy.expired);
-      } else if (action === "code") {
-        setStatus({ message: copy.invalidCode });
       } else if (action === "update" && failure === "expired") {
         requestAgain(copy.expiredSession);
       } else if (failure === "samePassword" || failure === "weakPassword") {
@@ -119,24 +115,18 @@ export function usePasswordReset({ initialEmail, link, onComplete }: PasswordRes
       await requestEmailPasswordReset(email, captcha);
       if (!mounted.current) return;
       setEmail(normalizeEmail(email));
-      setToken("");
-      setStep("code");
+      setStep("sent");
     });
   }
 
-  function verify(source: "code" | "link") {
-    return run(source, async () => {
-      if (source === "link") {
-        if (!link?.tokenHash) return requestAgain(copy.expired);
-        setStep("link");
-      }
-      const verified = await verifyPasswordRecovery(
-        source === "link" && link?.tokenHash ? { token_hash: link.tokenHash } : { email, token },
-      );
+  function verifyLink() {
+    return run("link", async () => {
+      if (!link?.tokenHash) return requestAgain(copy.expired);
+      setStep("link");
+      const verified = await verifyPasswordRecovery(link.tokenHash);
       if (!mounted.current) return verified.close();
       recovery.current = verified;
       setEmail(verified.email);
-      setToken("");
       setStep("password");
     });
   }
@@ -144,7 +134,7 @@ export function usePasswordReset({ initialEmail, link, onComplete }: PasswordRes
   useEffect(() => {
     if (!link || busy || handledLink.current === link) return;
     handledLink.current = link;
-    if (!recovery.current) void verify("link");
+    if (!recovery.current) void verifyLink();
   }, [link, busy]);
 
   async function finish(verifiedEmail: string) {
@@ -172,20 +162,14 @@ export function usePasswordReset({ initialEmail, link, onComplete }: PasswordRes
     remaining,
     status,
     step,
-    token,
     send,
     update,
     changeEmail(value: string) {
       setEmail(value);
       setStatus(null);
     },
-    changeToken(value: string) {
-      setToken(value.replace(/\D/g, ""));
-      setStatus(null);
-    },
     editEmail: () => requestAgain(),
-    verifyCode: () => verify("code"),
-    retryLink: () => verify("link"),
+    retryLink: verifyLink,
     retryFinish: () => run("finish", () => finish(email)),
   };
 }

@@ -26,9 +26,6 @@ function loader(react, extra = {}) {
     "src/components/appSettings/MenuSubscriptionCard.tsx": {
       MenuSubscriptionCard: "SubscriptionCard",
     },
-    "src/components/appSettings/SettingsCategoryOrderModal.tsx": {
-      SettingsCategoryOrderModal: "Categories",
-    },
     "src/components/appSettings/SettingsMenuLinks.tsx": { SettingsMenuLinks: "Links" },
     "src/components/appSettings/SettingsActionRow.tsx": { SettingsActionRow: "Row" },
     "src/components/appSettings/PreferenceControls.tsx": {
@@ -48,7 +45,7 @@ function loader(react, extra = {}) {
   return modules(overrides);
 }
 
-test("all menu opens categories for the current book and delegates other actions", () => {
+test("all menu delegates account and report actions without a separate category screen", () => {
   const h = hooks(),
     selected = [],
     load = loader(h.react);
@@ -56,17 +53,14 @@ test("all menu opens categories for the current book and delegates other actions
   const { buildAllMenuSections } = load("src/lib/menuItems.ts");
   const props = {
     isPlusActive: false,
-    activeBookId: "a",
-    canManageCategories: true,
-    menuSections: buildAllMenuSections({
-      canManageCategories: true,
-      activeBookName: "A",
-      showAnnualReportDownload: true,
-    }),
+    menuSections: buildAllMenuSections({ showAnnualReportDownload: true }),
     onSelectMenuItem: (item) => selected.push(item),
   };
   const items = props.menuSections.flatMap((section) => section.items);
-  const category = items.find((item) => item.action === "manage-categories");
+  assert.equal(
+    items.some((item) => item.action === "manage-categories"),
+    false,
+  );
   const account = items.find((item) => item.targetScreen === "account");
   const download = items.find((item) => item.action === "annual-report-download");
   const render = () => nodes(h.render(() => AllMenuScreen(props)));
@@ -90,31 +84,9 @@ test("all menu opens categories for the current book and delegates other actions
     render()
       .find((node) => node.type === "Links")
       .props.onSelect(item);
-  select(category);
-  const modal = render().find((node) => node.type === "Categories");
-  assert.equal(modal.props.bookId, "a");
-  assert.equal(selected.length, 0);
-  modal.props.onClose();
-  assert.equal(
-    render().some((node) => node.type === "Categories"),
-    false,
-  );
   select(account);
   select(download);
   assert.deepEqual(selected, [account, download]);
-  select(category);
-  props.activeBookId = "b";
-  assert.equal(
-    render().some((node) => node.type === "Categories"),
-    false,
-  );
-  props.activeBookId = "a";
-  props.canManageCategories = false;
-  select(category);
-  assert.equal(
-    render().some((node) => node.type === "Categories"),
-    false,
-  );
   select({ ...account, disabled: true });
   assert.equal(selected.length, 2);
   h.unmount();
@@ -131,39 +103,42 @@ test("menu rows expose icons and descriptions, block disabled items and dispatch
     });
   const all = nodes(SettingsMenuLinks({ sections, onSelect: (item) => selected.push(item) }));
   const rows = all.filter((node) => node.type === "Row");
-  const downloadRow = rows.find((row) => row.props.leadingIcon === "file-excel-outline");
+  const { AllMenuIcons } = load("src/constants/allMenu.ts");
+  const downloadRow = rows.find((row) => row.props.leadingIcon === AllMenuIcons.excelExport);
   assert.ok(downloadRow);
   assert.ok(rows.every((row) => row.props.trailingIcon !== "download"));
   assert.ok(rows.filter((row) => row !== downloadRow).every((row) => row.props.leadingIcon));
   assert.equal(rows.filter((row) => row.props.hasBadge).length, 1);
-  const category = rows.find((row) => row.props.disabled);
-  const disabledItem = sections.flatMap((section) => section.items).find((item) => item.disabled);
-  const describedGroup = all.find((node) => node.props.description === disabledItem.description);
-  assert.ok(describedGroup);
-  assert.deepEqual(
-    rows.slice(0, 3).map((row) => row.props.leadingIcon),
-    ["user", "users", "grid"],
-  );
   const { tutorialTargets } = load("src/lib/tutorialTargets.ts");
   assert.equal(rows[1].props.ref, tutorialTargets.sharing.ref);
-  assert.equal(rows[2].props.ref, tutorialTargets.categories.ref);
-  if (downloadRow) assert.equal(nodes(describedGroup).includes(downloadRow), false);
-  assert.equal(category.props.description, undefined);
-  assert.equal(category.props.trailingIcon, null);
-  assert.equal(category.props.leadingIcon, "grid");
+  assert.deepEqual(
+    rows.slice(0, 2).map((row) => row.props.leadingIcon),
+    ["user", "users"],
+  );
+  assert.equal(
+    rows.some((row) => row.props.leadingIcon === "grid"),
+    false,
+  );
+  const describedGroup = all.find((node) => node.props.description);
+  assert.deepEqual(
+    nodes(describedGroup).filter((node) => node.type === "Row"),
+    [downloadRow],
+  );
   assert.equal(downloadRow.props.trailingIcon, null);
   const contactRow = rows.find((row) => row.props.leadingIcon === "mail");
   assert.equal(contactRow.props.trailingIcon, null);
   assert.ok(
     rows
-      .filter((row) => row !== category && row !== downloadRow && row !== contactRow)
+      .filter((row) => row !== downloadRow && row !== contactRow)
       .every((row) => row.props.trailingIcon !== null),
   );
-  assert.deepEqual(
-    nodes(describedGroup).filter((node) => node.type === "Row"),
-    rows.slice(0, 3),
-  );
-  category.props.onPress();
+  const [disabledRow] = nodes(
+    SettingsMenuLinks({
+      sections: [{ items: [{ label: "숨김", targetScreen: "account", disabled: true }] }],
+      onSelect: (item) => selected.push(item),
+    }),
+  ).filter((node) => node.type === "Row");
+  disabledRow.props.onPress();
   assert.equal(selected.length, 0);
   downloadRow.props.onPress();
   assert.equal(selected.length, 1);
@@ -250,7 +225,7 @@ test("shared-ledger requests badge the menu button and its sharing row", () => {
   assert.equal(items.find((item) => item.targetScreen === "share").hasBadge, true);
 });
 
-test("Excel menu icon bypasses the system-symbol fallback and retains the standard trailing chevron", () => {
+test("Excel uses the themed spreadsheet logo without changing the standard row layout", () => {
   const load = loader(
     {},
     {
@@ -260,12 +235,18 @@ test("Excel menu icon bypasses the system-symbol fallback and retains the standa
     },
   );
   const { SettingsActionRow } = load("src/components/appSettings/SettingsActionRow.tsx");
+  const { AllMenuIcons } = load("src/constants/allMenu.ts");
+  const { getAppColors } = load("src/constants/colors.ts");
+  const { SettingsGroupDesign } = load("src/constants/settingsGroupStyles.ts");
   const row = SettingsActionRow({
     label: "Export",
-    leadingIcon: "file-excel-outline",
+    leadingIcon: AllMenuIcons.excelExport,
     onPress() {},
   });
   const tree = nodes([row.props.leading, row.props.trailing]);
-  assert.equal(tree.find((node) => node.type === "ExcelIcon").props.name, "file-excel-outline");
+  const icon = tree.find((node) => node.type === "ExcelIcon");
+  assert.equal(icon.props.name, "microsoft-excel");
+  assert.equal(icon.props.color, getAppColors().excelExport);
+  assert.equal(icon.props.size, SettingsGroupDesign.iconSize);
   assert.equal(tree.find((node) => node.type === "SystemIcon").props.name, "chevron-right");
 });

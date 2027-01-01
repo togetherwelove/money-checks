@@ -3,12 +3,10 @@ import { createThemeValue } from "../lib/appTheme";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ActionButton } from "../components/ActionButton";
 import { AppNativeHeaderTitle } from "../components/AppNativeHeaderTitle";
 import { PrimaryHeaderActions } from "../components/PrimaryHeaderActions";
-import { ScreenTutorial } from "../components/tutorial/ScreenTutorial";
 import { CalendarSummaryModes } from "../constants/calendarSummary";
 import { CalendarHeatmapModes } from "../constants/calendarHeatmap";
 import { getAppColors } from "../constants/colors";
@@ -39,7 +37,6 @@ type Props = {
 export function GuestApp(props: Props) {
   const styles = getStyles();
   useAppTheme();
-  const [footerHeight, setFooterHeight] = useState(0);
   const state = useGuestHomeState(props.selectedDate, props.onSelectDate);
   const actions = <PrimaryHeaderActions onSearch={props.onLogin} onMenu={props.onLogin} />;
   return (
@@ -63,7 +60,7 @@ export function GuestApp(props: Props) {
               <>
                 <HomeScreen
                   setHeaderOptions={navigation.setOptions}
-                  onFooterHeightChange={setFooterHeight}
+                  onFooterHeightChange={ignore}
                   onOpenSheet={(screen) => navigation.navigate(screen)}
                   state={state}
                   calendarSummaryMode={CalendarSummaryModes.monthly}
@@ -81,9 +78,7 @@ export function GuestApp(props: Props) {
                     onAdd: props.onRegister,
                   }}
                 />
-                {props.launchNotice ?? (
-                  <ScreenTutorial screen="calendar" guest footerHeight={footerHeight} />
-                )}
+                {props.launchNotice}
               </>
             )}
           </Stack.Screen>

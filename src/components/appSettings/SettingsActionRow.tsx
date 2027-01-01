@@ -42,7 +42,7 @@ export function SettingsActionRow({
               <MaterialCommunityIcons
                 name={AllMenuIcons.excelExport}
                 size={size}
-                color={colors.text}
+                color={colors.excelExport}
               />
             ) : (
               <Feather name={leadingIcon} size={size} color={colors.text} />

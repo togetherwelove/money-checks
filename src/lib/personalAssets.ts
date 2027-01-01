@@ -1,10 +1,5 @@
 import { AssetConfig } from "../constants/assets";
-import type {
-  AssetDraft,
-  AssetPortfolio,
-  AssetValuation,
-  PersonalAsset,
-} from "../types/asset";
+import type { AssetDraft, AssetPortfolio, AssetValuation, PersonalAsset } from "../types/asset";
 import type { AssetMovement } from "../types/assetLink";
 import { loanSettingsError } from "../utils/loanRepayment";
 import { assetDraftError, assetToday } from "../utils/assets";
@@ -20,15 +15,15 @@ const AssetTableOrderColumns = {
 async function readAllRows<T>(
   table: keyof typeof AssetTableOrderColumns,
   bookId: string,
+  signal?: AbortSignal,
 ): Promise<T[]> {
   const rows: T[] = [];
   for (let offset = 0; ; offset += AssetConfig.historyPageSize) {
-    let query = supabase
-      .from(table)
-      .select("*")
-      .eq("book_id", bookId);
+    let query = supabase.from(table).select("*").eq("book_id", bookId);
     for (const column of AssetTableOrderColumns[table]) query = query.order(column);
+    if (signal) query = query.abortSignal(signal);
     const { data, error } = await query.range(offset, offset + AssetConfig.historyPageSize - 1);
+    if (signal?.aborted) return [];
     if (error) {
       logAppError("PersonalAssets", { code: error.code, message: error.message }, { table });
       throw error;
@@ -37,15 +32,27 @@ async function readAllRows<T>(
     if (data.length < AssetConfig.historyPageSize) return rows;
   }
 }
-export async function fetchPersonalAssets(bookId: string): Promise<AssetPortfolio> {
+export type AssetQueryScope = "balances" | "full";
+
+export async function fetchPersonalAssets(
+  bookId: string,
+  scope: AssetQueryScope = "full",
+  signal?: AbortSignal,
+): Promise<AssetPortfolio> {
+  // A new cash entry uses current_balance. Only loan terms and edits require history.
+  if (scope === "balances") {
+    return {
+      assets: await readAllRows<PersonalAsset>("personal_assets", bookId, signal),
+      valuations: [],
+    };
+  }
   const [assets, valuations, movements] = await Promise.all([
-    readAllRows<PersonalAsset>("personal_assets", bookId),
-    readAllRows<AssetValuation>("personal_asset_valuations", bookId),
-    readAllRows<AssetMovement>("ledger_asset_movements", bookId),
+    readAllRows<PersonalAsset>("personal_assets", bookId, signal),
+    readAllRows<AssetValuation>("personal_asset_valuations", bookId, signal),
+    readAllRows<AssetMovement>("ledger_asset_movements", bookId, signal),
   ]);
   return { assets, valuations, movements };
 }
-
 
 export async function savePersonalAsset(
   id: string | null,

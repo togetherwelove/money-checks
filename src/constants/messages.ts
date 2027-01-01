@@ -1,3 +1,10 @@
+export const LedgerMembersCopy = {
+  loading: "구성원을 불러오는 중이에요.",
+  error: "구성원을 불러오지 못했어요.",
+  retry: "구성원 다시 불러오기",
+  selectAgain: "선택한 구성원이 더 이상 이 가계부에 없어요. 대상을 다시 골라 주세요.",
+} as const;
+
 export const AppMessages = {
   ledgerLoading: "내역을 불러오는 중이에요.",
   allEntriesTitle: "전체 내역",

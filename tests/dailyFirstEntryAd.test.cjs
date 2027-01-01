@@ -125,6 +125,29 @@ test("new entries commit and notify before the first ad, which waits for sheet d
   }
 });
 
+test("continuing several entries defers the only ad until a final close or completed save", async () => {
+  assert.match(appSource, /onClose: closeComposer/);
+  assert.match(appSource, /onComplete=\{closeComposer\}/);
+  const f = setup();
+  for (const amount of ["1200", "2300", "3400"]) {
+    assert.equal(await f.save({ ...f.state.draft, amount }), true);
+    f.render();
+    assert.equal(f.sheet.isOpen, true);
+    assert.equal(f.attempts.length, 0);
+  }
+  f.write = async () => [];
+  assert.equal(await f.save(f.state.draft), false);
+  assert.equal(f.attempts.length, 0);
+  f.sheet.closeAfterDismiss(f.ad.showEntryAdAfterDismiss);
+  f.render();
+  assert.equal(f.attempts.length, 0);
+  f.sheet.onDismiss();
+  f.sheet.onDismiss();
+  assert.deepEqual(f.attempts, [["daily-first-entry-save"]]);
+  assert.equal(f.values.size, 1);
+  f.unmount();
+});
+
 test("reopening the composer during dismissal drops the interrupted ad for the entire day", async () => {
   const f = setup();
   assert.equal(await f.save(f.state.draft), true);

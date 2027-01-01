@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import * as Notifications from "expo-notifications";
 import { NotificationBadgeScopes } from "../constants/notificationBadges";
+import { PaymentConfig } from "../constants/paymentNotifications";
+import { isPaymentAlert, type PaymentTap } from "../lib/payments/paymentAlerts";
 import { logAppError } from "../lib/logAppError";
 import { resolveEntryNotificationReadTarget } from "../lib/notifications/entryNotificationReads";
 import { resolveNotificationActionRoute } from "../lib/notifications/notificationActions";
@@ -23,6 +25,7 @@ type Options = {
   userId: string;
   navigateToStackScreen: (screen: Exclude<LedgerAppScreen, "calendar" | "entry">) => void;
   returnToCalendarRoot: () => void;
+  onPaymentTap: (tap: PaymentTap) => void;
 };
 
 export function useAppNotificationRouting({
@@ -34,7 +37,11 @@ export function useAppNotificationRouting({
   userId,
   navigateToStackScreen,
   returnToCalendarRoot,
+  onPaymentTap,
 }: Options) {
+  const lastPayment = useRef<string | null>(null);
+  const lastLedgerTap = useRef<string | null>(null);
+  const canOpenNotification = visibleScreen !== null;
   const lastReadNotificationBadgeScreenKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!notificationBadges.hasResolved) {
@@ -106,6 +113,16 @@ export function useAppNotificationRouting({
   }, [notifications.registerActionCategories]);
 
   useEffect(() => {
+    const subscription = Notifications.addNotificationReceivedListener((notification) => {
+      if (!isPaymentAlert(notification?.request)) void notificationBadges.refresh();
+    });
+    return () => subscription.remove();
+  }, [notificationBadges.refresh]);
+
+  useEffect(() => {
+    // Expo retains the tap until cleared. Wait for an active, mounted navigation screen.
+    if (!canOpenNotification) return;
+
     const clearLastNotificationResponse = () => {
       try {
         Notifications.clearLastNotificationResponse();
@@ -116,23 +133,37 @@ export function useAppNotificationRouting({
       }
     };
 
-    const handleNotificationReceived = () => {
-      void notificationBadges.refresh();
-    };
-
     const handleNotificationResponse = (response: Notifications.NotificationResponse) => {
-      const data = response.notification.request.content.data;
+      const { request } = response.notification;
+      clearLastNotificationResponse();
+      if (isPaymentAlert(request)) {
+        const action = response.actionIdentifier;
+        const quick =
+          action === PaymentConfig.saveAction &&
+          request.content.categoryIdentifier === PaymentConfig.alertCategory;
+        if (
+          !quick &&
+          action !== Notifications.DEFAULT_ACTION_IDENTIFIER &&
+          action !== PaymentConfig.openAction
+        )
+          return;
+        // Cold-start replay and the live listener may deliver the same response.
+        if (lastPayment.current === request.identifier) return;
+        lastPayment.current = request.identifier;
+        onPaymentTap({ id: request.identifier, quick });
+        return;
+      }
+      const tap = `${request.identifier}:${response.notification.date}`;
+      if (lastLedgerTap.current === tap) return;
+      lastLedgerTap.current = tap;
+      const data = request.content.data;
       const readTarget = resolveEntryNotificationReadTarget(data);
       if (readTarget) {
         void markEntryNotificationsRead(readTarget.bookId, [readTarget.entryId]);
       } else {
         void notificationBadges.refresh();
       }
-      clearLastNotificationResponse();
-      const targetScreen = resolveNotificationActionRoute(
-        response.actionIdentifier,
-        response.notification.request.content.data,
-      );
+      const targetScreen = resolveNotificationActionRoute(response.actionIdentifier, data);
 
       if (targetScreen === "calendar") {
         returnToCalendarRoot();
@@ -142,33 +173,23 @@ export function useAppNotificationRouting({
       navigateToStackScreen(targetScreen);
     };
 
-    const receivedSubscription = Notifications.addNotificationReceivedListener(
-      handleNotificationReceived,
-    );
     const responseSubscription = Notifications.addNotificationResponseReceivedListener(
       handleNotificationResponse,
     );
 
-    void Notifications.getLastNotificationResponseAsync()
-      .then((response) => {
-        if (response) {
-          handleNotificationResponse(response);
-        }
-      })
-      .catch((error) => {
-        logAppError("App", error, {
-          step: "get_last_notification_response",
-        });
-      });
-
-    return () => {
-      receivedSubscription.remove();
-      responseSubscription.remove();
-    };
+    try {
+      const response = Notifications.getLastNotificationResponse();
+      if (response) handleNotificationResponse(response);
+    } catch (error) {
+      logAppError("App", error, { step: "get_last_notification_response" });
+    }
+    return () => responseSubscription.remove();
   }, [
+    canOpenNotification,
     markEntryNotificationsRead,
     navigateToStackScreen,
     notificationBadges.refresh,
+    onPaymentTap,
     returnToCalendarRoot,
   ]);
 }

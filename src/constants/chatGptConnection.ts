@@ -4,7 +4,8 @@ export const ChatGptPlugin = {
   url: "https://chatgpt.com/plugins/plugin_asdk_app_6b023e76b7a88191bb0b15257c43a0c5",
   // Public OAuth client registered for the published 알뜰 가계부 plugin.
   clientId: "2299e1e8-90e2-4c26-b26c-0448d1c30554",
-  permissionsRpc: "mcp_list_connection_permissions",
+  permissionsRpc: "mcp_list_connection_details",
+  manageUrl: "https://money-checks-mcp.rkdcksdnr1.workers.dev/connect",
 } as const;
 
 export const ChatGptSheetDetents = [0.8, 1];
@@ -42,6 +43,14 @@ export const ChatGptCopy = {
   read: "조회",
   write: "등록",
   manage: "내 내역 수정·삭제",
+  details: "자산·구성원 권한",
+  manageDetails: "자산·구성원 권한 관리",
+  detailAccess: {
+    all: "모두 허용",
+    assets: "자산만",
+    members: "구성원만",
+    none: "허용 안 함",
+  },
   connect: "ChatGPT에서 연결하기",
   open: "ChatGPT에서 알뜰 열기",
   openPlus: "알뜰 plus 보기",

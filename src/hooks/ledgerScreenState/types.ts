@@ -40,6 +40,7 @@ export type LedgerScreenState = {
   errorMessage: string | null;
   currentMonthPage: MonthPage;
   entries: LedgerEntry[];
+  isCategoryHistoryReady: boolean;
   isBusy: boolean;
   isLoading: boolean;
   isLoadingChartEntries: boolean;
