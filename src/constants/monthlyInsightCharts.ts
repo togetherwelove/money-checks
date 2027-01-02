@@ -31,6 +31,7 @@ export const MonthlyInsightChartCopy = {
   incomeShareTitle: "수입 비중",
   shareByMember: "구성원별",
   otherShare: "그 외",
+  shareSeparator: " · ",
   noExpenseShare: "이 기간에는 지출 내역이 없어요.",
   noIncomeShare: "이 기간에는 수입 내역이 없어요.",
   periodTrendTitle: "최근 6개 기간 지출/수입",
@@ -46,6 +47,8 @@ export const ExpenseComparisonMotion = {
 
 export const MonthlyInsightChartLayout = {
   shareItemLimit: 5,
+  shareLabelMinWidth: 64,
+  sharePercentageWidth: 44, // 기본 본문 크기에서 99.9%까지 표시할 폭
   nativeTrendHeight: 200,
   trendLineHeight: 104,
   trendLineWidth: 2,

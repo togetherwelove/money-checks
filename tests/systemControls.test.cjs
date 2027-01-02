@@ -49,6 +49,7 @@ const controlMocks = {
   "react-native": {
     Animated: { Text: "RNText", View: "View" },
     StyleSheet: { create: (value) => value },
+    useWindowDimensions: () => ({ fontScale: 1 }),
     Text: "RNText",
     Pressable: "Pressable",
     Switch: "RNSwitch",
@@ -325,13 +326,13 @@ test("only the share list expands and each child opens its own filter", () => {
     "src/components/monthlyInsights/MonthlyShareBreakdown.tsx",
   );
   const categories = [
-    { category: "의료", categoryId: "medical", amount: 15 },
-    { category: "문화", categoryId: "culture", amount: 8 },
-    { category: "식비", categoryId: "food", amount: 40 },
-    { category: "선물", categoryId: "gift", amount: 5 },
-    { category: "교통", categoryId: "transport", amount: 25 },
-    { category: "쇼핑", categoryId: "shopping", amount: 4 },
-    { category: "여행", categoryId: "travel", amount: 3 },
+    { category: "의료", categoryId: "medical", amount: 152 },
+    { category: "문화", categoryId: "culture", amount: 80 },
+    { category: "식비", categoryId: "food", amount: 400 },
+    { category: "선물", categoryId: "gift", amount: 50 },
+    { category: "교통", categoryId: "transport", amount: 248 },
+    { category: "쇼핑", categoryId: "shopping", amount: 40 },
+    { category: "여행", categoryId: "travel", amount: 30 },
   ];
   const opened = [];
   const render = (categories, entryType = "expense") =>
@@ -375,7 +376,7 @@ test("only the share list expands and each child opens its own filter", () => {
         nodes(row).some((child) => child.props.name === "chevron-right" && child.props.size === 18),
       ),
   );
-  assert.equal(readText(rows[5]), "그 외7원 · 7%");
+  assert.equal(readText(rows[5]), "그 외70원 · 7%");
   assert.equal(rows[5].props.accessibilityState.expanded, false);
   assert.ok(nodes(rows[5]).some((node) => node.props.name === "chevron-down"));
   rows[0].props.onPress();
@@ -385,7 +386,22 @@ test("only the share list expands and each child opens its own filter", () => {
   const items = buttons(expanded);
   assert.equal(items[5].props.accessibilityState.expanded, true);
   assert.ok(nodes(items[5]).some((node) => node.props.name === "chevron-up"));
-  assert.deepEqual(items.slice(6).map(readText), ["쇼핑4원 · 4%", "여행3원 · 3%"]);
+  assert.deepEqual(items.slice(6).map(readText), ["쇼핑40원 · 4%", "여행30원 · 3%"]);
+  const percentage = (row) =>
+    nodes(row).find((node) => node.type === "RNText" && String(node.props.children).endsWith("%"));
+  const percentages = items.map(percentage);
+  assert.deepEqual(
+    percentages.map((node) => node.props.children),
+    ["40%", "24.8%", "15.2%", "8%", "5%", "7%", "4%", "3%"],
+  );
+  const { width } = percentages[0].props.style;
+  assert.ok(width > 0);
+  for (const { props } of percentages) {
+    assert.equal(props.style.width, width);
+    assert.equal(props.style.textAlign, "right");
+    assert.equal(props.style.flexShrink, 0);
+    assert.equal(props.numberOfLines, 1);
+  }
   assert.ok(items.slice(6).every((row) => row.props.style.minHeight >= 44));
   const segments = (tree) => Array.from(bars(tree)[0].props.children, (bar) => bar.props.style);
   assert.deepEqual(segments(expanded), segments(tree));
@@ -396,6 +412,8 @@ test("only the share list expands and each child opens its own filter", () => {
   assert.equal(buttons(render(categories)).length, 6);
   bars(tree)[0].props.children[1].props.onPress();
   const income = render([{ category: "월급", categoryId: "salary", amount: 100 }], "income");
+  assert.equal(percentage(income).props.children, "100%");
+  assert.equal(percentage(income).props.style.width, width);
   assert.equal(
     income.find((node) => node.props.accessibilityRole === "header").props.children,
     "수입 비중",
@@ -557,11 +575,10 @@ test("income defaults to member breakdown and share switches remain independent"
   assert.equal(switchProps(expense).value, true);
   assert.equal(switchProps(income).value, false);
   assert.ok(hasText(expense, "가족"));
-  const amount = expense.find(
-    (node) => node.type === "RNText" && node.props.children?.[0] === "70원",
-  );
-  const percentage = amount.props.children[1];
-  assert.equal(percentage.props.children, " · 70%");
+  const amount = expense.find((node) => node.props.children === "70원");
+  const percentage = expense.find((node) => node.props.children === "70%");
+  assert.equal(amount.props.style.textAlign, "right");
+  assert.equal(amount.props.numberOfLines, 1);
   assert.ok(amount.props.style.fontSize > percentage.props.style.fontSize);
   assert.equal(amount.props.style.fontWeight, "700");
   assert.ok(hasText(income, "식비"));

@@ -1,12 +1,20 @@
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, useWindowDimensions, View } from "react-native";
 import type {
   OpenReportCategoryEntries,
   OpenReportMemberEntries,
 } from "../../constants/allEntries";
 import { getAppChartColors, getAppColors } from "../../constants/colors";
 import { AppLayout, SectionLayout } from "../../constants/layout";
-import { MonthlyInsightChartCopy as Copy } from "../../constants/monthlyInsightCharts";
+import {
+  MonthlyInsightChartCopy as Copy,
+  MonthlyInsightChartLayout,
+} from "../../constants/monthlyInsightCharts";
+import {
+  CompactTextProps,
+  OneLineTextFitProps,
+  resolveTextScale,
+} from "../../constants/textLayout";
 import { AppFontSize } from "../../constants/typography";
 import { getSwitchAppearance } from "../../constants/switchAppearance";
 import { SettingsGroupDesign } from "../../constants/settingsGroupStyles";
@@ -42,6 +50,18 @@ export function MonthlyShareBreakdown({
 }) {
   useAppTheme();
   const styles = getStyles();
+  const { fontScale } = useWindowDimensions();
+  const percentageStyle = useMemo(
+    () => ({
+      ...styles.details,
+      flexShrink: 0,
+      width: Math.ceil(
+        MonthlyInsightChartLayout.sharePercentageWidth *
+          resolveTextScale(fontScale, CompactTextProps.maxFontSizeMultiplier),
+      ),
+    }),
+    [fontScale, styles],
+  );
   const [byMember, setByMember] = useState(entryType === "income");
   const chartColors = getAppChartColors();
   const title = entryType === "expense" ? Copy.expenseShareTitle : Copy.incomeShareTitle;
@@ -86,17 +106,26 @@ export function MonthlyShareBreakdown({
           {color ? <View style={[styles.dot, { backgroundColor: color }]} /> : null}
           <Text style={color ? styles.label : styles.childLabel}>{row.label}</Text>
         </View>
-        <Text style={styles.amount}>
-          {formatCurrency(row.amount)}
-          <Text style={styles.details}>{` · ${shareFormatter.format(row.amount / total)}`}</Text>
-        </Text>
-        {action ? (
-          <Feather
-            name={toggle ? (expanded ? "chevron-up" : "chevron-down") : "chevron-right"}
-            size={SettingsGroupDesign.chevronSize}
-            color={getAppColors().mutedStrongText}
-          />
-        ) : null}
+        <View style={styles.values}>
+          <Text {...OneLineTextFitProps} style={styles.amount}>
+            {formatCurrency(row.amount)}
+          </Text>
+          <Text {...CompactTextProps} style={styles.details}>
+            {Copy.shareSeparator}
+          </Text>
+          <Text {...OneLineTextFitProps} style={percentageStyle}>
+            {shareFormatter.format(row.amount / total)}
+          </Text>
+          <View style={styles.chevron}>
+            {action ? (
+              <Feather
+                name={toggle ? (expanded ? "chevron-up" : "chevron-down") : "chevron-right"}
+                size={SettingsGroupDesign.chevronSize}
+                color={getAppColors().mutedStrongText}
+              />
+            ) : null}
+          </View>
+        </View>
       </Row>
     );
   }
@@ -177,8 +206,8 @@ const getStyles = createThemeValue(() =>
       fontWeight: "500",
     },
     legendLabel: {
-      flex: 1,
-      flexShrink: 1,
+      flexBasis: MonthlyInsightChartLayout.shareLabelMinWidth,
+      flexGrow: 1,
       flexDirection: "row",
       alignItems: "center",
       gap: AppLayout.compactGap,
@@ -190,9 +219,12 @@ const getStyles = createThemeValue(() =>
     },
     legendRow: {
       flexDirection: "row",
+      flexWrap: "wrap",
+      alignContent: "center",
       alignItems: "center",
-      justifyContent: "space-between",
-      gap: AppLayout.cardGap,
+      justifyContent: "flex-end",
+      columnGap: AppLayout.cardGap,
+      rowGap: AppLayout.compactGap,
       minHeight: AppLayout.minimumTouchSize,
     },
     label: {
@@ -200,6 +232,12 @@ const getStyles = createThemeValue(() =>
       color: getAppColors().text,
       fontSize: AppFontSize.label,
       fontWeight: "600",
+    },
+    values: { flexDirection: "row", alignItems: "baseline", flexShrink: 1 },
+    chevron: {
+      width: SettingsGroupDesign.chevronSize,
+      marginStart: AppLayout.cardGap,
+      alignSelf: "center",
     },
     amount: {
       flexShrink: 1,
@@ -210,7 +248,6 @@ const getStyles = createThemeValue(() =>
       textAlign: "right",
     },
     details: {
-      flexShrink: 1,
       fontWeight: "400",
       textAlign: "right",
       color: getAppColors().mutedText,
