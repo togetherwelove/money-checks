@@ -107,6 +107,7 @@ export function paymentDraft(
     ...createDraft(payment.date, userId),
     type: payment.type ?? "expense",
     requestId: payment.id,
+    payment: { source: payment.source },
     amount: String(payment.amount),
     content: payment.content,
     category: category?.label ?? "",

@@ -42,6 +42,7 @@ type Props = {
   composer: ReturnType<typeof useEntryComposer>;
   assetOptions: ReturnType<typeof useAssetLinkOptions>;
   cashShortcut: boolean;
+  paymentAssetField?: ReactNode;
   categoryHistory?: CategoryHistory;
   onCategoryDragChange?: (active: boolean) => void;
   invalidField: ReturnType<typeof getEntryComposerInvalidField>;
@@ -65,6 +66,7 @@ export function EntryComposerForm({
   composer,
   assetOptions,
   cashShortcut = false,
+  paymentAssetField,
   categoryHistory,
   onCategoryDragChange,
   invalidField,
@@ -203,7 +205,7 @@ export function EntryComposerForm({
         <View style={styles.divider} />
         {renderField("content")}
       </View>
-      {cashShortcut ? assetFields : null}
+      {cashShortcut ? (paymentAssetField ?? assetFields) : null}
       <CategorySelector
         key={composer.userId}
         userId={composer.userId}

@@ -1,5 +1,6 @@
 import type { InstallmentStatus } from "../constants/installments";
 import type { EntryAssetLink } from "./assetLink";
+import type { PaymentAssetDraft } from "./paymentAsset";
 import type { DailyExpenseComparison } from "./expenseComparison";
 
 export type LedgerEntryType = "income" | "expense";
@@ -56,6 +57,7 @@ export type InsightEntry = Pick<
 
 export type LedgerEntryDraft = {
   requestId?: string;
+  payment?: PaymentAssetDraft;
   assetLink?: EntryAssetLink;
   date: string;
   type: LedgerEntryType;

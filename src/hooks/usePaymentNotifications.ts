@@ -7,6 +7,7 @@ import {
   type PaymentSource,
 } from "../constants/paymentNotifications";
 import { showNativeToast } from "../lib/nativeToast";
+import { appStorage } from "../lib/appStorage";
 import { openExternalLink } from "../lib/openExternalLink";
 import type { NotificationPermissionState } from "../lib/notifications/pushNotifications";
 import type { PaymentTap } from "../lib/payments/paymentAlerts";
@@ -19,7 +20,8 @@ import {
   supportsPayments,
 } from "../lib/payments/paymentBridge";
 import { registerPayment, type PaymentRegistration } from "../lib/payments/registerPayment";
-import type { PaymentLink } from "../lib/payments/paymentInbox";
+import { type PaymentLink, setPaymentAssetRule } from "../lib/payments/paymentInbox";
+import type { PaymentAssetSettings } from "../types/paymentAsset";
 import type { LedgerBook } from "../types/ledgerBook";
 
 type Options = PaymentRegistration & {
@@ -38,6 +40,7 @@ export function usePaymentNotifications(options: Options) {
   const requested = useRef<PaymentTap | null>(null);
   const [resolved, setResolved] = useState<PaymentTap | null>(null);
   const handling = useRef(false);
+  const verification = useRef<AbortController | null>(null);
   const link = stored?.userId === userId ? stored : null;
   const active = link && link.bookId === book?.id ? link : null;
   const current = useRef({ options, link });
@@ -54,6 +57,7 @@ export function usePaymentNotifications(options: Options) {
     });
     return () => {
       requested.current = null;
+      verification.current?.abort();
       observer.current?.dispose();
       observer.current = undefined;
     };
@@ -105,10 +109,12 @@ export function usePaymentNotifications(options: Options) {
         item.receivedAt <= Date.now() - PaymentConfig.lifetime
       )
         return;
-      return options;
+      return { ...options, assetRules: link.assetRules };
     };
     handling.current = true;
-    void registerPayment(item, active.bookId, resolved.quick, context)
+    const controller = new AbortController();
+    verification.current = controller;
+    void registerPayment(item, active.bookId, resolved.quick, context, controller.signal)
       .then((handled) => {
         if (
           handled &&
@@ -122,6 +128,7 @@ export function usePaymentNotifications(options: Options) {
         if (observer.current === subscription) setFailed(true);
       })
       .finally(() => {
+        verification.current = null;
         handling.current = false;
       });
   }, [resolved, active, ready, link, canAdd, failed]);
@@ -159,6 +166,7 @@ export function usePaymentNotifications(options: Options) {
     if (!observer.current || current.current.link?.token !== link?.token) return;
     try {
       requested.current = null;
+      verification.current?.abort();
       clearPaymentConnection();
       setStored(null);
       setFailed(false);
@@ -167,7 +175,36 @@ export function usePaymentNotifications(options: Options) {
     }
   };
 
+  const assets: PaymentAssetSettings | undefined =
+    active && canAdd
+      ? {
+          userId,
+          bookId: active.bookId,
+          rules: active.assetRules,
+          change: (source, type, choice) => {
+            const latest = current.current;
+            if (
+              !observer.current ||
+              latest.link?.token !== active.token ||
+              !latest.options.canAdd ||
+              latest.options.book?.id !== active.bookId ||
+              latest.options.userId !== active.userId
+            )
+              return false;
+            try {
+              const next = setPaymentAssetRule(appStorage, active, source, type, choice);
+              if (!next) return false;
+              setStored(next);
+              return true;
+            } catch {
+              return false;
+            }
+          },
+        }
+      : undefined;
+
   return {
+    assets,
     visible: supportsPayments || Boolean(link),
     authoring: paymentAuthoring,
     enabled: Boolean(link),

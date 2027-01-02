@@ -87,7 +87,9 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
     "../../hooks/useEntryComposer": {
       useEntryComposer: () => ({
         draft,
-        update() {},
+        update(field, value) {
+          draft = { ...draft, [field]: value };
+        },
         recentCashAssetId: props.recentCashAssetId,
         members: props.members ?? [{ userId: "self", displayName: "Me" }],
         targetMemberMissing: props.targetMemberMissing ?? false,
@@ -97,7 +99,8 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
           draft = typeof value === "function" ? value(draft) : value;
           writes.push(draft);
         },
-        reset(_rememberAsset, next) {
+        reset(rememberAsset, next) {
+          props.onReset?.(rememberAsset);
           resets++;
           draft = {
             ...load(path.join(__dirname, "../src/utils/ledgerEntries.ts")).createDraft(
@@ -119,6 +122,7 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
     vm.runInNewContext(source, {
       exports,
       Date,
+      process: { env: {} },
       requestAnimationFrame: props.requestFrame ?? ((callback) => callback()),
       cancelAnimationFrame: props.cancelFrame ?? (() => {}),
       require: (name) => {
@@ -133,6 +137,8 @@ function mountComposer(initial = {}, disabled = false, props = {}) {
           name.includes("/utils/") ||
           name === "./recoverEntryEdit" ||
           name === "../../lib/payments/paymentDraft" ||
+          name === "../../lib/payments/paymentAssets" ||
+          name === "../recentEntryAsset" ||
           name === "../../hooks/useEntryDraftPersistence" ||
           name === "../../lib/tutorialTargets" ||
           name === "./amount" ||
@@ -285,6 +291,77 @@ test("a salary alert opens the income composer and persists its editable draft w
 });
 
 const sheetHeader = (ui) => ui.nodes[0].props.header.props;
+
+test("payment confirmation blocks an unresolved asset and remembers it only after a successful save", async () => {
+  const saved = [],
+    changed = [],
+    remembered = [],
+    toasts = [];
+  const account = {
+    id: "market",
+    book_id: "book",
+    kind: "cash",
+    current_balance: 12000,
+    user_id: "self",
+  };
+  let success = false;
+  const ui = mountComposer(
+    {
+      requestId: "purchase",
+      amount: "9000",
+      content: "닭집",
+      type: "expense",
+      categoryId: "food",
+      date: "2027-01-01",
+      targetMemberId: "self",
+      installmentMonths: 1,
+      payment: { source: "onnuri" },
+    },
+    false,
+    {
+      bookId: "book",
+      recentCashAssetId: "manual",
+      assetOptions: { portfolio: { assets: [account] }, retry() {} },
+      paymentAssets: {
+        change: (...args) => {
+          changed.push(args);
+          return false;
+        },
+      },
+      onSave: async (next) => {
+        saved.push(next);
+        return success;
+      },
+      onReset: (flag) => remembered.push(flag),
+      onToast: (value) => toasts.push(value),
+    },
+  );
+  assert.equal(sheetHeader(ui).actionDisabled, true);
+  await sheetHeader(ui).onAction();
+  assert.equal(saved.length, 0);
+  const field = ui.nodes.find((node) => node.props.state?.source === "onnuri");
+  field.props.onChange({ source: "onnuri", choice: "market", remember: true });
+  ui.render();
+  assert.equal(sheetHeader(ui).actionDisabled, false);
+  await sheetHeader(ui).onAction();
+  assert.equal(changed.length, 0);
+  assert.equal(remembered.length, 0);
+  ui.render();
+  success = true;
+  await sheetHeader(ui).onAction();
+  assert.equal(saved.length, 2);
+  for (const entry of saved) {
+    assert.equal(entry.assetLink.cashAssetId, "market");
+    assert.equal(entry.assetLink.requestId, "purchase");
+    assert.equal(entry.requestId, "purchase");
+    assert.equal(entry.payment, undefined);
+  }
+  assert.deepEqual(changed, [["onnuri", "expense", "market"]]);
+  assert.deepEqual(remembered, [false]);
+  assert.match(toasts.at(-1), /내역은 저장/);
+  assert.equal(ui.draft.payment, undefined);
+});
+
 const bodySaveButton = (ui) =>
   ui.nodes.find((node) => node.type === "ActionButton" && node.props.label === "저장 후 계속");
 const detailsButton = (ui) =>

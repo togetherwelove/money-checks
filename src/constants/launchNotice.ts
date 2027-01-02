@@ -1,3 +1,4 @@
+import { ChatGptLaunchCampaign } from "./appPromotions";
 import { ModalCloseButtonUi } from "./modal";
 
 export const LaunchNoticeCopy = {
@@ -10,7 +11,7 @@ export const LaunchNoticeCopy = {
 export function launchNoticeStorageKey(campaignId: string, preview = false) {
   if (preview) return `money-checks.promotions.preview.${campaignId}.hidden`;
   // Preserve the choice made before campaigns were managed remotely.
-  return campaignId === "chatgpt-plugin"
-    ? "money-checks.chatgpt-plugin.hidden"
+  return campaignId === ChatGptLaunchCampaign.id
+    ? `money-checks.${campaignId}.hidden`
     : `money-checks.promotions.${campaignId}.hidden`;
 }

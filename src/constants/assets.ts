@@ -46,6 +46,7 @@ export const AssetCopy = {
   view: "자산 상세",
   save: "저장",
   cancel: "취소",
+  clearInput: (label: string) => label + " 지우기",
   content: "내용",
   contentExamples: {
     cash: "예: 비상금·급여통장·정기예금·청약통장",

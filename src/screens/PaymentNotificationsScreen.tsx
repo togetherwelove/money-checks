@@ -1,5 +1,6 @@
 import { Alert, Linking } from "react-native";
 import { ActionButton } from "../components/ActionButton";
+import { PaymentAssetSettingsGroup } from "../components/appSettings/PaymentAssetSettingsGroup";
 import { SettingsActionRow } from "../components/appSettings/SettingsActionRow";
 import { SettingsGroup } from "../components/appSettings/SettingsGroup";
 import { SettingsPage } from "../components/appSettings/SettingsPage";
@@ -107,6 +108,13 @@ export function PaymentNotificationsScreen({
             />
           </SettingsGroup>
           {enabled ? <ReceiptStatus settings={settings} /> : null}
+          {settings.assets ? (
+            <PaymentAssetSettingsGroup
+              key={settings.assets.bookId}
+              settings={settings.assets}
+              received={settings.lastReceived}
+            />
+          ) : null}
           <SettingsGroup title={authoring ? Copy.devGuide : Copy.setup} description={Copy.privacy}>
             {(authoring ? Copy.devInstructions : Copy.steps).map((step, index) => (
               <SettingsRow

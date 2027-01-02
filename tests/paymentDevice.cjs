@@ -104,6 +104,7 @@ function device({
     entries: [],
     ready: true,
     canAdd: true,
+    verifyAssets: async () => ({ assets: [] }),
     permissionState: "granted",
     quickDraft: (item) =>
       paymentDraft(item, options.userId, options.entries, EXPENSE_CATEGORIES, true),

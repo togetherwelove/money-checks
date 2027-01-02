@@ -69,8 +69,20 @@ export function useEntryComposer(
           assetLink = { ...assetLink, loanAssetId: null, principal: "0", fee: "0" };
       }
       if (field === "installmentMonths" && Number(value) > 1) assetLink = undefined;
+      // A loan can supply its own repayment account. Do not carry it into a payment choice.
+      const changePaymentType = current.payment && field === "type" && value !== current.type;
+      if (
+        changePaymentType ||
+        (current.payment &&
+          field === "categoryId" &&
+          current.categoryId === AssetLinkConfig.loanCategoryId)
+      )
+        assetLink = undefined;
       return {
         ...current,
+        ...(current.payment && changePaymentType
+          ? { payment: { source: current.payment.source } }
+          : {}),
         ...(assetLink !== current.assetLink ? { assetLink } : {}),
         [field]: value,
       };

@@ -30,6 +30,22 @@ function setup(data) {
   return { launch, appStorage };
 }
 
+test("1.2.11 retires only the ChatGPT launch popup for every audience", () => {
+  const load = modules();
+  const { parseCampaigns } = load("src/lib/appPromotions.ts");
+  const { createCampaignSession } = load("src/lib/operations/campaignSession.ts");
+  const placements = ["menu_banner", "plus_chatgpt", "service_notice"];
+  const rows = [row, ...placements.map((placement) => ({ ...row, placement }))];
+  assert.equal(parseCampaigns(rows, "1.2.10").length, rows.length);
+  const campaigns = parseCampaigns(rows, "1.2.11");
+  for (const audience of ["guest", "free", "plus"]) {
+    const session = createCampaignSession("preview");
+    assert.deepEqual(Object.keys(session.select(campaigns, audience, false)), placements);
+  }
+  const next = { ...row, campaign_id: "welcome" };
+  assert.equal(parseCampaigns([row, next], "1.2.11")[0].campaignId, next.campaign_id);
+});
+
 test("campaign order, audience, connection, hidden choices and preview opt outs are independent", () => {
   const { launch, appStorage } = setup([
     { ...row, audience: "guest", campaign_id: "welcome" },

@@ -16,7 +16,8 @@ import { FrequentEntryCopy } from "../../constants/frequentEntries";
 import { useEntryComposer } from "../../hooks/useEntryComposer";
 import type { useEntryMembers } from "../../hooks/useEntryMembers";
 import { useAssetLinkOptions } from "../../hooks/useAssetLinkOptions";
-import { AssetLinkConfig } from "../../constants/assetLink";
+import { AssetLinkConfig, AssetLinkCopy } from "../../constants/assetLink";
+import { PaymentAssetCopy } from "../../constants/paymentAssets";
 import { AssetConfig } from "../../constants/assets";
 import { resolveDisplayCurrency } from "../../lib/currencyPreference";
 import { ONE_TIME_INSTALLMENT_MONTHS } from "../../utils/ledgerEntries";
@@ -28,6 +29,14 @@ import {
 } from "../../utils/duplicateLedgerEntry";
 import { showNativeToast } from "../../lib/nativeToast";
 import { paymentDraft } from "../../lib/payments/paymentDraft";
+import {
+  applyPaymentAsset,
+  commitPaymentAssetRule,
+  paymentAssetState,
+  paymentCashAssets,
+} from "../../lib/payments/paymentAssets";
+import type { PaymentAssetSettings } from "../../types/paymentAsset";
+import { PaymentAssetField } from "./PaymentAssetField";
 import type { Payment } from "../../lib/payments/parsePayment";
 import { useEntryDraftPersistence } from "../../hooks/useEntryDraftPersistence";
 import type { LedgerEntry, LedgerEntryDraft } from "../../types/ledger";
@@ -54,6 +63,7 @@ type Props = {
   onDismissClipboard?: () => void;
   bookId: string | null;
   categoryHistory?: CategoryHistory;
+  paymentAssets?: PaymentAssetSettings;
   memberOptions: ReturnType<typeof useEntryMembers>;
   selectedDate: string;
   userId: string;
@@ -88,6 +98,7 @@ export function EntryComposer({
   bookId,
   memberOptions,
   categoryHistory,
+  paymentAssets,
   selectedDate,
   userId,
   disabled,
@@ -242,7 +253,9 @@ export function EntryComposer({
         sheetVisibleRef.current ||
         !bookId ||
         hasInput() ||
-        composer.targetMemberMissing
+        composer.targetMemberMissing ||
+        (!canLinkAssets && !composer.membersLoading) ||
+        resolveDisplayCurrency() !== AssetConfig.currency
       )
         return;
       return paymentDraft(payment, userId, entries, categories, true);
@@ -257,7 +270,8 @@ export function EntryComposer({
       setContinuation(undefined);
       setDraft(next);
       setDetailsExpanded(false);
-      focusTargetRef.current = contentInputRef;
+      // The amount and merchant are already filled. Leave room for the account choices.
+      Keyboard.dismiss();
       onEntryReviewChange?.(false);
       onDismissClipboard?.();
       return true;
@@ -334,7 +348,7 @@ export function EntryComposer({
         savingRef.current
       )
         return;
-      focusTargetRef.current.current?.focus();
+      if (!currentDraft.current.payment) focusTargetRef.current.current?.focus();
     });
   };
   useEffect(() => {
@@ -432,8 +446,7 @@ export function EntryComposer({
       Boolean(draft.assetLink || (draft.targetMemberId && draft.targetMemberId !== userId)));
   const cashShortcut = Boolean(
     !sourceEntry &&
-      composer.recentCashAssetId &&
-      canLinkAssets &&
+      (draft.payment || (composer.recentCashAssetId && canLinkAssets)) &&
       draft.installmentMonths === ONE_TIME_INSTALLMENT_MONTHS &&
       draft.categoryId !== AssetLinkConfig.loanCategoryId &&
       !draft.assetLink?.loanAssetId,
@@ -445,6 +458,22 @@ export function EntryComposer({
     sourceEntry || draft.categoryId === AssetLinkConfig.loanCategoryId ? "full" : "balances",
   );
   const cashId = draft.assetLink?.cashAssetId;
+  const paymentState =
+    cashShortcut && draft.payment && bookId
+      ? paymentAssetState(
+          draft,
+          paymentCashAssets(assetOptions.portfolio.assets, userId, bookId),
+          paymentAssets?.rules,
+          composer.membersLoading || assetOptions.loading,
+          resolveDisplayCurrency() !== AssetConfig.currency
+            ? AssetLinkCopy.currency
+            : composer.membersFailed || assetOptions.error
+              ? AssetLinkCopy.loadError
+              : !composer.membersLoading && !canLinkAssets
+                ? AssetLinkCopy.personalOnly
+                : undefined,
+        )
+      : undefined;
   // Never submit a remembered account until this book has confirmed it is still available.
   const unconfirmedCash =
     cashShortcut &&
@@ -455,7 +484,11 @@ export function EntryComposer({
       !assetOptions.portfolio.assets.some(
         (asset) => asset.id === cashId && asset.kind === "cash" && !asset.deleted_on,
       ));
-  const saveDisabled = locked || Boolean(invalidField) || needsMembers || Boolean(unconfirmedCash);
+  const saveDisabled =
+    locked ||
+    Boolean(invalidField) ||
+    needsMembers ||
+    Boolean(unconfirmedCash || paymentState?.blocked);
   const save = async (action: "close" | "continue") => {
     if (
       saveDisabled ||
@@ -470,7 +503,7 @@ export function EntryComposer({
     setSaving(true);
     Keyboard.dismiss();
     try {
-      const pending = prepareSave();
+      const pending = prepareSave(paymentState?.selected);
       if (!pending) {
         showNativeToast(EntryRegistrationCopy.draftStorageError);
         return;
@@ -478,7 +511,10 @@ export function EntryComposer({
       // Ignore a delayed press from the submitted form, even before the next render commits.
       currentDraft.current = pending;
       setDraft(pending);
-      const result = await onSave(pending, sourceEntry);
+      const result = await onSave(
+        paymentState ? applyPaymentAsset(pending, paymentState.selected) : pending,
+        sourceEntry,
+      );
       if (typeof result === "object") {
         if (mounted.current) openEntry(result.latest);
         return;
@@ -486,11 +522,13 @@ export function EntryComposer({
       if (result) {
         if (!mounted.current) return;
         const next = action === "continue" ? { date: pending.date, type: pending.type } : undefined;
-        resetDraft(!sourceEntry, next);
+        const ruleSaved =
+          !paymentState || commitPaymentAssetRule(pending, paymentState, paymentAssets);
+        resetDraft(!sourceEntry && !pending.payment, next);
         setSourceEntry(undefined);
         onEntryReviewChange?.(false);
         if (next) {
-          if (pending.assetLink?.cashAssetId) assetOptions.retry();
+          if (pending.assetLink?.cashAssetId || paymentState?.account) assetOptions.retry();
           setShowEntryHints(false);
           focusTargetRef.current = inputRef;
           scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -498,9 +536,11 @@ export function EntryComposer({
           onComplete?.();
         }
         showNativeToast(
-          sourceEntry
-            ? EntryRegistrationCopy.saveUpdateSuccess
-            : buildEntryCreatedMessage(pending.date, toIsoDate(new Date())),
+          !ruleSaved
+            ? PaymentAssetCopy.entryOnly
+            : sourceEntry
+              ? EntryRegistrationCopy.saveUpdateSuccess
+              : buildEntryCreatedMessage(pending.date, toIsoDate(new Date())),
         );
       }
     } catch {
@@ -539,6 +579,19 @@ export function EntryComposer({
         detailsRequired={detailsRequired}
         assetOptions={assetOptions}
         cashShortcut={cashShortcut}
+        paymentAssetField={
+          paymentState ? (
+            <PaymentAssetField
+              key={draft.requestId + draft.type}
+              state={paymentState}
+              draft={draft}
+              disabled={locked}
+              canRemember={Boolean(paymentAssets)}
+              onChange={(payment) => composer.update("payment", payment)}
+              retry={composer.membersFailed ? composer.retryMembers : assetOptions.retry}
+            />
+          ) : undefined
+        }
         onChangeDetailsExpanded={setDetailsExpanded}
         frequentEntriesControl={
           !sourceEntry && bookId ? (

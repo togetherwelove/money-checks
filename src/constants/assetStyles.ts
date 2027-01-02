@@ -94,7 +94,17 @@ export const getAssetStyles = createThemeValue(() =>
     text: { color: getAppColors().text, fontSize: EntryComposerUi.sheetFieldFontSize },
     hint: getSupportingTextStyle(),
     label: getFormLabelTextStyle(),
+    inputFrame: { justifyContent: "center" },
     input: { ...getUnderlineFormInputTextStyle(), minHeight: EntryComposerUi.sheetFieldHeight },
+    inputWithClear: { paddingEnd: AppLayout.minimumTouchSize },
+    clearButton: {
+      position: "absolute",
+      end: 0,
+      width: AppLayout.minimumTouchSize,
+      height: AppLayout.minimumTouchSize,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     chip: {
       padding: AppLayout.cardGap,
       borderRadius: AppLayout.cardRadius,

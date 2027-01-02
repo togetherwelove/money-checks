@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { AssetConfig, AssetCopy as Copy } from "../../constants/assets";
 import { getAssetStyles } from "../../constants/assetStyles";
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { formatDecimalAmountInput } from "../../utils/amount";
 import { adjustAssetAmount } from "../../utils/assets";
+import { AssetTextInput } from "./AssetTextInput";
 
 export function AssetAmountAdjustment({
   amount,
@@ -32,17 +32,16 @@ export function AssetAmountAdjustment({
   return (
     <View style={styles.section}>
       <View style={styles.row}>
-        <TextInput
-          accessibilityLabel={Copy.amountDifference}
+        <AssetTextInput
+          label={Copy.amountDifference}
           placeholder={Copy.amountDifference}
-          style={[styles.input, styles.grow]}
-          value={difference ? formatDecimalAmountInput(difference, AssetConfig.currency) : ""}
-          editable={!disabled}
+          style={styles.grow}
+          value={difference}
+          disabled={disabled}
           keyboardAppearance={colorScheme}
-          keyboardType="decimal-pad"
+          numeric
           maxLength={AssetConfig.detailMaxLength}
-          onChangeText={(value) => {
-            const raw = value.replaceAll(",", "");
+          onChangeText={(raw) => {
             if (!/^\d*(\.\d*)?$/.test(raw)) return;
             setDifference(raw.startsWith(".") ? `0${raw}` : raw);
             setInvalid(false);

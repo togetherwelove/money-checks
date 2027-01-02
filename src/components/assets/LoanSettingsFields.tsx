@@ -1,14 +1,19 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { AssetLinkCopy as Copy, LoanRepaymentMethods } from "../../constants/assetLink";
-import { AssetConfig } from "../../constants/assets";
-import { formatDecimalAmountInput } from "../../utils/amount";
 import { AssetCopy } from "../../constants/assets";
 import { getAssetStyles } from "../../constants/assetStyles";
 import { useAssetLinkOptions } from "../../hooks/useAssetLinkOptions";
 import type { AssetDraft } from "../../types/asset";
 import { EntryDateSelector } from "../EntryDateSelector";
 import { AssetLinkMenu } from "./AssetLinkMenu";
+import { AssetTextInput } from "./AssetTextInput";
+
+const rateFields = [{ key: "rate", label: AssetCopy.rate }] as const;
+const annuityFields = [
+  ...rateFields,
+  { key: "monthlyPayment", label: Copy.monthlyPayment },
+] as const;
 
 export function LoanSettingsFields({
   draft,
@@ -24,7 +29,7 @@ export function LoanSettingsFields({
   bookId?: string;
   shared?: boolean;
 }) {
-  useAppTheme();
+  const colorScheme = useAppTheme();
   const { portfolio, error, retry } = useAssetLinkOptions(bookId);
   return (
     <View style={getAssetStyles().section}>
@@ -70,28 +75,16 @@ export function LoanSettingsFields({
       </Text>
       {draft.repayment && draft.repayment !== "manual" ? (
         <>
-          {(
-            [
-              { key: "rate", label: AssetCopy.rate },
-              ...(draft.repayment === "annuity"
-                ? [{ key: "monthlyPayment", label: Copy.monthlyPayment }]
-                : []),
-            ] as const
-          ).map((field) => (
+          {(draft.repayment === "annuity" ? annuityFields : rateFields).map((field) => (
             <View key={field.key} style={getAssetStyles().section}>
               <Text style={getAssetStyles().label}>{field.label}</Text>
-              <TextInput
-                accessibilityLabel={field.label}
-                editable={!disabled}
-                keyboardType="decimal-pad"
-                style={getAssetStyles().input}
-                value={formatDecimalAmountInput(
-                  draft[field.key as "rate" | "monthlyPayment"] ?? "",
-                  AssetConfig.currency,
-                )}
-                onChangeText={(value) =>
-                  update(field.key as "rate" | "monthlyPayment", value.replaceAll(",", ""))
-                }
+              <AssetTextInput
+                label={field.label}
+                disabled={disabled}
+                keyboardAppearance={colorScheme}
+                numeric
+                value={draft[field.key]}
+                onChangeText={(value) => update(field.key, value)}
               />
             </View>
           ))}

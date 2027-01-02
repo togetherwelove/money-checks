@@ -1,5 +1,5 @@
 import { useAppTheme } from "../../hooks/useAppTheme";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { AssetConfig, AssetCopy as Copy } from "../../constants/assets";
 import { AppSettingsUi } from "../../constants/appSettings";
 import { getAssetStyles } from "../../constants/assetStyles";
@@ -8,8 +8,8 @@ import type { AssetDraft } from "../../types/asset";
 import { assetAmount, formatAssetAmount, isAssetDebt } from "../../utils/assets";
 import { Feather } from "../AppIcons";
 import { LoanSettingsFields } from "./LoanSettingsFields";
-import { formatDecimalAmountInput } from "../../utils/amount";
 import { AssetAmountAdjustment } from "./AssetAmountAdjustment";
+import { AssetTextInput } from "./AssetTextInput";
 
 type Field = { key: keyof AssetDraft; label: string; numeric?: boolean };
 export function AssetDraftFields({
@@ -38,17 +38,12 @@ export function AssetDraftFields({
     return (
       <View key={key} style={getAssetStyles().section}>
         <Text style={getAssetStyles().label}>{label}</Text>
-        <TextInput
-          accessibilityLabel={label}
-          style={getAssetStyles().input}
-          value={
-            numeric && draft[key]
-              ? formatDecimalAmountInput(draft[key], AssetConfig.currency)
-              : draft[key]
-          }
+        <AssetTextInput
+          label={label}
+          value={draft[key]}
           placeholder={key === "name" ? Copy.contentExamples[draft.kind] : undefined}
-          editable={!disabled}
-          keyboardType={numeric ? "decimal-pad" : "default"}
+          disabled={disabled}
+          numeric={numeric}
           keyboardAppearance={colorScheme}
           maxLength={
             key === "name"
@@ -58,7 +53,7 @@ export function AssetDraftFields({
                 : AssetConfig.detailMaxLength
           }
           multiline={key === "note"}
-          onChangeText={(value) => update(key, numeric ? value.replaceAll(",", "") : value)}
+          onChangeText={(value) => update(key, value)}
         />
       </View>
     );

@@ -7,6 +7,11 @@ const React = require("react"),
   alerts = [],
   calls = [];
 const load = loadSettings({
+  "src/hooks/useAssetLinkOptions.ts": {
+    useAssetLinkOptions: () => ({ portfolio: { assets: [] } }),
+  },
+  "src/components/AppMenu.tsx": { MenuView: "Menu" },
+  "expo-crypto": { randomUUID: () => "test-id" },
   "react-native": {
     ...native,
     Linking: { openSettings: () => calls.push("settings") },

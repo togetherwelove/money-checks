@@ -4,6 +4,8 @@ import {
   type PaymentSource,
 } from "../../constants/paymentNotifications";
 import type { AppStorage } from "../appStorage.shared";
+import type { LedgerEntryType } from "../../types/ledger";
+import type { PaymentAssetChoice, PaymentAssetRules } from "../../types/paymentAsset";
 import { parsePayment, type Payment } from "./parsePayment";
 import { merchantKey } from "./paymentDraft";
 
@@ -18,6 +20,7 @@ export type PaymentLink = {
   lastReceived: Partial<Record<PaymentSource, number>>;
   lastUnsupported: boolean;
   lastExcluded?: Partial<Record<PaymentSource, number>>;
+  assetRules?: PaymentAssetRules;
 };
 
 export function newPaymentLink(userId: string, bookId: string, token: string): PaymentLink {
@@ -51,6 +54,34 @@ export function readPaymentLink(storage: AppStorage): PaymentLink | null {
 export function storePaymentLink(storage: AppStorage, link: PaymentLink | null) {
   if (!link) storage.removeItem(config.storageKey);
   else storage.setItem(config.storageKey, JSON.stringify(link));
+}
+
+export function setPaymentAssetRule(
+  storage: AppStorage,
+  active: PaymentLink,
+  source: PaymentSource,
+  type: LedgerEntryType,
+  choice?: PaymentAssetChoice,
+) {
+  // Merge into the latest queue. Another delivery may have arrived during an entry save.
+  const link = readPaymentLink(storage);
+  if (
+    !link ||
+    link.token !== active.token ||
+    link.userId !== active.userId ||
+    link.bookId !== active.bookId ||
+    !isPaymentSource(source)
+  )
+    return null;
+  const assetRules = { ...link.assetRules };
+  const rule = { ...assetRules[source] };
+  if (choice === undefined) delete rule[type];
+  else rule[type] = choice;
+  if (Object.keys(rule).length) assetRules[source] = rule;
+  else delete assetRules[source];
+  const next = { ...link, assetRules };
+  storePaymentLink(storage, next);
+  return next;
 }
 
 export function prunePayments(link: PaymentLink, now: number) {

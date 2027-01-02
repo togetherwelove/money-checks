@@ -60,6 +60,18 @@ test("successful reset retains only the cash asset with a fresh request ID and s
   assert.equal(readRecentEntryAsset(storage, "self", "book"), "cash");
   assert.equal(readRecentEntryAsset(storage, "other", "book"), null);
   assert.equal(readRecentEntryAsset(storage, "self", "other-book"), null);
+  composer.update("payment", { source: "ibk", choice: "other", remember: true });
+  composer = render();
+  composer.update("type", "income");
+  composer = render();
+  assert.equal(composer.draft.payment.source, "ibk");
+  assert.equal(composer.draft.payment.choice, undefined);
+  assert.equal(composer.draft.payment.remember, undefined);
+  assert.equal(composer.draft.assetLink, undefined);
+  composer.reset(false);
+  composer = render();
+  assert.equal(composer.draft.payment, undefined);
+  assert.equal(composer.draft.assetLink.cashAssetId, "cash");
   composer.update("assetLink", undefined);
   composer = render();
   composer.reset();

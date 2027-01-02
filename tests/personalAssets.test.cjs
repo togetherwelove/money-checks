@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { modules, hooks } = require("./annualReportHelpers.cjs");
+const { loadSettings, nodes, renderTree } = require("./settingsViews.cjs");
 const load = modules();
 const { AssetCopy, AssetKinds } = load("src/constants/assets.ts");
 
@@ -359,16 +360,84 @@ test("refresh ignores an old account response and removes its foreground subscri
   assert.equal(removed.length, 2);
 });
 
+function renderDraftFields(ui) {
+  const state = hooks();
+  const { AssetDraftFields } = loadSettings({
+    react: state.react,
+    "src/components/assets/AssetLinkMenu.tsx": { AssetLinkMenu: "Menu" },
+    "src/components/EntryDateSelector.tsx": { EntryDateSelector: "Date" },
+    "src/hooks/useAssetLinkOptions.ts": {
+      useAssetLinkOptions: () => ({ portfolio: { assets: [] } }),
+    },
+  })("src/components/assets/AssetDraftFields.tsx");
+  const read = () => state.render(() => nodes(renderTree(AssetDraftFields(ui.fields()))));
+  const field = (label) => read().find((node) => node.props.accessibilityLabel === label)?.props;
+  return { read, field, clear: (label) => field(AssetCopy.clearInput(label)) };
+}
+
+test("clearing a populated asset field refocuses just that field and never saves the draft", () => {
+  const ui = editor(() => assert.fail("clear must not save"));
+  const { field, clear } = renderDraftFields(ui);
+  assert.equal(clear(AssetCopy.amount), undefined);
+  field(AssetCopy.content).onChangeText("생활비, 예비비");
+  field(AssetCopy.amount).onChangeText("12,345.50");
+  assert.equal(ui.fields().draft.amount, "12345.50");
+  assert.equal(field(AssetCopy.amount).value, "12,345.50");
+  let focused = false;
+  field(AssetCopy.amount).ref.current = {
+    focus: () => {
+      focused = true;
+    },
+  };
+  clear(AssetCopy.amount).onPress();
+  assert.equal(focused, true);
+  assert.equal(field(AssetCopy.amount).value, "");
+  assert.equal(clear(AssetCopy.amount), undefined);
+  assert.equal(ui.fields().draft.name, "생활비, 예비비");
+  assert.equal(ui.render().props.action.disabled, true);
+  field(AssetCopy.amount).onChangeText("0");
+  assert.equal(ui.render().props.action.disabled, false);
+  clear(AssetCopy.amount).onPress();
+  ui.fields().onToggleDetails();
+  field(AssetCopy.note).onChangeText("첫 줄\n둘째 줄");
+  clear(AssetCopy.note).onPress();
+  assert.equal(ui.fields().draft.note, "");
+  clear(AssetCopy.content).onPress();
+  assert.equal(ui.fields().draft.name, "");
+  ui.unmount();
+});
+
+test("clearing a balance adjustment resets its error without changing the balance or loan terms", () => {
+  const ui = editor(() => assert.fail("clear must not save"), {
+    asset: { id: "loan", kind: "loan", user_id: "owner", name: "대출", note: "" },
+    history: [
+      {
+        amount: 100,
+        details: { amount: "100", repayment: "annuity", rate: "3.5", monthlyPayment: "20" },
+      },
+    ],
+  });
+  const { read, field, clear } = renderDraftFields(ui);
+  field(AssetCopy.amountDifference).onChangeText("1,000");
+  read()
+    .find((node) => node.props.children?.props?.children === AssetCopy.subtractDifference)
+    .props.onPress();
+  const hasError = () => read().some((node) => node.props.children === AssetCopy.invalidAdjustment);
+  assert.equal(hasError(), true);
+  clear(AssetCopy.amountDifference).onPress();
+  assert.equal(hasError(), false);
+  assert.equal(field(AssetCopy.amountDifference).value, "");
+  assert.equal(ui.fields().draft.amount, "100");
+  clear(AssetCopy.rate).onPress();
+  assert.equal(ui.fields().draft.rate, "");
+  assert.equal(ui.fields().draft.monthlyPayment, "20");
+  ui.unmount();
+});
+
 test("asset sharing starts private, persists only on save and foreign assets are read-only", async () => {
   const calls = [];
   const ui = editor(async (...args) => calls.push(args));
-  const nodes = (node) =>
-    Array.isArray(node)
-      ? node.flatMap(nodes)
-      : node?.props
-        ? [node, ...nodes(node.props.children)]
-        : [];
-  let toggle = nodes(ui.render()).find((node) => node.type === "Switch");
+  const toggle = nodes(ui.render()).find((node) => node.type === "Switch");
   assert.equal(toggle.props.value, false);
   ui.fields().update("name", "cash");
   ui.fields().update("amount", "100");
@@ -393,21 +462,14 @@ test("asset sharing starts private, persists only on save and foreign assets are
   assert.equal(viewer.render().props.action, undefined);
   assert.equal(nodes(viewer.render()).find((node) => node.type === "Switch").props.disabled, true);
   assert.equal(viewer.fields().disabled, true);
-  const jsx = (type, props) => ({ type, props });
-  const { AssetDraftFields } = modules({
-    "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { Pressable: "Button", TextInput: "Input", View: "View", Text: "Text" },
-    "src/constants/assetStyles.ts": { getAssetStyles: () => ({}) },
-    "src/components/AppIcons.tsx": { Feather: "Icon" },
-    "src/components/assets/LoanSettingsFields.tsx": { LoanSettingsFields: "Loan" },
-    "src/components/assets/AssetAmountAdjustment.tsx": { AssetAmountAdjustment: "Adjustment" },
-  })("src/components/assets/AssetDraftFields.tsx");
-  const readFields = () => nodes(AssetDraftFields(viewer.fields()));
-  const details = readFields().find((node) => node.type === "Button");
+  const { read: readFields, clear } = renderDraftFields(viewer);
+  const details = readFields().find((node) => node.type === "Pressable");
   assert.equal(details.props.disabled, false);
   details.props.onPress();
   assert.equal(viewer.fields().expanded, true);
-  const inputs = readFields().filter((node) => node.type === "Input");
+  assert.equal(clear(AssetCopy.amount), undefined);
+  assert.equal(clear(AssetCopy.content), undefined);
+  const inputs = readFields().filter((node) => node.type === "TextInput");
   assert.ok(inputs.some((node) => node.props.multiline));
   assert.ok(inputs.every((node) => !node.props.editable));
   viewer.unmount();

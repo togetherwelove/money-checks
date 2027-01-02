@@ -22,8 +22,17 @@ export function rememberEntryAsset(
   else storage.removeItem(key);
 }
 
-export function createRecentEntryAssetLink(cashAssetId: string | null): EntryAssetLink | undefined {
+export function createRecentEntryAssetLink(
+  cashAssetId: string | null,
+  requestId?: string,
+): EntryAssetLink | undefined {
   return cashAssetId
-    ? { requestId: randomUUID(), cashAssetId, loanAssetId: null, principal: "0", fee: "0" }
+    ? {
+        requestId: requestId ?? randomUUID(),
+        cashAssetId,
+        loanAssetId: null,
+        principal: "0",
+        fee: "0",
+      }
     : undefined;
 }

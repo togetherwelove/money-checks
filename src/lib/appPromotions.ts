@@ -2,6 +2,7 @@ import {
   type AppPromotions,
   type Audience,
   type Campaign,
+  ChatGptLaunchCampaign,
   PromotionConfig as Config,
   PromotionPlacements,
 } from "../constants/appPromotions";
@@ -34,6 +35,9 @@ export function parseCampaigns(rows: unknown, version: string, now = Date.now())
     const endsAt = timestamp(row.ends_at);
     if (
       !placement ||
+      (placement === "launch_popup" &&
+        row.campaign_id === ChatGptLaunchCampaign.id &&
+        isNewer(version, ChatGptLaunchCampaign.lastVersion)) ||
       (startsAt !== null && !(startsAt <= now)) ||
       (endsAt !== null && !(now < endsAt))
     )

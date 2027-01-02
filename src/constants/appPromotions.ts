@@ -16,6 +16,11 @@ export const PromotionConfig = {
   revisionPattern: /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i,
 } as const;
 
+export const ChatGptLaunchCampaign = {
+  id: "chatgpt-plugin",
+  lastVersion: "1.2.10",
+} as const;
+
 export const PromotionPlacements = [
   "launch_popup",
   "menu_banner",

@@ -1,6 +1,7 @@
 import { AssetConfig } from "../constants/assets";
 import type { AssetDraft, AssetPortfolio, AssetValuation, PersonalAsset } from "../types/asset";
 import type { AssetMovement } from "../types/assetLink";
+import type { PaymentCashAsset } from "../types/paymentAsset";
 import { loanSettingsError } from "../utils/loanRepayment";
 import { assetDraftError, assetToday } from "../utils/assets";
 import { supabase } from "./supabase";
@@ -33,6 +34,26 @@ async function readAllRows<T>(
   }
 }
 export type AssetQueryScope = "balances" | "full";
+
+// A quick action only needs one approved account. Without a rule, any matching ID
+// means the composer must ask the user, so no balance or account name is needed.
+export async function verifyPaymentAssets(bookId: string, signal: AbortSignal, assetId?: string) {
+  const table = supabase.from("personal_assets");
+  const query = assetId
+    ? table
+        .select("id,book_id,user_id,is_shared,kind,deleted_on,name,current_balance")
+        .eq("id", assetId)
+    : table.select("id");
+  const { data, error } = await query
+    .eq("book_id", bookId)
+    .eq("kind", "cash")
+    .is("deleted_on", null)
+    .limit(1)
+    .abortSignal(signal);
+  if (error) throw error;
+  if (!data || signal.aborted || (!assetId && data.length > 0)) return;
+  return { assets: data as PaymentCashAsset[] };
+}
 
 export async function fetchPersonalAssets(
   bookId: string,

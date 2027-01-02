@@ -13,6 +13,7 @@ import {
   isMissingInstallmentTransactionMigration,
 } from "./lib/ledgerEntryErrors";
 import { fetchLatestLedgerEntry, fetchLedgerEntriesSummary } from "./lib/ledgerEntries";
+import { verifyPaymentAssets } from "./lib/personalAssets";
 import { createEntrySaveSideEffects } from "./lib/notifications/entrySaveSideEffects";
 import { useInitialNotificationPermission } from "./hooks/useInitialNotificationPermission";
 import { useAppNotificationRouting } from "./hooks/useAppNotificationRouting";
@@ -834,6 +835,7 @@ function SignedInApp({
     permissionState: notifications.permissionState,
     requestNotifications: notifications.requestNotifications,
     verifyDay: fetchLedgerEntriesSummary,
+    verifyAssets: verifyPaymentAssets,
     quickDraft: (payment) =>
       ledgerState.errorMessage
         ? undefined
@@ -1149,6 +1151,7 @@ function SignedInApp({
             <EntryComposer
               ref={entryComposerRef}
               key={composerKey}
+              paymentAssets={payments.assets}
               memberOptions={entryMembers}
               categoryHistory={ledgerState}
               sheet={{

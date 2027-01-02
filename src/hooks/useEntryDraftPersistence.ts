@@ -43,9 +43,12 @@ export function useEntryDraftPersistence({
   };
 
   // Persist request and upload IDs before the first network write so a restart can retry safely.
-  const prepareSave = () => {
+  const prepareSave = (paymentChoice?: string | null) => {
     const pending = {
       ...draft,
+      ...(draft.payment && paymentChoice !== undefined
+        ? { payment: { ...draft.payment, choice: paymentChoice } }
+        : {}),
       requestId:
         draft.requestId ?? (sourceEntry ? undefined : draft.assetLink?.requestId) ?? randomUUID(),
       photoAttachments: draft.photoAttachments.map((photo) =>
